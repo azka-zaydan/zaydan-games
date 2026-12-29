@@ -28,6 +28,11 @@ export interface PlayState {
   readonly tiltMeans: TiltMeans;
 }
 
+/**
+ * Everything that can happen to a play. Readings alone are not enough to run it: countdowns, flashes and
+ * timeouts are noticed on ticks, so the caller must send a `tick` regularly, at least every 250 ms (every
+ * animation frame is fine).
+ */
 export type PlayInput =
   | { type: 'reading'; now: number; up: Vec3 | null }
   | { type: 'tick'; now: number }
@@ -76,9 +81,13 @@ export function advance(state: PlayState, input: PlayInput): Played {
 }
 
 function read(state: PlayState, now: number, up: Vec3 | null): Played {
+  const start: Played = { state, cues: [] };
+  // A silence that ends with this reading is reported first, so the pose after it counts as a new one.
+  const heard = isLive(state.tilt, now) ? start : updateSense(start, now);
   const fed = feed(state.tilt, now, up, state.thresholds ?? THRESHOLDS.normal);
-  const next = fed.state === state.tilt ? state : { ...state, tilt: fed.state };
-  const played = updateSense({ state: next, cues: [] }, now);
+  const next = fed.state === state.tilt ? heard.state : { ...heard.state, tilt: fed.state };
+  const played = updateSense({ ...heard, state: next }, now);
+  // The session ignores outcomes outside `kartu` too; this second fence is deliberate.
   if (fed.fired === null || state.thresholds === null || played.state.session.phase.name !== 'kartu') return played;
   return send(played, { type: outcomeFor(fed.fired, state.tiltMeans), now, source: 'tilt' });
 }
@@ -86,12 +95,12 @@ function read(state: PlayState, now: number, up: Vec3 | null): Played {
 // Tells the session what the sensor shows, only when that differs from what it last heard.
 function updateSense(played: Played, now: number): Played {
   const { tilt, session } = played.state;
-  const sensor = isLive(tilt, now);
-  const sense: Sense = { sensor, upright: sensor && tilt.upright, nearNeutral: sensor && nearNeutral(tilt) };
+  const last = session.sense;
+  const sense: Sense = { sensor: isLive(tilt, now), upright: tilt.upright, nearNeutral: nearNeutral(tilt) };
+  // The session itself drops the other two readings when there is no sensor, so then only `sensor` counts.
   const isSame =
-    sense.sensor === session.sense.sensor &&
-    sense.upright === session.sense.upright &&
-    sense.nearNeutral === session.sense.nearNeutral;
+    sense.sensor === last.sensor &&
+    (!sense.sensor || (sense.upright === last.upright && sense.nearNeutral === last.nearNeutral));
   return isSame ? played : send(played, { type: 'sense', now, sense });
 }
 

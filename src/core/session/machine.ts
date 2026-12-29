@@ -119,6 +119,7 @@ export function hasNext(state: SessionState): boolean {
   return nextTurn(state.pile, state.config.players, state.turn + 1) !== null;
 }
 
+// In the order they came up, not shuffled: the caller shuffles before starting a new session with them.
 export function unguessed(state: SessionState): PileCard[] {
   const { current, results, pile } = state;
   const missed = results.filter((result) => result.outcome !== 'benar').map((result) => result.card);
@@ -299,8 +300,9 @@ function afterFlash(state: SessionState, flash: PhaseOf<'kilas'>, now: number, p
 function startJeda(state: SessionState, via: InputSource | 'timer', now: number): PhaseOf<'jeda'> {
   const { sense, posedThisCard } = state;
   // A device that lies or stands on a table never takes the pose, so waiting for it would not end.
-  if (!sense.sensor || !posedThisCard)
+  if (!sense.sensor || !posedThisCard) {
     return { name: 'jeda', wait: 'time', since: now, endsAt: now + JEDA_NO_SENSOR_MS };
+  }
   switch (via) {
     case 'tilt':
     case 'timer':

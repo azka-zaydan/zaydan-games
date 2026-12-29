@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PileCard } from '../deck/types';
-import type { Cue, Phase } from '../session/machine';
+import { currentPlayer, type Cue, type Phase } from '../session/machine';
+import { scoreboard } from '../session/results';
 import { DEFAULT_SETTINGS } from '../settings';
 import { landscapeUp, ramp, type TiltKey } from '../tilt/synthetic';
 import { THRESHOLDS } from '../tilt/trigger';
@@ -15,7 +16,7 @@ import {
   type PlayState,
 } from './controller';
 
-const card = (key: string): PileCard => ({ key, text: key, style: 'jelasin', authors: [] });
+const card = (key: string, authors: string[] = []): PileCard => ({ key, text: key, style: 'jelasin', authors });
 const pile = [card('a'), card('b'), card('c')];
 const opts = (over: Partial<PlayOptions> = {}): PlayOptions => ({
   pile,
@@ -53,14 +54,15 @@ function send(run: Run, ...inputs: PlayInput[]): Run {
 
 const keys = (...pairs: [t: number, tilt: number][]): TiltKey[] => pairs.map(([t, tilt]) => ({ t, tilt }));
 
-// Sensor readings shaped like a real phone's, each followed by a frame tick.
+// Sensor readings shaped like a real phone's, each followed (or led) by a frame tick.
 const forehead = (tilt: number): Vec3 | null => landscapeUp(tilt);
 
-function drive(run: Run, path: readonly TiltKey[], { hz = 47.5, toUp = forehead } = {}): Run {
-  const inputs = ramp(path, hz).flatMap(({ t, tilt }): PlayInput[] => [
-    { type: 'reading', now: t, up: toUp(tilt) },
-    { type: 'tick', now: t },
-  ]);
+function drive(run: Run, path: readonly TiltKey[], { hz = 47.5, toUp = forehead, tickFirst = false } = {}): Run {
+  const inputs = ramp(path, hz).flatMap(({ t, tilt }): PlayInput[] => {
+    const reading: PlayInput = { type: 'reading', now: t, up: toUp(tilt) };
+    const tick: PlayInput = { type: 'tick', now: t };
+    return tickFirst ? [tick, reading] : [reading, tick];
+  });
   return send(run, ...inputs);
 }
 
@@ -92,6 +94,9 @@ const endsAt = (run: Run): number => {
   if (shown.name !== 'kartu' || shown.endsAt === null) throw new Error(`no card timer in ${shown.name}`);
   return shown.endsAt;
 };
+
+// When the card on screen was shown, given the 60 s it started with.
+const shownAt = (run: Run) => endsAt(run) - 60000;
 
 // Held still on the forehead from 0 to 4000: the countdown starts by itself and card `a` is dealt.
 const firstCard = (over: Partial<PlayOptions> = {}): Run => drive(begin(over), keys([0, 9.9], [4000, 9.9]));
@@ -128,6 +133,161 @@ it('measures the nod from the neutral calibrated at the end of the countdown', (
   expect(Math.abs(run.state.tilt.neutral - 25)).toBeLessThan(0.5);
   run = drive(run, swing(4100, 25, 25 - 40));
   expect(outcomes(run)).toEqual(['benar']);
+});
+
+describe('a phone that is not on the forehead', () => {
+  const phone = { hz: 60 };
+
+  it.each([
+    ['with tilt on', THRESHOLDS.normal],
+    ['with tilt off', null],
+  ])('never reveals the next card while it is lowered to tap, %s', (_, thresholds) => {
+    let run = drive(begin({ thresholds }), keys([0, 10], [6000, 10], [6400, 30], [7000, 30]), phone);
+    expect(current(run)).toBe('a');
+    run = send(run, button('lewat', 7000));
+    run = drive(run, keys([7000, 30], [9000, 30]), phone);
+    expect(phase(run).name).toBe('jeda');
+    run = drive(run, keys([9000, 30], [9600, 30], [10000, 10], [12000, 10]), phone);
+    expect(current(run)).toBe('b');
+    expect(shownAt(run)).toBeGreaterThanOrEqual(10200);
+    expect(shownAt(run)).toBeLessThanOrEqual(11300);
+    expect(outcomes(run)).toEqual(['lewat']);
+  });
+
+  it.each([
+    ['normal', THRESHOLDS.normal],
+    ['sensitif', THRESHOLDS.sensitif],
+  ])('records nothing while it is raised after a countdown started in the hand, %s', (_, thresholds) => {
+    let run = drive(begin({ thresholds }), keys([0, 55], [500, 55]), phone);
+    run = send(run, lanjut(500));
+    run = drive(run, keys([500, 55], [4000, 55]), phone);
+    expect(current(run)).toBe('a');
+    run = drive(run, keys([4000, 55], [4600, 8], [6000, 8]), phone);
+    expect(run.phases).toEqual(['siap', 'hitung', 'kartu']);
+    expect(outcomes(run)).toEqual([]);
+    run = drive(run, [...keys([6000, 8]), ...swing(7000, 8, -60)], phone);
+    expect(outcomes(run)).toEqual(['benar']);
+  });
+
+  it('moves on by itself after a button on a tablet that stands on a table', () => {
+    let run = drive(begin({ thresholds: null }), keys([0, 88], [100, 88]), phone);
+    run = send(run, lanjut(100));
+    run = drive(run, keys([100, 88], [5000, 88]), phone);
+    run = send(run, button('lewat', 5000));
+    run = drive(run, keys([5000, 88], [8700, 88]), phone);
+    expect(phase(run)).toMatchObject({ name: 'jeda', wait: 'time' });
+    run = drive(run, keys([8700, 88], [8900, 88]), phone);
+    expect(current(run)).toBe('b');
+    expect(Math.abs(shownAt(run) - 8800)).toBeLessThan(40);
+  });
+
+  it.each([
+    ['reading', false],
+    ['tick', true],
+  ])('takes a fresh pose after the page was hidden, when a %s comes first', (_, tickFirst) => {
+    const order = { ...phone, tickFirst };
+    let run = drive(begin(), keys([0, 10], [6000, 10]), order);
+    const remaining = endsAt(run) - 6000;
+    run = send(run, hidden(6000));
+    run = drive(run, keys([16000, 10], [16550, 10]), order);
+    expect(phase(run).name).toBe('siap');
+    run = drive(run, keys([16550, 10], [16650, 10]), order);
+    expect(phase(run).name).toBe('hitung');
+    run = drive(run, keys([16650, 10], [19700, 10]), order);
+    expect(current(run)).toBe('a');
+    expect(Math.abs(endsAt(run) - remaining - 19600)).toBeLessThan(60);
+  });
+
+  it('keeps waiting after the page was hidden only briefly and the pose never changed', () => {
+    let run = send(drive(begin(), keys([0, 10], [6000, 10]), phone), hidden(6000));
+    run = drive(run, keys([7000, 10], [12000, 10]), phone);
+    expect(phase(run)).toEqual({ name: 'siap', since: 6000 });
+  });
+});
+
+it('named: three players hand the phone on to the recap, and nobody meets their own card', () => {
+  const written = [
+    card('b1', ['Budi']),
+    card('t1', ['Tono']),
+    card('s1', ['Sari']),
+    card('t2', ['Tono']),
+    card('t3', ['Tono']),
+    card('s2', ['Sari']),
+    card('n1'),
+  ];
+  const players = ['Budi', 'Sari', 'Tono'];
+  const config = { secondsPerCard: 60, jeda: true, nonstop: false, players } as const;
+  let run = begin({ pile: written, config });
+  let now = 0;
+  let tilt = 10;
+  const move = (...legs: [ms: number, to: number][]) => {
+    const path = keys([now, tilt]);
+    for (const [ms, to] of legs) {
+      now += ms;
+      tilt = to;
+      path.push({ t: now, tilt });
+    }
+    run = drive(run, path, { hz: 60 });
+  };
+  const nod = () => move([180, -60], [200, -60], [300, 10], [600, 10]);
+  const tiltBack = () => move([180, 60], [200, 60], [300, 10], [2500, 10]);
+  const showing = (player: string, key: string) => {
+    expect(phase(run).name).toBe('kartu');
+    expect([currentPlayer(run.state.session), current(run)]).toEqual([player, key]);
+  };
+  // Lowered to read the answer, one tap, then the next player raises it.
+  const handOver = (to: string) => {
+    expect(phase(run).name).toBe('jawaban');
+    move([400, 30], [1500, 30]);
+    run = send(run, lanjut(now));
+    move([1500, 30]);
+    expect(phase(run).name).toBe('siap');
+    expect(currentPlayer(run.state.session)).toBe(to);
+    move([400, 10], [650, 10]);
+    expect(phase(run).name).toBe('hitung');
+    move([3000, 10]);
+  };
+
+  move([4000, 10]);
+  showing('Budi', 't1');
+  nod();
+  handOver('Sari');
+  showing('Sari', 'b1');
+  tiltBack();
+  showing('Sari', 't2');
+  nod();
+  handOver('Tono');
+  showing('Tono', 's1');
+  run = send(run, button('lewat', now));
+  move([1600, 10]);
+  showing('Tono', 's2');
+  move([61000, 10]);
+  handOver('Budi');
+  showing('Budi', 't3');
+  nod();
+  handOver('Sari');
+  showing('Sari', 'n1');
+  nod();
+  expect(phase(run).name).toBe('jawaban');
+  run = send(run, lanjut(now));
+  expect(phase(run).name).toBe('rekap');
+
+  const { results } = run.state.session;
+  expect(results.map(({ player, card, outcome }) => [player, card.key, outcome])).toEqual([
+    ['Budi', 't1', 'benar'],
+    ['Sari', 'b1', 'lewat'],
+    ['Sari', 't2', 'benar'],
+    ['Tono', 's1', 'lewat'],
+    ['Tono', 's2', 'waktu-abis'],
+    ['Budi', 't3', 'benar'],
+    ['Sari', 'n1', 'benar'],
+  ]);
+  expect(results.filter(({ player, card }) => player !== null && card.authors.includes(player))).toEqual([]);
+  expect(scoreboard(results, players)).toEqual([
+    { player: 'Budi', tally: { benar: 2, lewat: 0, waktuAbis: 0 } },
+    { player: 'Sari', tally: { benar: 2, lewat: 1, waktuAbis: 0 } },
+    { player: 'Tono', tally: { benar: 0, lewat: 1, waktuAbis: 1 } },
+  ]);
 });
 
 describe('whole sessions', () => {
