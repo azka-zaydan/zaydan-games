@@ -29,6 +29,19 @@ describe.each(PRESETS)('$name', (deck) => {
 });
 
 describe('across decks', () => {
+  it('has the nine decks in the order they are shown', () => {
+    expect(PRESETS.map((deck) => [deck.id, deck.name, deck.style])).toEqual([
+      ['preset:fyp-banget', 'FYP Banget', 'jelasin'],
+      ['preset:viral-2026', 'Viral 2026', 'jelasin'],
+      ['preset:semesta-pop', 'Semesta Pop', 'jelasin'],
+      ['preset:jajan-mulu', 'Jajan Mulu', 'jelasin'],
+      ['preset:warga-62', 'Warga +62', 'jelasin'],
+      ['preset:jalanan', 'Jalanan', 'jelasin'],
+      ['preset:kost-kampus-kantor', 'Kost, Kampus, Kantor', 'jelasin'],
+      ['preset:peragain-aja', 'Peragain Aja', 'peragain'],
+      ['preset:drama-banget', 'Drama Banget', 'peragain'],
+    ]);
+  });
   it('has unique deck and card ids', () => {
     expect(repeated(PRESETS.flatMap((deck) => [deck.id, ...deck.cards.map((card) => card.id)]))).toEqual([]);
   });
