@@ -1,4 +1,5 @@
 ---
+import UpdateNotice from '../components/UpdateNotice.svelte';
 import Base from '../layouts/Base.astro';
 import { t } from '../i18n';
 import { GAMES, gamePath } from '../lib/games';
@@ -51,4 +52,6 @@ import { GAMES, gamePath } from '../lib/games';
       </a>
     </div>
   </footer>
+
+  <UpdateNotice client:idle />
 </Base>

@@ -10,7 +10,8 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "check": "astro check",
+    "check": "astro check && svelte-check --tsconfig ./tsconfig.json",
+    "icons": "node scripts/make-icons.mjs",
     "test": "vitest run"
   },
   "dependencies": {
@@ -25,6 +26,9 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@types/node": "^24",
+    "sharp": "^0.35.6",
+    "svelte-check": "^4.8.2",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
   }

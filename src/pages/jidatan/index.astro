@@ -1,4 +1,5 @@
 ---
+import UpdateNotice from '../../components/UpdateNotice.svelte';
 import Base from '../../layouts/Base.astro';
 import { t } from '../../i18n';
 ---
@@ -16,4 +17,6 @@ import { t } from '../../i18n';
       {t('jidatan.wip.back')}
     </a>
   </main>
+
+  <UpdateNotice client:idle />
 </Base>

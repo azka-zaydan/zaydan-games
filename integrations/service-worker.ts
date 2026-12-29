@@ -1,0 +1,39 @@
+import type { AstroIntegration } from 'astro';
+import { createHash } from 'node:crypto';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { type BuiltFile, buildPrecache } from './precache';
+
+async function hashFiles(root: string): Promise<BuiltFile[]> {
+  const entries = await readdir(root, { recursive: true, withFileTypes: true });
+  return Promise.all(
+    entries
+      .filter((entry) => entry.isFile())
+      .map(async (entry) => {
+        const file = join(entry.parentPath, entry.name);
+        const hash = createHash('sha256')
+          .update(await readFile(file))
+          .digest('hex');
+        return { path: relative(root, file).split(sep).join('/'), hash };
+      }),
+  );
+}
+
+export default function serviceWorker(): AstroIntegration {
+  return {
+    name: 'service-worker',
+    hooks: {
+      'astro:build:done': async ({ dir, logger }) => {
+        const root = fileURLToPath(dir);
+        const { version, urls } = buildPrecache(await hashFiles(root));
+        const template = await readFile(new URL('./sw-template.js', import.meta.url), 'utf8');
+        const worker = template
+          .replace('__VERSION__', () => version)
+          .replace('__URLS__', () => JSON.stringify(urls));
+        await writeFile(join(root, 'sw.js'), worker);
+        logger.info(`sw.js version ${version}, ${urls.length} urls`);
+      },
+    },
+  };
+}

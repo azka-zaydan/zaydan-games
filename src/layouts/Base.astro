@@ -22,10 +22,19 @@ const documentTitle = title === siteName ? siteName : `${title} · ${siteName}`;
     <meta name="description" content={description} />
     <meta name="theme-color" content="#f4f4f0" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     {noindex && <meta name="robots" content="noindex" />}
     <slot name="head" />
   </head>
   <body class="flex min-h-dvh flex-col bg-paper font-sans text-ink antialiased">
     <slot />
+    <script>
+      import { registerServiceWorker } from '../pwa/register';
+
+      registerServiceWorker();
+    </script>
   </body>
 </html>
