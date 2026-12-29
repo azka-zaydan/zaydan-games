@@ -88,9 +88,9 @@ const phase = (run: Run) => run.state.session.phase;
 const current = (run: Run) => run.state.session.current?.key;
 const outcomes = (run: Run) => run.state.session.results.map((result) => result.outcome);
 const endsAt = (run: Run): number => {
-  const now = phase(run);
-  if (now.name !== 'kartu' || now.endsAt === null) throw new Error(`no card timer in ${now.name}`);
-  return now.endsAt;
+  const shown = phase(run);
+  if (shown.name !== 'kartu' || shown.endsAt === null) throw new Error(`no card timer in ${shown.name}`);
+  return shown.endsAt;
 };
 
 // Held still on the forehead from 0 to 4000: the countdown starts by itself and card `a` is dealt.
@@ -99,6 +99,35 @@ const firstCard = (over: Partial<PlayOptions> = {}): Run => drive(begin(over), k
 it('maps the tilt direction to an outcome', () => {
   expect([outcomeFor('down', 'nunduk-benar'), outcomeFor('up', 'nunduk-benar')]).toEqual(['benar', 'lewat']);
   expect([outcomeFor('down', 'dongak-benar'), outcomeFor('up', 'dongak-benar')]).toEqual(['lewat', 'benar']);
+});
+
+// Held still with the screen facing the friends, then no frame tick until the test sends one.
+const read = (now: number): PlayInput => ({ type: 'reading', now, up: landscapeUp(10) });
+
+it('updates the sense before the tick, so a stale pose starts nothing', () => {
+  const run = send(begin(), read(0), { type: 'tick', now: 1600 });
+  expect(phase(run).name).toBe('siap');
+});
+
+it('tells the session about the sensor only when something changed', () => {
+  const run = send(begin(), read(0), read(700));
+  expect(phase(run).name).toBe('siap');
+});
+
+it('resolves cards with the thresholds it was given', () => {
+  const nod = (thresholds: PlayOptions['thresholds']) =>
+    drive(firstCard({ thresholds }), swing(4100, 9.9, 9.9 - 40));
+  const calm = nod(THRESHOLDS.kalem);
+  expect(phase(calm).name).toBe('kartu');
+  expect(outcomes(calm)).toEqual([]);
+  expect(outcomes(nod(THRESHOLDS.normal))).toEqual(['benar']);
+});
+
+it('measures the nod from the neutral calibrated at the end of the countdown', () => {
+  let run = drive(begin(), keys([0, 25], [4000, 25]));
+  expect(Math.abs(run.state.tilt.neutral - 25)).toBeLessThan(0.5);
+  run = drive(run, swing(4100, 25, 25 - 40));
+  expect(outcomes(run)).toEqual(['benar']);
 });
 
 describe('whole sessions', () => {
@@ -244,6 +273,13 @@ describe('whole sessions', () => {
     expect(from({ sensitivity: 'kalem' }).thresholds).toEqual(THRESHOLDS.kalem);
     expect(from({ sensitivity: 'mati' }).thresholds).toBeNull();
     expect(from({ tiltMeans: 'dongak-benar' }).tiltMeans).toBe('dongak-benar');
+    expect(from({ secondsPerCard: 120, jeda: false, nonstop: true }).config).toEqual({
+      secondsPerCard: 120,
+      jeda: false,
+      nonstop: true,
+      players: [],
+    });
+    expect(from({ secondsPerCard: null }).config.secondsPerCard).toBeNull();
   });
 
   it('nothing changes, same object', () => {
