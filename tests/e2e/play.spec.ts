@@ -130,17 +130,38 @@ test('a session with the keyboard', async ({ page }) => {
   await expectTotals(page, 1, 1, 0);
 });
 
-test('a mouse click does not change what Space means', async ({ page }) => {
-  await startSession(page);
-  await stage(page).click();
-  await passCountdown(page);
-  await button(page, 'lewat').click();
-  await page.clock.runFor(KILAS);
-  await expectPhase(page, 'jeda');
-  await page.clock.runFor(JEDA);
-  await readCard(page);
-  await page.keyboard.press('Space');
-  await expect(page.getByText('BENAR', { exact: true })).toBeVisible();
+test.describe('on a phone held upright', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('a mouse click does not change what Space means', async ({ page }) => {
+    await startSession(page);
+    // This button stays on the stage after the click, so it could keep the focus.
+    await button(page, 'balik layar').click();
+    await expect(stage(page)).toHaveAttribute('data-rotation', 'left-up');
+    await page.keyboard.press('Space');
+    await expectPhase(page, 'hitung');
+  });
+
+  test('a flip made before the sensor knows the side gives way to it', async ({ page }) => {
+    const turnTo = async (beta: number, gamma: number) => {
+      await page.evaluate(
+        (angles) => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', angles)),
+        { beta, gamma },
+      );
+      await page.clock.runFor(FRAMES);
+    };
+
+    await startSession(page);
+    await turnTo(90, 0); // upright: no side yet
+    await button(page, 'balik layar').click();
+    await expect(stage(page)).toHaveAttribute('data-rotation', 'left-up');
+    await turnTo(0, 80); // on its side, left edge up
+    await expect(stage(page)).toHaveAttribute('data-rotation', 'left-up');
+    await button(page, 'balik layar').click();
+    await expect(stage(page)).toHaveAttribute('data-rotation', 'right-up');
+    await turnTo(0, 80);
+    await expect(stage(page)).toHaveAttribute('data-rotation', 'right-up');
+  });
 });
 
 test('permission denied', async ({ page }) => {
@@ -192,14 +213,11 @@ test('time runs out', async ({ page }) => {
 
 test('a held key counts once', async ({ page }) => {
   await startSession(page);
-  await stage(page).click();
+  await page.keyboard.down('Space');
   await passCountdown(page);
-  await page.keyboard.down('ArrowDown');
-  await page.keyboard.down('ArrowDown');
-  await page.clock.runFor(KILAS);
-  await expectPhase(page, 'jawaban');
-  await page.keyboard.press('Escape');
-  await expectTotals(page, 1, 0, 0);
+  // Still held: on a card a new press of Space would answer it.
+  await page.keyboard.down('Space');
+  await expectPhase(page, 'kartu');
 });
 
 test('mulai stays off without a deck', async ({ page }) => {
@@ -210,9 +228,7 @@ test('mulai stays off without a deck', async ({ page }) => {
   await expect(button(page, 'mulai')).toBeEnabled();
 });
 
-test('no sensor here', async ({ page, context }) => {
-  // Allowed, so that what is missing is the sensor and not the permission.
-  await context.grantPermissions(['accelerometer', 'gyroscope']);
+test('no sensor here', async ({ page }) => {
   await startSession(page);
   await expect(page.getByText('sensor gak kebaca, pake tombol aja')).toHaveCount(0);
   await page.clock.runFor(1600);

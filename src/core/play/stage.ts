@@ -15,3 +15,16 @@ export function stageRotation(input: {
   if (!flipped) return rotation;
   return rotation === 'right-up' ? 'left-up' : 'right-up';
 }
+
+// A flip by hand corrects what is known at that moment. One made before the sensor has told the side corrects
+// a guess, so it stops counting once the side is known.
+export type Flip = 'none' | 'of-guess' | 'of-side';
+
+export function isFlipped(flip: Flip, side: Side | null): boolean {
+  return flip === (side === null ? 'of-guess' : 'of-side');
+}
+
+export function toggleFlip(flip: Flip, side: Side | null): Flip {
+  if (isFlipped(flip, side)) return 'none';
+  return side === null ? 'of-guess' : 'of-side';
+}

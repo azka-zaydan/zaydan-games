@@ -2,7 +2,7 @@
   import { pileStyle } from '../core/deck/pile';
   import type { PlayState } from '../core/play/controller';
   import { keyAction, type PlayAction } from '../core/play/keys';
-  import { stageRotation } from '../core/play/stage';
+  import { isFlipped, stageRotation, toggleFlip, type Flip } from '../core/play/stage';
   import { answerHint, countdown, sensorNote, timerFraction, type SensorAccess } from '../core/play/view';
   import { hasNext } from '../core/session/machine';
   import { hasCoarsePointer, hasFinePointer, isIOS, onPortrait } from '../device/platform';
@@ -24,7 +24,7 @@
   const deniedNote = isIOS() ? 'play.note.denied.ios' : 'play.note.denied';
 
   let portrait = $state(false);
-  let flipped = $state(false);
+  let flip = $state<Flip>('none');
 
   const session = $derived(play.session);
   const phase = $derived(session.phase);
@@ -33,7 +33,7 @@
       portrait,
       rotatable: coarsePointer || play.tilt.lastT !== null,
       side: play.tilt.side,
-      flipped,
+      flipped: isFlipped(flip, play.tilt.side),
     }),
   );
   const tone = $derived.by(() => {
@@ -189,7 +189,7 @@
           type="button"
           class={['relative min-h-11 cursor-pointer rounded-full border border-muted px-5 font-mono', SMALL]}
           onmousedown={keepFocus}
-          onclick={() => (flipped = !flipped)}
+          onclick={() => (flip = toggleFlip(flip, play.tilt.side))}
         >
           {t('play.flip')}
         </button>

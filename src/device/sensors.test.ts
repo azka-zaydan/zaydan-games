@@ -28,6 +28,14 @@ describe('requestSensorAccess', () => {
     await expect(requestSensorAccess()).resolves.toBe('granted');
   });
 
+  it.each(['prompt', 'default', 'anything else'])('is granted when the answer is %s', async (answer) => {
+    const undecided = () => Promise.resolve(answer);
+    stubConstructors(undecided, undecided);
+    await expect(requestSensorAccess()).resolves.toBe('granted');
+    stubConstructors(undecided, granted);
+    await expect(requestSensorAccess()).resolves.toBe('granted');
+  });
+
   it.each([
     ['answers denied', () => Promise.resolve('denied')],
     ['rejects', () => Promise.reject(new Error('no gesture'))],

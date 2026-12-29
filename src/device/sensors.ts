@@ -25,7 +25,8 @@ export function requestSensorAccess(): Promise<SensorAccess> {
   const motion = typeof DeviceMotionEvent === 'undefined' ? null : (DeviceMotionEvent as PermissionedEvent);
   if (orientation === null && motion === null) return Promise.resolve('unsupported');
   return Promise.all([ask(orientation), ask(motion)]).then(
-    (answers) => (answers.every((answer) => answer === 'granted') ? 'granted' : 'denied'),
+    // Chromium can answer 'prompt'. Only a clear no counts as one; a sensor that stays silent is noticed later.
+    (answers) => (answers.includes('denied') ? 'denied' : 'granted'),
     () => 'denied',
   );
 }
