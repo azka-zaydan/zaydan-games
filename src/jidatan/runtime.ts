@@ -76,6 +76,11 @@ export function createRuntime(devices: Devices, onChange: (snapshot: Snapshot) =
     devices.landscape.leave();
   }
 
+  // Unlocking can stop music that another app is playing, so a muted game leaves it alone.
+  function unlockSound(settings: Settings): void {
+    if (settings.sound) devices.sound.unlock();
+  }
+
   function signal(name: SoundName): void {
     if (dealt?.settings.sound) devices.sound.play(name);
     if (dealt?.settings.vibrate) devices.vibrate(name);
@@ -136,7 +141,7 @@ export function createRuntime(devices: Devices, onChange: (snapshot: Snapshot) =
     status = 'waiting';
     const mine = ++attempt;
     const asked = devices.sensors.request();
-    devices.sound.unlock();
+    unlockSound(settings);
     devices.wakeLock.hold();
     if (settings.fullscreen) devices.landscape.enter();
 
@@ -174,7 +179,7 @@ export function createRuntime(devices: Devices, onChange: (snapshot: Snapshot) =
     act(action, source) {
       if (status !== 'running') return;
       const now = devices.now();
-      devices.sound.unlock();
+      if (dealt !== null) unlockSound(dealt.settings);
       arrive(now);
       send(action === 'benar' || action === 'lewat' ? { type: action, now, source } : { type: action, now });
       notify(now);

@@ -71,6 +71,70 @@ describe('enterLandscape', () => {
   });
 });
 
+describe('leaving before the page has gone fullscreen', () => {
+  // Each request stays open until the test grants it.
+  function stubSlowPage() {
+    const fakes = stubPage();
+    const grants: (() => void)[] = [];
+    fakes.requestFullscreen.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          grants.push(() => {
+            fakes.page.fullscreenElement = fakes.page.documentElement;
+            resolve();
+          });
+        }),
+    );
+    fakes.exitFullscreen.mockImplementation(async () => {
+      fakes.page.fullscreenElement = null;
+    });
+    return { ...fakes, grants };
+  }
+
+  it('exits as soon as it has, and never locks', async () => {
+    const { page, exitFullscreen, lock, grants } = stubSlowPage();
+    enterLandscape();
+    leaveLandscape();
+    expect(exitFullscreen).not.toHaveBeenCalled();
+    grants[0]();
+    await settle();
+    expect(exitFullscreen).toHaveBeenCalledTimes(1);
+    expect(page.fullscreenElement).toBeNull();
+    expect(lock).not.toHaveBeenCalled();
+    expect(unhandled).not.toHaveBeenCalled();
+  });
+
+  it('stays fullscreen and locks once when it is entered again', async () => {
+    const { page, exitFullscreen, lock, grants } = stubSlowPage();
+    enterLandscape();
+    leaveLandscape();
+    enterLandscape();
+    for (const grant of grants) {
+      grant();
+      await settle();
+    }
+    expect(page.fullscreenElement).not.toBeNull();
+    expect(exitFullscreen).not.toHaveBeenCalled();
+    expect(lock).toHaveBeenCalledTimes(1);
+    expect(unhandled).not.toHaveBeenCalled();
+  });
+
+  it('unlocks again when the lock comes through too late', async () => {
+    const { lock, unlock, grants } = stubSlowPage();
+    let locked: () => void = () => {};
+    lock.mockImplementation(() => new Promise<void>((resolve) => (locked = resolve)));
+    enterLandscape();
+    grants[0]();
+    await settle();
+    leaveLandscape();
+    unlock.mockClear();
+    locked();
+    await settle();
+    expect(unlock).toHaveBeenCalledTimes(1);
+    expect(unhandled).not.toHaveBeenCalled();
+  });
+});
+
 describe('leaveLandscape', () => {
   it('unlocks, and exits fullscreen only while in it', () => {
     const { page, exitFullscreen, unlock } = stubPage();

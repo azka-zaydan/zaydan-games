@@ -124,6 +124,11 @@ describe('start', () => {
     const startedToo = windowed.runtime.start([deck('a')], settings({ fullscreen: false }));
     expect(windowed.calls).toEqual(TAP_CALLS.slice(0, 3));
     await startedToo;
+
+    const muted = setUp();
+    const startedMuted = muted.runtime.start([deck('a')], settings({ sound: false }));
+    expect(muted.calls).toEqual(TAP_CALLS.filter((call) => call !== 'sound.unlock'));
+    await startedMuted;
   });
 
   it('does nothing without cards', async () => {
@@ -187,6 +192,28 @@ describe('a round', () => {
     expect(phase()).toBe('kilas');
     expect(count('sound.play:benar')).toBe(1);
     expect(count('vibrate:benar')).toBe(1);
+  });
+
+  it('says that a key gave the answer', async () => {
+    const { runtime, session, toCard } = setUp();
+    await runtime.start([deck('a', 'b')], settings());
+    toCard();
+    runtime.act('benar', 'key');
+    expect(session().phase).toMatchObject({ name: 'kilas', outcome: 'benar', via: 'key' });
+  });
+
+  it('unlocks the sound on every press, unless sound is off', async () => {
+    const loud = setUp();
+    await loud.runtime.start([deck('a', 'b')], settings());
+    expect(loud.count('sound.unlock')).toBe(1);
+    loud.runtime.act('lanjut', 'button');
+    expect(loud.count('sound.unlock')).toBe(2);
+
+    const muted = setUp();
+    await muted.runtime.start([deck('a', 'b')], settings({ sound: false }));
+    muted.runtime.act('lanjut', 'button');
+    expect(muted.phase()).toBe('hitung');
+    expect(muted.count('sound.unlock')).toBe(0);
   });
 
   it('scores the card on a nod', async () => {
@@ -350,6 +377,15 @@ describe('again', () => {
     expect(await restarted).toBe(true);
     expect(phase()).toBe('siap');
     expect(pileKeys()).toEqual(dealt);
+  });
+
+  it('keeps the settings of the session before it', async () => {
+    const { runtime, count, session } = setUp();
+    await runtime.start([deck('a', 'b')], settings({ fullscreen: false, secondsPerCard: 30 }));
+    runtime.act('udahan', 'button');
+    expect(await runtime.again('all')).toBe(true);
+    expect(count('landscape.enter')).toBe(0);
+    expect(session().config.secondsPerCard).toBe(30);
   });
 
   it('deals only the cards nobody guessed', async () => {
