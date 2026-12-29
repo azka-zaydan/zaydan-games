@@ -72,11 +72,11 @@ export async function readCard(page: Page): Promise<string> {
   return card(page).innerText();
 }
 
-const total = (page: Page, outcome: string) => page.locator(`[data-total="${outcome}"]`);
+const total = (page: Page, outcome: string) => page.locator(`[data-total="${outcome}"] dd`);
 
 export async function expectTotals(page: Page, benar: number, lewat: number, waktuAbis: number) {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('rekap');
-  await expect(total(page, 'benar')).toContainText(String(benar));
-  await expect(total(page, 'lewat')).toContainText(String(lewat));
-  await expect(total(page, 'waktu-abis')).toContainText(String(waktuAbis));
+  await expect(total(page, 'benar')).toHaveText(String(benar));
+  await expect(total(page, 'lewat')).toHaveText(String(lewat));
+  await expect(total(page, 'waktu-abis')).toHaveText(String(waktuAbis));
 }

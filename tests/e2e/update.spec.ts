@@ -10,8 +10,7 @@ async function waitForControl(page: Page) {
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 }
 
-// The first visit gets a worker of an earlier version, as if the site was deployed again since. Only that first
-// request can be answered here: Chromium sends its later checks for a new worker straight to the server.
+// The first visit gets a worker of an earlier version, as if the site was deployed again since.
 async function visitBeforeDeploy(page: Page, context: BrowserContext) {
   await context.route(WORKER, async (route) => {
     const response = await route.fetch();
@@ -23,6 +22,7 @@ async function visitBeforeDeploy(page: Page, context: BrowserContext) {
   await page.goto('/');
   await waitForControl(page);
   expect(await cacheNames(page)).toContain('hub-earlier');
+  await context.unroute(WORKER);
 }
 
 // The mark is lost with the document, so it tells whether the page was loaded again.
