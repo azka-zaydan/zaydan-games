@@ -7,15 +7,26 @@ export const NEUTRAL_WINDOW_MS = 1500;
 export const NEUTRAL_MIN = -35;
 export const NEUTRAL_MAX = 45;
 export const NEUTRAL_DEFAULT = 10;
-export const POSE_MAX_TILT = 35;
-export const POSE_MIN_SIDE = 0.6;
-export const SIDE_MIN = 0.5;
-export const SIDE_FREEZE = 0.75;
-export const STALE_MS = 1500;
+export const CALIBRATE_MIN_SPAN_MS = 1200;
+export const SETTLE_WINDOW_MS = 600;
+export const SETTLE_MIN_SPAN_MS = 500;
+export const STEADY_SPREAD_DEG = 10; // most the tilt may vary while the phone counts as held still
+export const POSE_MAX_TILT = 35; // the screen is upright while it leans less than this either way
+export const POSE_MIN_SIDE = 0.6; // and while more than this much of "up" runs along the x axis (landscape)
+export const SIDE_MIN = 0.5; // the x axis must carry more than this much of "up" to tell which edge is up
+export const SIDE_FREEZE = 0.75; // from this much of "up" along the z axis, the known side is kept
+export const STALE_MS = 1500; // the sensor counts as lost after a longer silence
+
+interface Sample {
+  readonly t: number;
+  readonly tilt: number;
+  readonly upright: boolean;
+}
 
 export interface TiltState {
-  readonly samples: readonly { t: number; tilt: number }[];
+  readonly samples: readonly Sample[];
   readonly neutral: number;
+  readonly settled: boolean; // neutral was measured on a steady upright phone since the last calibration
   readonly trigger: TriggerState;
   readonly side: Side | null;
   readonly tilt: number | null;
@@ -27,6 +38,7 @@ export function createTilt(): TiltState {
   return {
     samples: [],
     neutral: NEUTRAL_DEFAULT,
+    settled: false,
     trigger: TRIGGER_START,
     side: null,
     tilt: null,
@@ -35,8 +47,22 @@ export function createTilt(): TiltState {
   };
 }
 
-const recent = (samples: TiltState['samples'], now: number) =>
-  samples.filter((sample) => sample.t > now - NEUTRAL_WINDOW_MS);
+const since = (samples: readonly Sample[], from: number) => samples.filter((sample) => sample.t > from);
+
+// The mean tilt after `from`, or null unless the phone was upright and held still for at least `minSpan`.
+function steadyNeutral(samples: readonly Sample[], from: number, minSpan: number): number | null {
+  const held = since(samples, from);
+  const first = held.at(0);
+  const last = held.at(-1);
+  if (!first || !last || last.t - first.t < minSpan || !held.every((sample) => sample.upright)) return null;
+  const tilts = held.map((sample) => sample.tilt);
+  if (Math.max(...tilts) - Math.min(...tilts) > STEADY_SPREAD_DEG) return null;
+  const mean = tilts.reduce((sum, tilt) => sum + tilt, 0) / tilts.length;
+  return Math.min(NEUTRAL_MAX, Math.max(NEUTRAL_MIN, mean));
+}
+
+const settledNeutral = (samples: readonly Sample[], now: number) =>
+  steadyNeutral(samples, now - SETTLE_WINDOW_MS, SETTLE_MIN_SPAN_MS);
 
 // The side is only read while the x axis clearly points up or down, so a nod cannot flip it.
 function sideOf(up: Vec3, previous: Side | null): Side | null {
@@ -50,28 +76,29 @@ export function feed(
   up: Vec3 | null,
   thresholds: Thresholds,
 ): { state: TiltState; fired: TiltDirection | null } {
-  if (up === null || !Number.isFinite(t) || (state.lastT !== null && t < state.lastT)) return { state, fired: null };
+  if (up === null || !up.every(Number.isFinite) || !Number.isFinite(t)) return { state, fired: null };
+  if (state.lastT !== null && t < state.lastT) return { state, fired: null };
   const tilt = tiltDegrees(up);
-  const step = stepTrigger(state.trigger, t, tilt - state.neutral, thresholds);
-  return {
-    state: {
-      samples: recent([...state.samples, { t, tilt }], t),
-      neutral: state.neutral,
-      trigger: step.state,
-      side: sideOf(up, state.side),
-      tilt,
-      upright: Math.abs(tilt) < POSE_MAX_TILT && Math.abs(up[0]) > POSE_MIN_SIDE,
-      lastT: t,
-    },
-    fired: step.fired,
-  };
+  const upright = Math.abs(tilt) < POSE_MAX_TILT && Math.abs(up[0]) > POSE_MIN_SIDE;
+  const samples = since([...state.samples, { t, tilt, upright }], t - NEUTRAL_WINDOW_MS);
+  const next = { ...state, samples, side: sideOf(up, state.side), tilt, upright, lastT: t };
+  // Without a measured neutral a tilt means nothing yet, so the trigger waits for one.
+  if (!state.settled) return { state: settle(next, settledNeutral(samples, t)), fired: null };
+  // What the trigger saw before a silence says nothing about the movement now.
+  const trigger = isLive(state, t) ? state.trigger : TRIGGER_START;
+  const step = stepTrigger(trigger, t, tilt - state.neutral, thresholds);
+  return { state: { ...next, trigger: step.state }, fired: step.fired };
 }
 
 export function calibrate(state: TiltState, now: number): TiltState {
-  const latest = recent(state.samples, now);
-  const mean = latest.reduce((sum, sample) => sum + sample.tilt, 0) / latest.length;
-  const neutral = latest.length === 0 ? NEUTRAL_DEFAULT : Math.min(NEUTRAL_MAX, Math.max(NEUTRAL_MIN, mean));
-  return { ...state, neutral, trigger: TRIGGER_START };
+  const { samples } = state;
+  const measured = steadyNeutral(samples, now - NEUTRAL_WINDOW_MS, CALIBRATE_MIN_SPAN_MS);
+  return settle(state, measured ?? settledNeutral(samples, now));
+}
+
+// Takes a newly measured neutral, or keeps the old number unsettled when there is none.
+function settle(state: TiltState, measured: number | null): TiltState {
+  return { ...state, neutral: measured ?? state.neutral, settled: measured !== null, trigger: TRIGGER_START };
 }
 
 export function relative(state: TiltState): number | null {
@@ -80,7 +107,7 @@ export function relative(state: TiltState): number | null {
 
 export function nearNeutral(state: TiltState): boolean {
   const rel = relative(state);
-  return rel !== null && Math.abs(rel) <= REARM_DEG;
+  return state.settled && rel !== null && Math.abs(rel) <= REARM_DEG;
 }
 
 export function isLive(state: TiltState, now: number): boolean {
