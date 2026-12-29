@@ -324,9 +324,13 @@ function checkJedaPose(state: SessionState, phase: PhaseOf<'jeda'>, now: number)
   switch (phase.wait) {
     case 'pose':
       return poseHeld(state, phase.since, now) ? showCard(state, now) : state;
-    case 'neutral':
-      if (phase.endsAt !== null || !state.sense.nearNeutral) return state;
-      return { ...state, phase: { ...phase, endsAt: now + JEDA_AFTER_NEUTRAL_MS } };
+    case 'neutral': {
+      // Without a sensor nothing can restart the time, so what is left of it runs out.
+      if (!state.sense.sensor) return state;
+      // Away from neutral the friends may not be the ones who see the screen, so the time starts over.
+      const endsAt = state.sense.nearNeutral ? (phase.endsAt ?? now + JEDA_AFTER_NEUTRAL_MS) : null;
+      return endsAt === phase.endsAt ? state : { ...state, phase: { ...phase, endsAt } };
+    }
     case 'time':
       return state;
     default:

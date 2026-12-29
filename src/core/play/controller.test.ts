@@ -155,6 +155,18 @@ describe('a phone that is not on the forehead', () => {
     expect(outcomes(run)).toEqual(['lewat']);
   });
 
+  it('never reveals the next card while it is lowered right after a tilt', () => {
+    let run = drive(begin(), [...keys([0, 10]), ...swing(5000, 10, 60)], phone);
+    expect(outcomes(run)).toEqual(['lewat']);
+    // back at 10 degrees since 5679; lowered 500 ms later
+    run = drive(run, keys([6179, 10], [6579, 40], [11579, 40]), phone);
+    expect(phase(run).name).toBe('jeda');
+    run = drive(run, keys([11579, 40], [11979, 10], [15000, 10]), phone);
+    expect(current(run)).toBe('b');
+    expect(Math.abs(shownAt(run) - (11979 + 1500))).toBeLessThan(300);
+    expect(outcomes(run)).toEqual(['lewat']);
+  });
+
   it.each([
     ['normal', THRESHOLDS.normal],
     ['sensitif', THRESHOLDS.sensitif],
