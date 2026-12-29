@@ -7,6 +7,13 @@ export function landscapeUp(tiltDeg: number, side: 1 | -1 = 1): Vec3 {
   return [side * Math.cos(tiltDeg * RADIANS), 0, Math.sin(tiltDeg * RADIANS)];
 }
 
+// The beta and gamma a device reports in the pose `landscapeUp(tiltDeg, side)`. gamma only spans [-90, 90),
+// so the poses past that range are reported with beta turned to 180.
+export function landscapeAngles(tiltDeg: number, side: 1 | -1 = 1): { beta: number; gamma: number } {
+  if (side === 1) return tiltDeg >= 0 ? { beta: 0, gamma: tiltDeg - 90 } : { beta: 180, gamma: 90 + tiltDeg };
+  return tiltDeg > 0 ? { beta: 0, gamma: 90 - tiltDeg } : { beta: 180, gamma: -(90 + tiltDeg) };
+}
+
 export function portraitUp(tiltDeg: number): Vec3 {
   return [0, Math.cos(tiltDeg * RADIANS), Math.sin(tiltDeg * RADIANS)];
 }
