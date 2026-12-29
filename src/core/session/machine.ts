@@ -43,7 +43,8 @@ export interface SessionState {
   readonly results: readonly Result[];
   readonly turn: number; // index into config.players; 0 when there are none
   readonly sense: Sense;
-  readonly uprightSince: number | null; // null while upright too, when the pose has to be taken again
+  readonly calibrated: boolean; // a neutral has been asked for, so the pose has to be near it
+  readonly poseSince: number | null; // null while in the pose too, when it has to be taken again
   readonly cued: number | null; // last whole second announced in this phase
 }
 
@@ -65,7 +66,7 @@ type PhaseOf<N extends Phase['name']> = Extract<Phase, { name: N }>;
 type PhaseEvent = Exclude<SessionEvent, { type: 'udahan' }>;
 
 // Forgets a pose held until now: only leaving it and coming back counts as held again.
-const POSE_FORGOTTEN = { uprightSince: null } as const;
+const POSE_FORGOTTEN = { poseSince: null } as const;
 
 export function createSession(pile: readonly PileCard[], config: SessionConfig, now: number): SessionState {
   const turn = nextTurn(pile, config.players, 0);
@@ -78,7 +79,8 @@ export function createSession(pile: readonly PileCard[], config: SessionConfig, 
     results: [],
     turn: turn ?? 0,
     sense: { sensor: false, upright: false, nearNeutral: false },
-    uprightSince: null,
+    calibrated: false,
+    poseSince: null,
     cued: null,
   };
 }
@@ -130,7 +132,7 @@ function inSiap(state: SessionState, phase: PhaseOf<'siap'>, event: PhaseEvent):
     case 'tick':
       return poseHeld(state, phase.since, event.now) ? startCountdown(state, event.now) : only(state);
     case 'hidden':
-      return only(state.uprightSince === null ? state : { ...state, ...POSE_FORGOTTEN });
+      return only(state.poseSince === null ? state : { ...state, ...POSE_FORGOTTEN });
     case 'benar':
     case 'lewat':
       return only(state);
@@ -143,7 +145,7 @@ function inHitung(state: SessionState, phase: PhaseOf<'hitung'>, event: PhaseEve
   switch (event.type) {
     case 'tick':
       if (event.now < phase.endsAt) return announce(state, phase.endsAt - event.now);
-      return { state: showCard(state, event.now), effects: [{ type: 'calibrate' }] };
+      return { state: showCard(withCalibration(state), event.now), effects: [{ type: 'calibrate' }] };
     case 'hidden':
       return only(toSiap(state, event.now, POSE_FORGOTTEN));
     case 'sense':
@@ -281,9 +283,9 @@ function afterFlash(state: SessionState, flash: PhaseOf<'kilas'>, now: number, p
   if (!config.jeda) return showCard(state, now);
   const jeda = startJeda(state.sense, flash.via, now);
   // A forgotten pose that is still held counts again from here, or this wait would never end.
-  const isPosed = jeda.wait === 'pose' && state.sense.upright;
-  const uprightSince = isPosed ? (state.uprightSince ?? now) : state.uprightSince;
-  return enter(state, jeda, { current: null, uprightSince });
+  const countsAgain = jeda.wait === 'pose' && isPosed(state);
+  const poseSince = countsAgain ? (state.poseSince ?? now) : state.poseSince;
+  return enter(state, jeda, { current: null, poseSince });
 }
 
 function startJeda(sense: Sense, via: InputSource | 'timer', now: number): PhaseOf<'jeda'> {
@@ -340,17 +342,29 @@ function withSense(state: SessionState, reading: Sense, now: number): SessionSta
   // Without a sensor the other readings mean nothing.
   const sense: Sense = { sensor, upright: sensor && reading.upright, nearNeutral: sensor && reading.nearNeutral };
   const last = state.sense;
-  const raisedAt = last.upright ? state.uprightSince : now;
-  const uprightSince = sense.upright ? raisedAt : null;
+  const next = { ...state, sense };
+  const posedSince = isPosed(state) ? state.poseSince : now;
+  const poseSince = isPosed(next) ? posedSince : null;
   const isSame =
     last.sensor === sensor && last.upright === sense.upright && last.nearNeutral === sense.nearNeutral;
-  return isSame && uprightSince === state.uprightSince ? state : { ...state, sense, uprightSince };
+  return isSame && poseSince === state.poseSince ? state : { ...next, poseSince };
+}
+
+// From here on the pose is judged against the neutral, which can end it on the spot.
+function withCalibration(state: SessionState): SessionState {
+  const next = { ...state, calibrated: true };
+  return isPosed(next) ? next : { ...next, ...POSE_FORGOTTEN };
+}
+
+// On the forehead: upright, and near the neutral once there is one. A lowered phone can still be upright.
+function isPosed({ sense, calibrated }: SessionState): boolean {
+  return sense.sensor && sense.upright && (!calibrated || sense.nearNeutral);
 }
 
 function poseHeld(state: SessionState, since: number, now: number): boolean {
-  const { sense, uprightSince } = state;
-  if (!sense.sensor || !sense.upright || uprightSince === null) return false;
-  return now - Math.max(uprightSince, since) >= POSE_HOLD_MS;
+  const { poseSince } = state;
+  if (!isPosed(state) || poseSince === null) return false;
+  return now - Math.max(poseSince, since) >= POSE_HOLD_MS;
 }
 
 function only(state: SessionState): StepResult {

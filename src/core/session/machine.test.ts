@@ -413,10 +413,11 @@ it('needs a new forehead pose after the page was hidden in any other phase', () 
   }
 });
 it('does not take a repeated upright reading for a new pose', () => {
-  const paused = after(inKartu([a, b], base, ON), hidden(20000));
-  const state = after(paused, sense(TILTED, 21000));
+  // Before a neutral exists, being upright is the whole pose, so TILTED does not leave it.
+  const forgotten = after(createSession([a, b], base, 0), sense(ON, 1000), hidden(1100));
+  const state = after(forgotten, sense(TILTED, 21000));
   expect(state.sense).toEqual(TILTED);
-  expect(state.uprightSince).toBeNull();
+  expect(state.poseSince).toBeNull();
   expect(after(state, tick(30000)).phase.name).toBe('siap');
 });
 it('counts the pose from the start of jeda when it was forgotten but never left', () => {
@@ -444,6 +445,45 @@ it('does not count upright time without a sensor toward the hold', () => {
 it('returns the same state for a sense event that repeats the last one', () => {
   const state = inKartu([a, b], base, ON);
   expect(step(state, sense({ ...ON }, 4000)).state).toBe(state);
+});
+it('starts the first countdown from upright alone, before any neutral was measured', () => {
+  const before = after(createSession([a, b], base, 0), sense(TILTED, 1000), tick(1599));
+  expect(before.phase.name).toBe('siap');
+  expect(before.calibrated).toBe(false);
+  const started = after(before, tick(1600));
+  expect(started.phase).toEqual({ name: 'hitung', endsAt: 4600 });
+  const shown = after(started, tick(4600));
+  expect(shown.calibrated).toBe(true);
+  expect(shown.poseSince).toBeNull();
+});
+it('keeps a pose that is near neutral when the neutral is measured', () => {
+  const shown = after(createSession([a, b], base, 0), sense(ON, 1000), tick(1600), tick(4600));
+  expect(shown.calibrated).toBe(true);
+  expect(shown.poseSince).toBe(1000);
+});
+it('does not take a lowered but upright phone for a forehead in jeda', () => {
+  const lowered = after(inKartu([a, b], base, ON), sense(TILTED, 4000), lewat('button', 5000), tick(5800));
+  expect(lowered.phase).toEqual({ name: 'jeda', wait: 'pose', since: 5800, endsAt: null });
+  const waiting = after(lowered, ...Array.from({ length: 100 }, (_, i) => tick(5900 + i * 100)));
+  expect(waiting.phase.name).toBe('jeda');
+  const raised = after(waiting, sense(ON, 16000), tick(16599));
+  expect(raised.phase.name).toBe('jeda');
+  const next = after(raised, tick(16600));
+  expect(next.phase.name).toBe('kartu');
+  expect(next.current).toEqual(b);
+});
+it('does not start a countdown while the phone is lowered but upright', () => {
+  const answered = after(inKartu([a, b], base, ON), benar('tilt', 5000), tick(5800), sense(TILTED, 6000));
+  const waiting = after(answered, lanjut(9000), ...Array.from({ length: 50 }, (_, i) => tick(9100 + i * 100)));
+  expect(waiting.phase).toEqual({ name: 'siap', since: 9000 });
+});
+it('named: starts the next player from raising the phone, without a tap', () => {
+  const answered = after(inKartu([x, y, z], named, ON), benar('tilt', 5000), tick(5800), sense(TILTED, 7000));
+  const waiting = after(answered, lanjut(9000), tick(11000));
+  expect(waiting.phase).toEqual({ name: 'siap', since: 9000 });
+  const raised = after(waiting, sense(ON, 12000), tick(12599));
+  expect(raised.phase.name).toBe('siap');
+  expect(after(raised, tick(12600)).phase).toEqual({ name: 'hitung', endsAt: 15600 });
 });
 it('named: never gives the first player their own card', () => {
   const state = inKartu([x, y, z], named);
