@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import UpdateNotice from '../components/UpdateNotice.svelte';
   import type { Deck } from '../core/deck/types';
   import type { Settings } from '../core/settings';
@@ -9,18 +10,26 @@
     decks: readonly Deck[];
     picked: string[]; // deck ids
     settings: Settings;
+    returning: boolean; // the player comes back from a session
     onpick: () => void; // the player changed `picked`
     onsettings: () => void; // the player changed `settings`
     onstart: () => void;
   }
 
-  let { decks, picked = $bindable(), settings = $bindable(), onpick, onsettings, onstart }: Props = $props();
+  let { decks, picked = $bindable(), settings = $bindable(), returning, onpick, onsettings, onstart }: Props = $props();
 
-  const howTo = $derived([
-    'setup.how.1',
-    'setup.how.2',
-    settings.tiltMeans === 'nunduk-benar' ? 'setup.how.3' : 'setup.how.3.dongak',
-  ] as const);
+  let title: HTMLElement;
+
+  // The button that led here is gone, and the focus with it. A first visit starts where the browser starts.
+  onMount(() => {
+    if (returning) title.focus({ preventScroll: true });
+  });
+
+  const howToAnswer = $derived.by(() => {
+    if (settings.sensitivity === 'mati') return 'setup.how.3.mati';
+    return settings.tiltMeans === 'nunduk-benar' ? 'setup.how.3' : 'setup.how.3.dongak';
+  });
+  const howTo = $derived(['setup.how.1', 'setup.how.2', howToAnswer] as const);
 
   const pickedDecks = $derived(decks.filter((deck) => picked.includes(deck.id)));
   const cardCount = $derived(pickedDecks.reduce((sum, deck) => sum + deck.cards.length, 0));
@@ -30,7 +39,11 @@
   <a href="/" class="link-quiet self-start">
     {t('jidatan.back')}
   </a>
-  <h1 class="mt-4 font-display text-6xl leading-none font-medium tracking-tight roomy:text-8xl">
+  <h1
+    bind:this={title}
+    tabindex="-1"
+    class="mt-4 font-display text-6xl leading-none font-medium tracking-tight roomy:text-8xl"
+  >
     {t('game.jidatan.title')}
   </h1>
   <p class="mt-5 max-w-[36ch] text-lg leading-relaxed text-pretty text-muted">{t('game.jidatan.blurb')}</p>
@@ -45,13 +58,13 @@
     {#each decks as deck (deck.id)}
       <li class="border-t border-hairline">
         <label class="group flex min-h-16 cursor-pointer items-center gap-4 py-3">
-          <!-- The margin keeps a focused row clear of the bar at the bottom. -->
+          <!-- The margin keeps a focused row clear of the bar at the bottom, also when that holds the update notice. -->
           <input
             type="checkbox"
             value={deck.id}
             bind:group={picked}
             onchange={onpick}
-            class="size-5 shrink-0 scroll-my-28 cursor-pointer accent-cobalt"
+            class="size-5 shrink-0 scroll-mb-40 cursor-pointer accent-cobalt"
           />
           <span class="flex flex-1 flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
             <span

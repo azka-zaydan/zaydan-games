@@ -25,6 +25,7 @@ export const id = {
   'setup.how.2': 'temen kasih clue atau peragain, lu nebak.',
   'setup.how.3': 'nunduk kalo bener, dongak kalo nyerah. bisa juga pake tombol.',
   'setup.how.3.dongak': 'dongak kalo bener, nunduk kalo nyerah. bisa juga pake tombol.',
+  'setup.how.3.mati': 'jawab pake tombol benar sama lewat, atau keyboard.',
 
   'settings.title': 'setelan',
   'settings.seconds': 'waktu per kartu',
@@ -55,6 +56,7 @@ export const id = {
 
   'play.siap.title': 'taro di jidat',
   'play.siap.tap': 'atau tap layar buat mulai',
+  'play.siap.click': 'atau klik layar, atau pencet spasi',
   'play.hint.nunduk': 'nunduk kalo bener, dongak kalo nyerah',
   'play.hint.dongak': 'dongak kalo bener, nunduk kalo nyerah',
   'play.hint.buttons': 'jawab pake tombol benar sama lewat',

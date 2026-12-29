@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { unseenCount } from '../core/play/view';
   import { unguessed, type SessionState } from '../core/session/machine';
   import { tally } from '../core/session/results';
@@ -11,6 +12,11 @@
   }
 
   const { session, onagain, onback }: Props = $props();
+
+  let title: HTMLElement;
+
+  // The stage is gone, and the focus with it.
+  onMount(() => title.focus({ preventScroll: true }));
 
   const totals = $derived.by(() => {
     const { benar, lewat, waktuAbis } = tally(session.results);
@@ -25,7 +31,13 @@
 </script>
 
 <main class="page-gutter mx-auto flex w-full max-w-[46rem] flex-1 flex-col pt-6 roomy:pt-16">
-  <h1 class="font-display text-5xl leading-none font-medium tracking-tight roomy:text-6xl">{t('rekap.title')}</h1>
+  <h1
+    bind:this={title}
+    tabindex="-1"
+    class="font-display text-5xl leading-none font-medium tracking-tight roomy:text-6xl"
+  >
+    {t('rekap.title')}
+  </h1>
 
   <dl class="mt-6 grid grid-cols-3 gap-4 roomy:mt-8">
     {#each totals as { outcome, count } (outcome)}

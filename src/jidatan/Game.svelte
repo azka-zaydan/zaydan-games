@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Flip } from '../core/play/stage';
   import { DEFAULT_SETTINGS, type Settings } from '../core/settings';
   import { loadDeckIds, loadSettings, saveDeckIds, saveLastGame, saveSettings } from '../data/prefs';
   import { t } from '../i18n';
@@ -15,6 +16,8 @@
   let settings = $state<Settings>({ ...DEFAULT_SETTINGS });
   let picked = $state<string[]>([]);
   let loaded = $state(false);
+  let flip = $state<Flip>('none');
+  let hasPlayed = $state(false);
 
   const runtime = createRuntime(browserDevices(), (next) => {
     snapshot = next;
@@ -42,7 +45,8 @@
 
   // Each screen starts at its top, wherever the one before it was scrolled to.
   $effect(() => {
-    if (screen !== 'stage') window.scrollTo(0, 0);
+    if (screen === 'stage') hasPlayed = true;
+    else window.scrollTo(0, 0);
   });
 
   // Must reach the runtime inside the tap itself: browsers only unlock sensors and sound there.
@@ -60,6 +64,7 @@
     decks={PRESETS}
     bind:picked
     bind:settings
+    returning={hasPlayed}
     onpick={() => void saveDeckIds($state.snapshot(picked))}
     onsettings={() => void saveSettings($state.snapshot(settings))}
     onstart={start}
@@ -72,6 +77,7 @@
     access={snapshot.access}
     now={snapshot.now}
     startedAt={snapshot.startedAt}
+    bind:flip
     onact={(action, source) => runtime.act(action, source)}
   />
 {/if}

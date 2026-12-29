@@ -14,17 +14,18 @@
     access: SensorAccess;
     now: number;
     startedAt: number;
+    flip: Flip; // outlives the stage, which is gone between two sessions
     onact: (action: PlayAction, source: 'button' | 'key') => void;
   }
 
-  const { play, access, now, startedAt, onact }: Props = $props();
+  let { play, access, now, startedAt, flip = $bindable(), onact }: Props = $props();
 
   const finePointer = hasFinePointer();
   const coarsePointer = hasCoarsePointer();
+  const mouseOnly = finePointer && !coarsePointer;
   const deniedNote = isIOS() ? 'play.note.denied.ios' : 'play.note.denied';
 
   let portrait = $state(false);
-  let flip = $state<Flip>('none');
 
   const session = $derived(play.session);
   const phase = $derived(session.phase);
@@ -44,7 +45,11 @@
 
   const sinceStartMs = $derived(now - startedAt);
   const sensorLive = $derived(session.sense.sensor);
-  const note = $derived(sensorNote(access, sensorLive, sinceStartMs));
+  const note = $derived.by(() => {
+    const found = sensorNote(access, sensorLive, sinceStartMs);
+    // Nobody expects a laptop to have the sensor.
+    return found === 'silent' && mouseOnly ? null : found;
+  });
   const hint = $derived(
     answerHint({
       access,
@@ -104,7 +109,11 @@
 {#snippet udahan()}
   <button
     type="button"
-    class={['relative min-h-11 cursor-pointer rounded-full border border-muted px-5 font-mono', SMALL]}
+    class={[
+      'relative min-h-11 cursor-pointer rounded-full border px-5 font-mono',
+      tone === 'ink' ? 'border-current' : 'border-muted',
+      SMALL,
+    ]}
     onmousedown={keepFocus}
     onclick={() => onact('udahan', 'button')}
   >
@@ -158,15 +167,17 @@
     >
       {#if phase.name === 'siap'}
         <h1 class={TITLE}>{t('play.siap.title')}</h1>
-        {#if hint !== null}
-          <p class={['mt-[4cqh] text-balance', MEDIUM]}>{t(`play.hint.${hint}`)}</p>
-        {/if}
+        <!-- A note says how to answer as well, and a short stage has no room for both. -->
         {#if note !== null}
-          <p class={['mt-[2cqh] max-w-[64ch] text-balance text-muted', SMALL]}>
+          <p class={['mt-[4cqh] max-w-[64ch] text-balance text-muted', SMALL]}>
             {t(note === 'denied' ? deniedNote : 'play.note.silent')}
           </p>
+        {:else if hint !== null}
+          <p class={['mt-[4cqh] text-balance', MEDIUM]}>{t(`play.hint.${hint}`)}</p>
         {/if}
-        <p id="tap" class={['mt-[4cqh] font-mono text-cobalt', SMALL]}>{t('play.siap.tap')}</p>
+        <p id="tap" class={['mt-[4cqh] font-mono text-cobalt', SMALL]}>
+          {t(mouseOnly ? 'play.siap.click' : 'play.siap.tap')}
+        </p>
       {:else if phase.name === 'hitung'}
         <p class="font-display text-[min(78cqh,60cqw)] leading-[0.85] font-semibold tabular-nums lining-nums">
           {countdown(session, now)}

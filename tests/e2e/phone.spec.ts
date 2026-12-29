@@ -124,6 +124,84 @@ test('the card text always fits its box', async ({ page }) => {
   expect(short).toBeGreaterThan(long);
 });
 
+const SILENT_NOTE = 'sensor gak kebaca, pake tombol aja';
+const TAP_LINE = 'atau tap layar buat mulai';
+const PORTRAIT_SIZES = [
+  { width: 320, height: 568 },
+  { width: 360, height: 740 },
+  { width: 375, height: 667 },
+  { width: 390, height: 844 },
+  { width: 412, height: 915 },
+];
+const LANDSCAPE_SIZES = [{ width: 844, height: 292 }];
+// Left over for the safe areas of a real phone, which are zero in this browser.
+const SPARE = 8; // px
+
+// The height of the stage's middle that its lines leave empty. Offsets do not turn with the stage.
+const spareHeight = (page: Page) =>
+  page.locator('[aria-live]').evaluate((box) => {
+    const lines = [...box.children].filter((line) => line instanceof HTMLElement);
+    const top = Math.min(...lines.map((line) => line.offsetTop));
+    const bottom = Math.max(...lines.map((line) => line.offsetTop + line.offsetHeight));
+    return box.clientHeight - (bottom - top);
+  });
+
+async function expectSiapHasRoom(page: Page, noteText: string | RegExp) {
+  const note = page.getByText(noteText);
+  const lines = [page.getByRole('heading', { name: 'taro di jidat' }), note, page.getByText(TAP_LINE)];
+  await expect(note).toBeVisible();
+  // The note says how to answer, so no other line does.
+  await expect(page.locator('[aria-live] > *')).toHaveCount(lines.length);
+
+  const viewport = page.viewportSize();
+  const upright = viewport !== null && viewport.width < viewport.height;
+  const corners = [page.getByText(/^jelasin: /), button(page, 'udahan')];
+  if (upright) corners.push(button(page, 'balik layar'));
+
+  for (const size of upright ? PORTRAIT_SIZES : LANDSCAPE_SIZES) {
+    await test.step(`${size.width}x${size.height}`, async () => {
+      await page.setViewportSize(size);
+      await expectInViewport(page, ...lines, ...corners);
+      await expectNoOverlap([...lines, ...corners]);
+      for (const line of lines) expect(await overflowOfParent(line), `${line}`).toBe(0);
+      const clipped = await note.evaluate((node) => ({
+        x: node.scrollWidth - node.clientWidth,
+        y: node.scrollHeight - node.clientHeight,
+      }));
+      expect(clipped).toEqual({ x: 0, y: 0 });
+      expect(await spareHeight(page)).toBeGreaterThanOrEqual(SPARE);
+      await expectNoScroll(page);
+    });
+  }
+}
+
+test('siap has room for the note about a silent sensor', async ({ page }) => {
+  await startSession(page);
+  await page.clock.runFor(1600);
+  await expect(page.getByText(SILENT_NOTE)).toBeVisible();
+  await expect(page.getByText(TAP_LINE)).toBeVisible();
+  await expectSiapHasRoom(page, SILENT_NOTE);
+});
+
+test('siap has room for the note about denied sensors', async ({ page }) => {
+  await denySensors(page);
+  await startSession(page);
+  await expectSiapHasRoom(page, /^izin sensor ditolak.*setelan situs di browser/);
+});
+
+test.describe('on an iPhone', () => {
+  test.use({
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+  });
+
+  test('siap has room for the longer note about denied sensors', async ({ page }) => {
+    await denySensors(page);
+    await startSession(page);
+    await expectSiapHasRoom(page, /^izin sensor ditolak.*tutup browsernya/);
+  });
+});
+
 test.describe('landscape', () => {
   test.skip(({ viewport }) => viewport === null || viewport.width < viewport.height, 'needs a landscape screen');
 
@@ -131,7 +209,7 @@ test.describe('landscape', () => {
     await startSession(page);
     await page.clock.runFor(1600); // until the note about the missing sensor joins the other lines
     const lines = page.locator('[aria-live] > *');
-    await expect(lines).toHaveCount(4);
+    await expect(lines).toHaveCount(3);
     for (const line of await lines.all()) {
       await expectInViewport(page, line);
       expect(await overflowOfParent(line), await line.innerText()).toBe(0);
@@ -157,34 +235,6 @@ test.describe('landscape', () => {
   test('a short card is large', async ({ page }) => {
     await startOnCard(page);
     expect(await refit(page, 'Es teh')).toBeGreaterThanOrEqual(40);
-  });
-
-  test.describe('on an iPhone', () => {
-    test.use({
-      userAgent:
-        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
-    });
-
-    test('siap has room for the long note about denied sensors', async ({ page }) => {
-      await denySensors(page);
-      await startSession(page);
-      const note = page.getByText(/^izin sensor ditolak.*tutup browsernya/);
-      const lines = [
-        page.getByRole('heading', { name: 'taro di jidat' }),
-        page.getByText('jawab pake tombol benar sama lewat'),
-        note,
-        page.getByText('atau tap layar buat mulai'),
-      ];
-      const corners = [page.getByText(/^jelasin: /), button(page, 'udahan')];
-      await expectInViewport(page, ...lines, ...corners);
-      await expectNoOverlap([...lines, ...corners]);
-      for (const line of lines) expect(await overflowOfParent(line), `${line}`).toBe(0);
-      const clipped = await note.evaluate((node) => ({
-        x: node.scrollWidth - node.clientWidth,
-        y: node.scrollHeight - node.clientHeight,
-      }));
-      expect(clipped).toEqual({ x: 0, y: 0 });
-    });
   });
 });
 
@@ -215,5 +265,15 @@ test.describe('portrait', () => {
     await expect(stage(page)).toHaveAttribute('data-rotation', 'left-up');
     await expectTopOfCardAt(page, 'left');
     await expectInViewport(page, card(page), ...answerButtons(page));
+  });
+
+  test('main lagi keeps the stage the way it was turned', async ({ page }) => {
+    await startSession(page);
+    await button(page, 'balik layar').click();
+    await expect(stage(page)).toHaveAttribute('data-rotation', 'left-up');
+    await button(page, 'udahan').click();
+    await button(page, 'main lagi').click();
+    await expectPhase(page, 'siap');
+    await expect(stage(page)).toHaveAttribute('data-rotation', 'left-up');
   });
 });

@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { type Page, expect } from '@playwright/test';
 import {
   FRAMES,
   JEDA,
@@ -10,11 +10,14 @@ import {
   expectTotals,
   openSetup,
   passCountdown,
+  pickAndStart,
   readCard,
   stage,
   startSession,
   test,
 } from './play-support';
+
+const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true });
 
 test('a session with the buttons', async ({ page }) => {
   await openSetup(page);
@@ -48,6 +51,7 @@ test('a session with the buttons', async ({ page }) => {
 
   await button(page, 'udahan').click();
   await expectTotals(page, 1, 1, 0);
+  await expect(heading(page, 'rekap')).toBeFocused();
   const rows = page.getByRole('listitem');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText(a);
@@ -61,10 +65,15 @@ test('a session with the buttons', async ({ page }) => {
   await button(page, 'udahan').click();
   await button(page, 'balik').click();
   await expect(page.getByRole('checkbox', { name: /Jajan Mulu/ })).toBeChecked();
+  await expect(heading(page, 'Jidatan')).toBeFocused();
 });
 
 test('a session with the keyboard', async ({ page }) => {
-  await startSession(page);
+  await openSetup(page);
+  await expect(page.locator('body')).toBeFocused();
+  await pickAndStart(page);
+  // The button that was clicked is gone, and the keys work without a focused element.
+  await expect(page.locator('body')).toBeFocused();
   await page.keyboard.press('Space');
   await passCountdown(page);
   await page.keyboard.press('ArrowDown');
@@ -177,6 +186,8 @@ test('no sensor here', async ({ page }) => {
   await startSession(page);
   await expect(page.getByText('sensor gak kebaca, pake tombol aja')).toHaveCount(0);
   await page.clock.runFor(1600);
-  await expect(page.getByText('sensor gak kebaca, pake tombol aja')).toBeVisible();
   await expect(page.getByText('↓ atau spasi: benar · ↑: lewat · esc: udahan')).toBeVisible();
+  await expect(page.getByText('atau klik layar, atau pencet spasi')).toBeVisible();
+  // Nobody misses a sensor on a laptop.
+  await expect(page.getByText('sensor gak kebaca, pake tombol aja')).toHaveCount(0);
 });

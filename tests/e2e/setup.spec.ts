@@ -131,7 +131,7 @@ test('tilt off says so', async ({ page }) => {
   await expect(page.getByText(/nunduk/)).toHaveCount(0);
 });
 
-test('the how-to follows the tilt direction', async ({ page }) => {
+test('the how-to follows the tilt settings', async ({ page }) => {
   const nunduk = page.getByText('nunduk kalo bener, dongak kalo nyerah. bisa juga pake tombol.');
   const dongak = page.getByText('dongak kalo bener, nunduk kalo nyerah. bisa juga pake tombol.');
   await page.goto('/jidatan/');
@@ -140,6 +140,10 @@ test('the how-to follows the tilt direction', async ({ page }) => {
   await openSettings(page);
   await page.getByRole('radio', { name: 'dongak = benar' }).check();
   await expect(dongak).toBeVisible();
+  await expect(nunduk).toHaveCount(0);
+  await page.getByRole('radio', { name: 'mati', exact: true }).check();
+  await expect(page.getByText('jawab pake tombol benar sama lewat, atau keyboard.')).toBeVisible();
+  await expect(dongak).toHaveCount(0);
   await expect(nunduk).toHaveCount(0);
 });
 

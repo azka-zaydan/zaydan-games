@@ -24,8 +24,9 @@
     onchange();
   }
 
-  // The margin keeps a focused control clear of the bar at the bottom.
-  const INPUT = 'size-5 shrink-0 scroll-my-28 cursor-pointer accent-cobalt';
+  // Keeps a focused control clear of the bar at the bottom, also when that holds the update notice.
+  const CLEAR_OF_BAR = 'scroll-mb-40';
+  const INPUT = `${CLEAR_OF_BAR} size-5 shrink-0 cursor-pointer accent-cobalt`;
   // Blue means chosen, so hovering only underlines.
   const ROW =
     'flex min-h-11 cursor-pointer items-center gap-3 decoration-1 underline-offset-4 hover:underline has-checked:text-cobalt';
@@ -74,7 +75,10 @@
 
 <details class="group mb-8 border-y border-hairline">
   <summary
-    class="flex min-h-16 cursor-pointer list-none items-center justify-between gap-4 py-3 hover:text-cobalt [&::-webkit-details-marker]:hidden"
+    class={[
+      'flex min-h-16 cursor-pointer list-none items-center justify-between gap-4 py-3 hover:text-cobalt [&::-webkit-details-marker]:hidden',
+      CLEAR_OF_BAR,
+    ]}
   >
     <span class="flex flex-1 flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
       <span class="font-display text-2xl leading-tight font-medium">{t('settings.title')}</span>
