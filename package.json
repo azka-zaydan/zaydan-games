@@ -23,6 +23,7 @@
     "@fontsource/space-mono": "^6.0.1",
     "@tailwindcss/vite": "^4",
     "astro": "^7",
+    "idb": "^8.0.4",
     "svelte": "^5",
     "tailwindcss": "^4"
   },
@@ -30,6 +31,7 @@
     "@astrojs/check": "^0.9.12",
     "@playwright/test": "^1.66.1",
     "@types/node": "^24",
+    "fake-indexeddb": "^6.2.9",
     "sharp": "^0.35.6",
     "svelte-check": "^4.8.2",
     "typescript": "~6.0.3",
