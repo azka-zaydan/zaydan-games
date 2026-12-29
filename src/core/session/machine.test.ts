@@ -53,7 +53,8 @@ const keys = (cards: readonly PileCard[]) => cards.map((c) => c.key);
 const inKartu = (pile: PileCard[], config = base, initial?: Sense): SessionState =>
   after(createSession(pile, config, 0), ...(initial ? [sense(initial, 0)] : []), lanjut(0), tick(3000));
 // Passed by tilt with the phone still tilted: jeda starts at 5800 and waits for neutral.
-const inJeda = (): SessionState => after(inKartu([a, b], base, TILTED), lewat('tilt', 5000), tick(5800));
+const inJeda = (): SessionState =>
+  after(inKartu([a, b], base, ON), sense(TILTED, 4900), lewat('tilt', 5000), tick(5800));
 const inJawaban = (pile = [a, b]): SessionState => after(inKartu(pile), benar('tilt', 5000), tick(5800));
 
 const x = card('x', ['Budi']);
@@ -236,7 +237,7 @@ it('waits for neutral first in jeda if the phone is still tilted', () => {
   expect(after(before, tick(10500)).phase.name).toBe('kartu');
 });
 it('waits for the forehead pose in jeda after a button', () => {
-  const jeda = after(inKartu([a, b], base, LOWERED), lewat('button', 5000), tick(5800));
+  const jeda = after(inKartu([a, b], base, ON), sense(LOWERED, 4900), lewat('button', 5000), tick(5800));
   expect(jeda.phase).toEqual({ name: 'jeda', wait: 'pose', since: 5800, endsAt: null });
   const lowered = after(jeda, tick(6900));
   expect(lowered.phase.name).toBe('jeda');
@@ -257,6 +258,28 @@ it('lasts 3 s in jeda without a sensor', () => {
   const before = after(jeda, tick(8799));
   expect(before.phase.name).toBe('jeda');
   expect(after(before, tick(8800)).phase.name).toBe('kartu');
+});
+it('lasts 3 s in jeda on a device that was never on a forehead', () => {
+  const propped = inKartu([a, b], base, LOWERED);
+  for (const source of ['button', 'key', 'tilt'] as const) {
+    const jeda = after(propped, lewat(source, 5000), tick(5800));
+    expect(jeda.phase).toEqual({ name: 'jeda', wait: 'time', since: 5800, endsAt: 8800 });
+    const before = after(jeda, tick(8799));
+    expect(before.phase.name).toBe('jeda');
+    const next = after(before, tick(8800));
+    expect(next.phase.name).toBe('kartu');
+    expect(next.current).toEqual(b);
+  }
+  const timedOut = after(inKartu([a, b], nonstop, LOWERED), tick(63000), tick(63800));
+  expect(timedOut.phase).toEqual({ name: 'jeda', wait: 'time', since: 63800, endsAt: 66800 });
+  expect(after(timedOut, tick(66800)).current).toEqual(b);
+});
+it('remembers a pose taken at any time during the card, and only that card', () => {
+  const posed = after(inKartu([a, b, card('c')], base, LOWERED), sense(ON, 4000), sense(LOWERED, 4500));
+  const jeda = after(posed, lewat('button', 5000), tick(5800));
+  expect(jeda.phase).toMatchObject({ name: 'jeda', wait: 'pose' });
+  const second = after(jeda, lanjut(6000), lewat('button', 7000), tick(7800));
+  expect(second.phase).toMatchObject({ name: 'jeda', wait: 'time' });
 });
 it('does not wait forever in jeda when the sensor stops', () => {
   const stopped = after(inJeda(), sense(OFF, 7000));

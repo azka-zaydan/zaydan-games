@@ -45,6 +45,7 @@ export interface SessionState {
   readonly sense: Sense;
   readonly calibrated: boolean; // a neutral has been asked for, so the pose has to be near it
   readonly poseSince: number | null; // null while in the pose too, when it has to be taken again
+  readonly posedThisCard: boolean; // the pose was seen while the latest card was showing
   readonly cued: number | null; // last whole second announced in this phase
 }
 
@@ -81,6 +82,7 @@ export function createSession(pile: readonly PileCard[], config: SessionConfig, 
     sense: { sensor: false, upright: false, nearNeutral: false },
     calibrated: false,
     poseSince: null,
+    posedThisCard: false,
     cued: null,
   };
 }
@@ -173,6 +175,7 @@ function inKartu(state: SessionState, phase: PhaseOf<'kartu'>, event: PhaseEvent
       return only(toSiap(state, event.now, { ...POSE_FORGOTTEN, resume: { remainingMs } }));
     }
     case 'sense':
+      return only(state.posedThisCard || !isPosed(state) ? state : { ...state, posedThisCard: true });
     case 'lanjut':
       return only(state);
     default:
@@ -249,15 +252,16 @@ function announce(state: SessionState, remainingMs: number): StepResult {
 
 function showCard(state: SessionState, now: number): SessionState {
   const { config, resume } = state;
+  const posedThisCard = isPosed(state);
   if (resume !== null) {
     const endsAt = resume.remainingMs === null ? null : now + resume.remainingMs;
-    return enter(state, { name: 'kartu', endsAt }, { resume: null });
+    return enter(state, { name: 'kartu', endsAt }, { resume: null, posedThisCard });
   }
   const drawn = drawFor(state.pile, currentPlayer(state));
   // Every way here has already checked that this player can receive a card.
   if (drawn === null) return enter(state, { name: 'rekap' });
   const endsAt = config.secondsPerCard === null ? null : now + config.secondsPerCard * 1000;
-  return enter(state, { name: 'kartu', endsAt }, { current: drawn.card, pile: drawn.rest });
+  return enter(state, { name: 'kartu', endsAt }, { current: drawn.card, pile: drawn.rest, posedThisCard });
 }
 
 function resolve(state: SessionState, outcome: Outcome, via: InputSource | 'timer', now: number): StepResult {
@@ -281,15 +285,18 @@ function afterFlash(state: SessionState, flash: PhaseOf<'kilas'>, now: number, p
   if (drawFor(state.pile, currentPlayer(state)) === null) return passTurn(state, now);
   if (pageHidden) return toSiap(state, now, { ...POSE_FORGOTTEN, current: null });
   if (!config.jeda) return showCard(state, now);
-  const jeda = startJeda(state.sense, flash.via, now);
+  const jeda = startJeda(state, flash.via, now);
   // A forgotten pose that is still held counts again from here, or this wait would never end.
   const countsAgain = jeda.wait === 'pose' && isPosed(state);
   const poseSince = countsAgain ? (state.poseSince ?? now) : state.poseSince;
   return enter(state, jeda, { current: null, poseSince });
 }
 
-function startJeda(sense: Sense, via: InputSource | 'timer', now: number): PhaseOf<'jeda'> {
-  if (!sense.sensor) return { name: 'jeda', wait: 'time', since: now, endsAt: now + JEDA_NO_SENSOR_MS };
+function startJeda(state: SessionState, via: InputSource | 'timer', now: number): PhaseOf<'jeda'> {
+  const { sense, posedThisCard } = state;
+  // A device that lies or stands on a table never takes the pose, so waiting for it would not end.
+  if (!sense.sensor || !posedThisCard)
+    return { name: 'jeda', wait: 'time', since: now, endsAt: now + JEDA_NO_SENSOR_MS };
   switch (via) {
     case 'tilt':
     case 'timer':
