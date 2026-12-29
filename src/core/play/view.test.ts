@@ -1,0 +1,154 @@
+import { describe, expect, it } from 'vitest';
+import { createSession, step, type SessionConfig, type SessionEvent, type SessionState } from '../session/machine';
+import { card } from '../test-support';
+import { answerHint, countdown, SENSOR_WAIT_MS, sensorNote, timerFraction, unseenCount } from './view';
+
+const base: SessionConfig = { secondsPerCard: 60, jeda: true, nonstop: false, players: [] };
+const pile = [card('a'), card('b'), card('c')];
+
+const lanjut = (now: number): SessionEvent => ({ type: 'lanjut', now });
+const tick = (now: number): SessionEvent => ({ type: 'tick', now });
+
+const run = (state: SessionState, ...events: SessionEvent[]) =>
+  events.reduce((current, event) => step(current, event).state, state);
+
+const siap = (config: SessionConfig = base) => createSession(pile, config, 0);
+const hitung = () => run(siap(), lanjut(1000));
+const kartu = (config: SessionConfig = base) => run(siap(config), lanjut(1000), tick(4000));
+
+describe('countdown', () => {
+  it.each([
+    [1000, 3],
+    [2001, 2],
+    [3999, 1],
+    [4000, 1],
+  ])('at %i shows %i', (now, seconds) => {
+    expect(countdown(hitung(), now)).toBe(seconds);
+  });
+
+  it('never goes over the length of the countdown', () => {
+    expect(countdown(hitung(), 0)).toBe(3);
+  });
+
+  it('is null outside the countdown', () => {
+    expect(countdown(siap(), 1000)).toBeNull();
+    expect(countdown(kartu(), 4000)).toBeNull();
+  });
+});
+
+describe('timerFraction', () => {
+  it.each([
+    [4000, 1],
+    [34_000, 0.5],
+    [64_000, 0],
+    [70_000, 0],
+    [0, 1],
+  ])('at %i is %d', (now, fraction) => {
+    expect(timerFraction(kartu(), now)).toBe(fraction);
+  });
+
+  it('is null without a timer', () => {
+    expect(timerFraction(kartu({ ...base, secondsPerCard: null }), 4000)).toBeNull();
+  });
+
+  it('is null while no card is showing', () => {
+    expect(timerFraction(siap(), 0)).toBeNull();
+    expect(timerFraction(hitung(), 2000)).toBeNull();
+  });
+});
+
+describe('unseenCount', () => {
+  it('counts the whole pile before anything is dealt', () => {
+    expect(unseenCount(siap())).toBe(3);
+  });
+
+  it('counts the card in play but not the ones that got a result', () => {
+    const third = run(
+      kartu(),
+      { type: 'benar', now: 5000, source: 'button' },
+      tick(6000),
+      lanjut(7000),
+      lanjut(8000),
+      tick(11_000),
+      { type: 'lewat', now: 12_000, source: 'button' },
+      tick(13_000),
+      tick(16_000),
+    );
+    expect(third.phase.name).toBe('kartu');
+    expect(third.results.map((result) => result.outcome)).toEqual(['benar', 'lewat']);
+    expect(unseenCount(run(third, { type: 'udahan', now: 17_000 }))).toBe(1);
+  });
+
+  it('is zero when every card got a result', () => {
+    const done = [13_000, 20_000, 27_000].reduce(
+      (state, end) =>
+        run(
+          state,
+          lanjut(end - 7000),
+          tick(end - 4000),
+          { type: 'benar', now: end - 3000, source: 'key' },
+          tick(end),
+          lanjut(end),
+        ),
+      siap(),
+    );
+    expect(done.phase.name).toBe('rekap');
+    expect(done.results).toHaveLength(3);
+    expect(unseenCount(done)).toBe(0);
+  });
+});
+
+describe('sensorNote', () => {
+  it('says denied right away', () => {
+    expect(sensorNote('denied', false, 0)).toBe('denied');
+  });
+
+  it('waits for the sensor before calling it silent', () => {
+    expect(sensorNote('granted', false, SENSOR_WAIT_MS)).toBeNull();
+    expect(sensorNote('granted', false, SENSOR_WAIT_MS + 1)).toBe('silent');
+    expect(sensorNote('unsupported', false, 1501)).toBe('silent');
+  });
+
+  it('says nothing about a live sensor', () => {
+    expect(sensorNote('granted', true, 5000)).toBeNull();
+  });
+});
+
+describe('answerHint', () => {
+  const input: Parameters<typeof answerHint>[0] = {
+    access: 'granted',
+    sensorLive: false,
+    sinceStartMs: 1501,
+    tiltOff: false,
+    tiltMeans: 'nunduk-benar',
+    finePointer: false,
+  };
+
+  it('names the buttons or keys right away when access is denied', () => {
+    const denied = { ...input, access: 'denied', sinceStartMs: 0 } as const;
+    expect(answerHint(denied)).toBe('buttons');
+    expect(answerHint({ ...denied, finePointer: true })).toBe('keys');
+  });
+
+  it('says nothing while waiting for the sensor', () => {
+    expect(answerHint({ ...input, sinceStartMs: 1500 })).toBeNull();
+    expect(answerHint({ ...input, access: 'unsupported', sinceStartMs: 1500 })).toBeNull();
+  });
+
+  it('falls back to the buttons when the sensor stays silent', () => {
+    expect(answerHint(input)).toBe('buttons');
+    expect(answerHint({ ...input, access: 'unsupported' })).toBe('buttons');
+  });
+
+  it('names the tilt that means benar with a live sensor', () => {
+    const live = { ...input, sensorLive: true, sinceStartMs: 0 };
+    expect(answerHint(live)).toBe('nunduk');
+    expect(answerHint({ ...live, tiltMeans: 'dongak-benar' })).toBe('dongak');
+  });
+
+  it('ignores a live sensor when tilt is off', () => {
+    const off = { ...input, sensorLive: true, tiltOff: true };
+    expect(answerHint({ ...off, finePointer: true })).toBe('keys');
+    expect(answerHint(off)).toBe('buttons');
+  });
+});
