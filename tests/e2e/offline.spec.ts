@@ -21,39 +21,101 @@ async function goOffline(page: Page, context: BrowserContext) {
   expect(reachedNetwork, 'the service worker can still reach the server').toBe(false);
 }
 
+// Call after goOffline, so that the failing probe in there is not counted.
+function watchFailures(page: Page) {
+  const failures: string[] = [];
+  const { origin } = new URL(page.url());
+  const counts = (url: string) => url.startsWith(`${origin}/`) && !url.includes('/not-precached-');
+  page.on('requestfailed', (request) => {
+    if (counts(request.url())) {
+      failures.push(`request ${request.url()} ${request.failure()?.errorText}`);
+    }
+  });
+  page.on('pageerror', (error) => failures.push(`page ${error.message}`));
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    const { url } = message.location();
+    if (url === '' || counts(url)) failures.push(`console ${url} ${message.text()}`);
+  });
+  return failures;
+}
+
+// Visible text survives a missing asset, so also wait for every subresource and check the CSS.
+async function expectStyled(page: Page) {
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(bg, `stylesheet on ${page.url()}`).toBe('rgb(244, 244, 240)');
+}
+
 test('after one visit the hub and game page load offline', async ({ page, context }) => {
   await waitForControl(page);
   await goOffline(page, context);
+  const failures = watchFailures(page);
   await page.reload();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('games');
+  await expectStyled(page);
   await page.goto('/jidatan/');
   await expect(page.getByText('game ini lagi dibikin. belom bisa dimainin.')).toBeVisible();
+  await expectStyled(page);
+  expect(failures).toEqual([]);
 });
 
 test('offline: a path without its trailing slash still shows the page', async ({ page, context }) => {
   await waitForControl(page);
   await goOffline(page, context);
+  const failures = watchFailures(page);
   await page.goto('/jidatan');
   await expect(page.getByText('game ini lagi dibikin. belom bisa dimainin.')).toBeVisible();
+  await expectStyled(page);
+  expect(failures).toEqual([]);
 });
 
 test('offline: a query string does not break the hub', async ({ page, context }) => {
   await waitForControl(page);
   await goOffline(page, context);
+  const failures = watchFailures(page);
   await page.goto('/?ref=x');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('games');
+  await expectStyled(page);
+  expect(failures).toEqual([]);
 });
 
 test('offline: an unknown path shows the 404 page', async ({ page, context }) => {
   await waitForControl(page);
   await goOffline(page, context);
+  const failures = watchFailures(page);
   const res = await page.goto('/nope/');
   expect(res?.status()).toBe(404);
   await expect(page.getByText('halaman ini gak ada')).toBeVisible();
+  await expectStyled(page);
+  // Chromium logs the 404 status of the document itself; anything else is a lost asset.
+  const isDocument404 = (f: string) =>
+    f.startsWith(`console ${page.url()} `) && f.includes('status of 404');
+  expect(failures.filter((f) => !isDocument404(f))).toEqual([]);
 });
 
 test('only one hub cache exists after install', async ({ page }) => {
   await waitForControl(page);
   const names = await page.evaluate(() => caches.keys());
   expect(names.filter((n) => n.startsWith('hub-'))).toHaveLength(1);
+});
+
+// cache.addAll fails on a non-2xx answer, and a redirected response cannot answer a navigation.
+test('every precached URL is served directly with status 200', async ({ request, baseURL }) => {
+  const source = await (await request.get('/sw.js')).text();
+  const list = source.match(/^const URLS = (\[.*\]);$/m)?.[1];
+  expect(list, 'URL list in /sw.js').toBeDefined();
+  const urls: string[] = JSON.parse(list!);
+  expect(urls).toContain('/');
+  for (const url of urls) {
+    const res = await fetch(new URL(url, baseURL));
+    expect({ url, status: res.status, redirected: res.redirected }).toEqual({
+      url,
+      status: 200,
+      redirected: false,
+    });
+  }
 });

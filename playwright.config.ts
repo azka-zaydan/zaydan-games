@@ -5,7 +5,8 @@ const url = 'http://127.0.0.1:8788';
 export default defineConfig({
   testDir: 'tests/e2e',
   forbidOnly: !!process.env.CI,
-  use: { baseURL: url },
+  retries: process.env.CI ? 1 : 0,
+  use: { baseURL: url, trace: 'on-first-retry' },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   // Serves dist/, so run `pnpm build` first.
   webServer: {
