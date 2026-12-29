@@ -22,6 +22,10 @@ it('stays within [0, 1)', () => {
 it('swaps from the last index down', () => {
   expect(shuffle([1, 2, 3, 4], () => 0)).toEqual([2, 3, 4, 1]);
 });
+it('picks each swap partner from the unshuffled part only', () => {
+  expect(shuffle([1, 2, 3, 4], () => 0.5)).toEqual([1, 4, 2, 3]);
+  expect(shuffle([1, 2, 3, 4], () => 0.7)).toEqual([1, 2, 4, 3]);
+});
 it('returns a permutation and leaves the input untouched', () => {
   const input = Object.freeze(range(50));
   const result = shuffle(input, createRng(5));
