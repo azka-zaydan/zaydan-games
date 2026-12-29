@@ -129,9 +129,10 @@ function inSiap(state: SessionState, phase: PhaseOf<'siap'>, event: PhaseEvent):
     case 'sense':
     case 'tick':
       return poseHeld(state, phase.since, event.now) ? startCountdown(state, event.now) : only(state);
+    case 'hidden':
+      return only(state.uprightSince === null ? state : { ...state, ...POSE_FORGOTTEN });
     case 'benar':
     case 'lewat':
-    case 'hidden':
       return only(state);
     default:
       return unhandled(event);
@@ -202,7 +203,6 @@ function inJeda(state: SessionState, phase: PhaseOf<'jeda'>, event: PhaseEvent):
       if (phase.endsAt !== null && now >= phase.endsAt) return only(showCard(state, now));
       return only(checkJedaPose(state, phase, now));
     case 'sense':
-      // Checked first: without a sensor its other readings mean nothing.
       if (!state.sense.sensor && phase.wait !== 'time' && phase.endsAt === null) {
         return only({ ...state, phase: { ...phase, wait: 'time', endsAt: now + JEDA_NO_SENSOR_MS } });
       }
@@ -276,10 +276,14 @@ function afterFlash(state: SessionState, flash: PhaseOf<'kilas'>, now: number, p
   const isNamed = config.players.length > 0;
   if (flash.outcome !== 'lewat' && (!config.nonstop || isNamed)) return enter(state, { name: 'jawaban' });
   // Without named players an empty pile leaves no turn to pass to, so this ends the session.
-  if (drawFor(state.pile, currentPlayer(state)) === null) return passTurn(state, now, POSE_FORGOTTEN);
+  if (drawFor(state.pile, currentPlayer(state)) === null) return passTurn(state, now);
   if (pageHidden) return toSiap(state, now, { ...POSE_FORGOTTEN, current: null });
   if (!config.jeda) return showCard(state, now);
-  return enter(state, startJeda(state.sense, flash.via, now), { current: null });
+  const jeda = startJeda(state.sense, flash.via, now);
+  // A forgotten pose that is still held counts again from here, or this wait would never end.
+  const isPosed = jeda.wait === 'pose' && state.sense.upright;
+  const uprightSince = isPosed ? (state.uprightSince ?? now) : state.uprightSince;
+  return enter(state, jeda, { current: null, uprightSince });
 }
 
 function startJeda(sense: Sense, via: InputSource | 'timer', now: number): PhaseOf<'jeda'> {
@@ -315,10 +319,12 @@ function checkJedaPose(state: SessionState, phase: PhaseOf<'jeda'>, now: number)
   }
 }
 
-function passTurn(state: SessionState, now: number, changes: Partial<SessionState> = {}): SessionState {
+function passTurn(state: SessionState, now: number): SessionState {
   const turn = nextTurn(state.pile, state.config.players, state.turn + 1);
   if (turn === null) return enter(state, { name: 'rekap' });
-  return toSiap(state, now, { ...changes, turn, current: null });
+  // With named players the phone changes hands, so the previous holder's pose does not count.
+  const pose = state.config.players.length > 0 ? POSE_FORGOTTEN : {};
+  return toSiap(state, now, { ...pose, turn, current: null });
 }
 
 function toSiap(state: SessionState, now: number, changes: Partial<SessionState> = {}): SessionState {
@@ -329,11 +335,15 @@ function enter(state: SessionState, phase: Phase, changes: Partial<SessionState>
   return { ...state, ...changes, phase, cued: null };
 }
 
-function withSense(state: SessionState, sense: Sense, now: number): SessionState {
-  const { sensor, upright, nearNeutral } = state.sense;
-  const raisedAt = upright ? state.uprightSince : now;
+function withSense(state: SessionState, reading: Sense, now: number): SessionState {
+  const { sensor } = reading;
+  // Without a sensor the other readings mean nothing.
+  const sense: Sense = { sensor, upright: sensor && reading.upright, nearNeutral: sensor && reading.nearNeutral };
+  const last = state.sense;
+  const raisedAt = last.upright ? state.uprightSince : now;
   const uprightSince = sense.upright ? raisedAt : null;
-  const isSame = sensor === sense.sensor && upright === sense.upright && nearNeutral === sense.nearNeutral;
+  const isSame =
+    last.sensor === sensor && last.upright === sense.upright && last.nearNeutral === sense.nearNeutral;
   return isSame && uprightSince === state.uprightSince ? state : { ...state, sense, uprightSince };
 }
 

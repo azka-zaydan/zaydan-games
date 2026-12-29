@@ -419,6 +419,28 @@ it('does not take a repeated upright reading for a new pose', () => {
   expect(state.uprightSince).toBeNull();
   expect(after(state, tick(30000)).phase.name).toBe('siap');
 });
+it('counts the pose from the start of jeda when it was forgotten but never left', () => {
+  const kartu = after(inKartu([a, b], base, ON), hidden(20000), lanjut(30000), tick(33000));
+  const jeda = after(kartu, lewat('key', 35000), tick(35800));
+  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'pose', since: 35800, endsAt: null });
+  const before = after(jeda, tick(36399));
+  expect(before.phase.name).toBe('jeda');
+  const state = after(before, tick(36400));
+  expect(state.phase.name).toBe('kartu');
+  expect(state.current).toEqual(b);
+});
+it('does not start from a pose taken before the page was hidden in siap', () => {
+  const state = after(createSession([a, b], base, 0), sense(ON, 1000), hidden(1100), tick(20000));
+  expect(state.phase).toEqual({ name: 'siap', since: 0 });
+  expect(step(state, hidden(21000)).state).toBe(state);
+});
+it('does not count upright time without a sensor toward the hold', () => {
+  const blind = after(createSession([a, b], base, 0), sense({ ...ON, sensor: false }, 0));
+  expect(blind.sense).toEqual(OFF);
+  const before = after(blind, sense(ON, 5000), tick(5599));
+  expect(before.phase.name).toBe('siap');
+  expect(after(before, tick(5600)).phase.name).toBe('hitung');
+});
 it('returns the same state for a sense event that repeats the last one', () => {
   const state = inKartu([a, b], base, ON);
   expect(step(state, sense({ ...ON }, 4000)).state).toBe(state);
@@ -464,6 +486,25 @@ it('named: needs a new forehead pose or a tap after lewat passes the turn', () =
   expect(raised.phase.name).toBe('siap');
   expect(after(raised, tick(9800)).phase.name).toBe('hitung');
   expect(after(waiting, lanjut(9100)).phase.name).toBe('hitung');
+});
+it('named: needs a new forehead pose after the answer screen passes the turn', () => {
+  const answered = after(inKartu([x, y, z], named, ON), benar('button', 5000), tick(5800));
+  const waiting = after(answered, lanjut(9000), tick(9600), tick(12000));
+  expect(waiting.phase).toEqual({ name: 'siap', since: 9000 });
+  const raised = after(waiting, sense(LOWERED, 12100), sense(ON, 12200), tick(12799));
+  expect(raised.phase.name).toBe('siap');
+  expect(after(raised, tick(12800)).phase.name).toBe('hitung');
+});
+it('named: does not stall in jeda after a turn that was started by a tap', () => {
+  const kartu = inKartu([y, x, card('w', ['Budi'])], named, ON);
+  const next = after(kartu, lewat('button', 5000), tick(5800), lanjut(9000), tick(12000));
+  expect(currentPlayer(next)).toBe('Sari');
+  expect(next.current?.key).toBe('x');
+  const before = after(next, lewat('button', 14000), tick(14800), tick(15399));
+  expect(before.phase.name).toBe('jeda');
+  const state = after(before, tick(15400));
+  expect(state.phase.name).toBe('kartu');
+  expect(state.current?.key).toBe('w');
 });
 it('named: skips a player with no eligible card at the start', () => {
   expect(createSession([x], named, 0).turn).toBe(1);
