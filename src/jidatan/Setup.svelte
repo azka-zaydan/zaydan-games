@@ -16,7 +16,11 @@
 
   let { decks, picked = $bindable(), settings = $bindable(), onpick, onsettings, onstart }: Props = $props();
 
-  const HOW = ['setup.how.1', 'setup.how.2', 'setup.how.3'] as const;
+  const howTo = $derived([
+    'setup.how.1',
+    'setup.how.2',
+    settings.tiltMeans === 'nunduk-benar' ? 'setup.how.3' : 'setup.how.3.dongak',
+  ] as const);
 
   const pickedDecks = $derived(decks.filter((deck) => picked.includes(deck.id)));
   const cardCount = $derived(pickedDecks.reduce((sum, deck) => sum + deck.cards.length, 0));
@@ -31,7 +35,7 @@
   </h1>
   <p class="mt-5 max-w-[36ch] text-lg leading-relaxed text-pretty text-muted">{t('game.jidatan.blurb')}</p>
   <ol class="mt-5 list-decimal space-y-1 pl-7 leading-relaxed marker:font-mono marker:text-sm marker:text-muted">
-    {#each HOW as key (key)}
+    {#each howTo as key (key)}
       <li class="pl-1 text-pretty">{t(key)}</li>
     {/each}
   </ol>

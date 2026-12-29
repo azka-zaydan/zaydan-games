@@ -131,6 +131,18 @@ test('tilt off says so', async ({ page }) => {
   await expect(page.getByText(/nunduk/)).toHaveCount(0);
 });
 
+test('the how-to follows the tilt direction', async ({ page }) => {
+  const nunduk = page.getByText('nunduk kalo bener, dongak kalo nyerah. bisa juga pake tombol.');
+  const dongak = page.getByText('dongak kalo bener, nunduk kalo nyerah. bisa juga pake tombol.');
+  await page.goto('/jidatan/');
+  await expect(nunduk).toBeVisible();
+  await expect(dongak).toHaveCount(0);
+  await openSettings(page);
+  await page.getByRole('radio', { name: 'dongak = benar' }).check();
+  await expect(dongak).toBeVisible();
+  await expect(nunduk).toHaveCount(0);
+});
+
 test('the hub remembers the last game', async ({ page }) => {
   await page.goto('/jidatan/');
   await pickAndStart(page);
@@ -169,10 +181,12 @@ test('storage that refuses', async ({ page }) => {
 
 test('storage that never answers', async ({ page }) => {
   await page.addInitScript(() => {
-    IDBFactory.prototype.open = () => Object.create(EventTarget.prototype, {
-      addEventListener: { value: () => {} },
-      removeEventListener: { value: () => {} },
-    });
+    // A real request by its prototype: the storage library throws at once on anything else.
+    IDBFactory.prototype.open = () =>
+      Object.create(IDBRequest.prototype, {
+        addEventListener: { value: () => {} },
+        removeEventListener: { value: () => {} },
+      });
   });
   await page.goto('/jidatan/');
   await expect(summary(page)).toContainText(DEFAULTS, { timeout: 2000 });

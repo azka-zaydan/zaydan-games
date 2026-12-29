@@ -24,6 +24,7 @@ export const id = {
   'setup.how.1': 'taro HP di jidat, layar ngadep ke temen.',
   'setup.how.2': 'temen kasih clue atau peragain, lu nebak.',
   'setup.how.3': 'nunduk kalo bener, dongak kalo nyerah. bisa juga pake tombol.',
+  'setup.how.3.dongak': 'dongak kalo bener, nunduk kalo nyerah. bisa juga pake tombol.',
 
   'settings.title': 'setelan',
   'settings.seconds': 'waktu per kartu',
