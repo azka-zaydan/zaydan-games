@@ -1,0 +1,61 @@
+import type { Sensitivity } from './tilt/trigger';
+
+export type SecondsPerCard = 30 | 60 | 90 | 120 | null; // null: no timer
+export type TiltMeans = 'nunduk-benar' | 'dongak-benar';
+export type TiltSetting = Sensitivity | 'mati'; // 'mati': tilt never resolves a card, buttons only
+
+export interface Settings {
+  secondsPerCard: SecondsPerCard;
+  jeda: boolean;
+  nonstop: boolean;
+  named: boolean;
+  sensitivity: TiltSetting;
+  tiltMeans: TiltMeans;
+  fullscreen: boolean;
+  sound: boolean;
+  vibrate: boolean;
+}
+
+export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
+  secondsPerCard: 60,
+  jeda: true,
+  nonstop: false,
+  named: false,
+  sensitivity: 'normal',
+  tiltMeans: 'nunduk-benar',
+  fullscreen: true,
+  sound: true,
+  vibrate: true,
+});
+
+type Guard<T> = (value: unknown) => value is T;
+
+function oneOf<T>(...allowed: readonly T[]): Guard<T> {
+  return (value): value is T => (allowed as readonly unknown[]).includes(value);
+}
+
+const flag = oneOf(true, false);
+
+const ALLOWED: { [K in keyof Settings]: Guard<Settings[K]> } = {
+  secondsPerCard: oneOf<SecondsPerCard>(30, 60, 90, 120, null),
+  jeda: flag,
+  nonstop: flag,
+  named: flag,
+  sensitivity: oneOf<TiltSetting>('sensitif', 'normal', 'kalem', 'mati'),
+  tiltMeans: oneOf<TiltMeans>('nunduk-benar', 'dongak-benar'),
+  fullscreen: flag,
+  sound: flag,
+  vibrate: flag,
+};
+
+function take<K extends keyof Settings>(settings: Settings, key: K, value: unknown): void {
+  if (ALLOWED[key](value)) settings[key] = value;
+}
+
+export function sanitizeSettings(value: unknown): Settings {
+  const settings: Settings = { ...DEFAULT_SETTINGS };
+  if (typeof value !== 'object' || value === null) return settings;
+  const stored = value as Record<string, unknown>;
+  for (const key of Object.keys(ALLOWED) as (keyof Settings)[]) take(settings, key, stored[key]);
+  return settings;
+}

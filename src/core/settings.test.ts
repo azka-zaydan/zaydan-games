@@ -1,0 +1,30 @@
+import { expect, it } from 'vitest';
+import { DEFAULT_SETTINGS, sanitizeSettings } from './settings';
+
+it('has the documented defaults', () => {
+  expect(DEFAULT_SETTINGS).toEqual({ secondsPerCard: 60, jeda: true, nonstop: false, named: false, sensitivity: 'normal', tiltMeans: 'nunduk-benar', fullscreen: true, sound: true, vibrate: true });
+});
+it('returns defaults for anything that is not an object', () => {
+  for (const v of [undefined, null, 5, 'x', [], true]) expect(sanitizeSettings(v)).toEqual(DEFAULT_SETTINGS);
+});
+it('keeps valid fields and replaces invalid ones', () => {
+  expect(sanitizeSettings({ secondsPerCard: 120, jeda: false, sensitivity: 'kalem', tiltMeans: 'dongak-benar', sound: 'yes', vibrate: 0, extra: 1 }))
+    .toEqual({ ...DEFAULT_SETTINGS, secondsPerCard: 120, jeda: false, sensitivity: 'kalem', tiltMeans: 'dongak-benar' });
+  expect(sanitizeSettings({ sensitivity: 'mati' }).sensitivity).toBe('mati');
+  expect(sanitizeSettings({ sensitivity: 'off' }).sensitivity).toBe('normal');
+  expect(sanitizeSettings({ secondsPerCard: null }).secondsPerCard).toBeNull();
+  expect(sanitizeSettings({ secondsPerCard: 45 }).secondsPerCard).toBe(60);
+  expect(sanitizeSettings({ secondsPerCard: '60' }).secondsPerCard).toBe(60);
+});
+it('reads every field, also from an object without a prototype', () => {
+  const stored = { secondsPerCard: 30, jeda: false, nonstop: true, named: true, sensitivity: 'sensitif', tiltMeans: 'dongak-benar', fullscreen: false, sound: false, vibrate: false };
+  expect(sanitizeSettings(Object.assign(Object.create(null), stored))).toStrictEqual(stored);
+});
+it('never hands out the shared default object', () => {
+  expect(sanitizeSettings({})).not.toBe(DEFAULT_SETTINGS);
+  expect(sanitizeSettings(null)).not.toBe(DEFAULT_SETTINGS);
+});
+it('freezes the defaults but not what it returns', () => {
+  expect(Object.isFrozen(DEFAULT_SETTINGS)).toBe(true);
+  expect(Object.isFrozen(sanitizeSettings({}))).toBe(false);
+});
