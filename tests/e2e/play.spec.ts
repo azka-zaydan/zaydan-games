@@ -1,4 +1,4 @@
-import { type Page, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import {
   FRAMES,
   JEDA,
@@ -6,6 +6,7 @@ import {
   button,
   card,
   expectPhase,
+  expectTotals,
   openSetup,
   passCountdown,
   readCard,
@@ -13,15 +14,6 @@ import {
   startSession,
   test,
 } from './play-support';
-
-const total = (page: Page, outcome: string) => page.locator(`[data-total="${outcome}"]`);
-
-async function expectTotals(page: Page, benar: number, lewat: number, waktuAbis: number) {
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('rekap');
-  await expect(total(page, 'benar')).toContainText(String(benar));
-  await expect(total(page, 'lewat')).toContainText(String(lewat));
-  await expect(total(page, 'waktu-abis')).toContainText(String(waktuAbis));
-}
 
 test('a session with the buttons', async ({ page }) => {
   await openSetup(page);

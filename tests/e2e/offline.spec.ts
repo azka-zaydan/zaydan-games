@@ -97,6 +97,20 @@ test('offline: an unknown path shows the 404 page', async ({ page, context }) =>
   expect(failures.filter((f) => !isDocument404(f))).toEqual([]);
 });
 
+test('offline: a card can be played', async ({ page, context }) => {
+  await waitForControl(page);
+  await goOffline(page, context);
+  const failures = watchFailures(page);
+  await page.goto('/jidatan/');
+  await page.getByRole('checkbox', { name: /Jajan Mulu/ }).check();
+  await page.getByRole('button', { name: 'mulai', exact: true }).click();
+  await page.locator('[data-phase="siap"]').click();
+  await expect(page.locator('[data-phase="kartu"]')).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('[data-card]')).not.toBeEmpty();
+  await page.waitForLoadState('networkidle');
+  expect(failures).toEqual([]);
+});
+
 test('only one hub cache exists after install', async ({ page }) => {
   await waitForControl(page);
   const names = await page.evaluate(() => caches.keys());
