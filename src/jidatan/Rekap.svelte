@@ -1,0 +1,86 @@
+<script lang="ts">
+  import { unseenCount } from '../core/play/view';
+  import { unguessed, type SessionState } from '../core/session/machine';
+  import { tally } from '../core/session/results';
+  import { t } from '../i18n';
+
+  interface Props {
+    session: SessionState;
+    onagain: (which: 'all' | 'unguessed') => void;
+    onback: () => void;
+  }
+
+  const { session, onagain, onback }: Props = $props();
+
+  const totals = $derived.by(() => {
+    const { benar, lewat, waktuAbis } = tally(session.results);
+    return [
+      { outcome: 'benar', count: benar },
+      { outcome: 'lewat', count: lewat },
+      { outcome: 'waktu-abis', count: waktuAbis },
+    ] as const;
+  });
+  const unseen = $derived(unseenCount(session));
+  const hasUnguessed = $derived(unguessed(session).length > 0);
+</script>
+
+<main class="page-gutter mx-auto flex w-full max-w-[46rem] flex-1 flex-col pt-6 roomy:pt-16">
+  <h1 class="font-display text-5xl leading-none font-medium tracking-tight roomy:text-6xl">{t('rekap.title')}</h1>
+
+  <dl class="mt-6 grid grid-cols-3 gap-4 roomy:mt-8">
+    {#each totals as { outcome, count } (outcome)}
+      <div data-total={outcome} class="flex flex-col-reverse justify-end gap-2 border-t border-ink pt-3">
+        <dt class="font-mono text-sm text-muted">{t(`rekap.${outcome}`)}</dt>
+        <dd class="font-display text-6xl leading-none font-medium tracking-tight lining-nums roomy:text-8xl">{count}</dd>
+      </div>
+    {/each}
+  </dl>
+
+  <div class="mt-10 mb-8">
+    {#if session.results.length === 0}
+      <p class="text-lg text-muted">{t('rekap.none')}</p>
+    {:else}
+      <ol role="list" class="border-b border-hairline">
+        {#each session.results as { card, outcome }, index (index)}
+          <li class="flex items-baseline justify-between gap-6 border-t border-hairline py-3">
+            <span class="min-w-0 font-display text-xl leading-snug font-medium wrap-anywhere">{card.text}</span>
+            <span class={['shrink-0 font-mono text-sm', outcome === 'benar' ? 'font-bold text-cobalt' : 'text-muted']}>
+              {t(`rekap.${outcome}`)}
+            </span>
+          </li>
+        {/each}
+      </ol>
+    {/if}
+    {#if unseen > 0}
+      <p class="mt-4 font-mono text-sm text-muted">{t('rekap.unseen', { n: unseen })}</p>
+    {/if}
+  </div>
+
+  <div
+    class="sticky bottom-0 mt-auto flex flex-wrap items-center gap-2 border-t border-ink bg-paper pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+  >
+    <button
+      type="button"
+      class="min-h-12 cursor-pointer rounded-md bg-cobalt px-4 font-mono text-sm font-bold text-paper hover:bg-ink max-sm:basis-full"
+      onclick={() => onagain('all')}
+    >
+      {t('rekap.again')}
+    </button>
+    {#if hasUnguessed}
+      <button
+        type="button"
+        class="min-h-12 cursor-pointer rounded-md border border-ink px-3 sm:px-4 font-mono text-sm hover:bg-ink hover:text-paper"
+        onclick={() => onagain('unguessed')}
+      >
+        {t('rekap.unguessed')}
+      </button>
+    {/if}
+    <button
+      type="button"
+      class="ml-auto min-h-11 min-w-11 cursor-pointer font-mono text-sm text-cobalt underline decoration-1 underline-offset-4 hover:text-ink"
+      onclick={onback}
+    >
+      {t('rekap.back')}
+    </button>
+  </div>
+</main>

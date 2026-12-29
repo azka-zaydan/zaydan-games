@@ -1,22 +1,11 @@
 ---
-import UpdateNotice from '../../components/UpdateNotice.svelte';
+import Game from '../../jidatan/Game.svelte';
 import Base from '../../layouts/Base.astro';
 import { t } from '../../i18n';
 ---
 
 <Base title={t('game.jidatan.title')} description={t('game.jidatan.blurb')}>
-  <main class="page-gutter mx-auto w-full max-w-6xl flex-1 pt-12 pb-16 md:pt-20 lg:pt-28">
-    <h1 class="font-display text-6xl leading-none font-medium tracking-tight md:text-8xl">
-      {t('game.jidatan.title')}
-    </h1>
-    <p class="mt-5 max-w-[36ch] text-lg leading-relaxed text-pretty">{t('jidatan.wip.body')}</p>
-    <a
-      href="/"
-      class="mt-6 inline-flex min-h-11 items-center font-mono text-sm text-cobalt underline decoration-1 underline-offset-4 hover:text-ink"
-    >
-      {t('jidatan.wip.back')}
-    </a>
-  </main>
-
-  <UpdateNotice client:idle />
+  <Game client:only="svelte">
+    <p slot="fallback" class="page-gutter pt-12">{t('jidatan.loading')}</p>
+  </Game>
 </Base>

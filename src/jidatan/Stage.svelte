@@ -1,0 +1,299 @@
+<script lang="ts">
+  import { pileStyle } from '../core/deck/pile';
+  import type { PlayState } from '../core/play/controller';
+  import { keyAction, type PlayAction } from '../core/play/keys';
+  import { stageRotation } from '../core/play/stage';
+  import { answerHint, countdown, sensorNote, timerFraction, type SensorAccess } from '../core/play/view';
+  import { hasNext } from '../core/session/machine';
+  import { hasCoarsePointer, hasFinePointer, isIOS, onPortrait } from '../device/platform';
+  import { t } from '../i18n';
+  import { fitText } from './fit-text';
+
+  interface Props {
+    play: PlayState;
+    access: SensorAccess;
+    now: number;
+    startedAt: number;
+    onact: (action: PlayAction, source: 'button' | 'key') => void;
+  }
+
+  const { play, access, now, startedAt, onact }: Props = $props();
+
+  const finePointer = hasFinePointer();
+  const coarsePointer = hasCoarsePointer();
+  const deniedNote = isIOS() ? 'play.note.denied.ios' : 'play.note.denied';
+
+  let portrait = $state(false);
+  let flipped = $state(false);
+
+  const session = $derived(play.session);
+  const phase = $derived(session.phase);
+  const rotation = $derived(
+    stageRotation({
+      portrait,
+      rotatable: coarsePointer || play.tilt.lastT !== null,
+      side: play.tilt.side,
+      flipped,
+    }),
+  );
+  const tone = $derived.by(() => {
+    if (phase.name === 'jeda') return 'ink';
+    if (phase.name !== 'kilas') return 'paper';
+    return ({ benar: 'lime', lewat: 'ink', 'waktu-abis': 'cobalt' } as const)[phase.outcome];
+  });
+
+  const sinceStartMs = $derived(now - startedAt);
+  const sensorLive = $derived(session.sense.sensor);
+  const note = $derived(sensorNote(access, sensorLive, sinceStartMs));
+  const hint = $derived(
+    answerHint({
+      access,
+      sensorLive,
+      sinceStartMs,
+      tiltOff: play.thresholds === null,
+      tiltMeans: play.tiltMeans,
+      finePointer,
+    }),
+  );
+  const isFirstCard = $derived(session.results.length === 0 && session.current === null);
+  const rule = $derived(isFirstCard ? pileStyle(session.pile) : null);
+  const timeLeft = $derived(timerFraction(session, now));
+  // Plain strings, so the text is only measured again when it really changes.
+  const cardText = $derived(session.current?.text ?? '');
+  const flashWord = $derived(phase.name === 'kilas' ? t(`play.flash.${phase.outcome}`) : '');
+  const hasMore = $derived(hasNext(session));
+  const lastOutcome = $derived(session.results.at(-1)?.outcome);
+
+  $effect(() =>
+    onPortrait((value) => {
+      portrait = value;
+    }),
+  );
+
+  $effect(() => {
+    const root = document.documentElement;
+    root.classList.add('in-play');
+    return () => root.classList.remove('in-play');
+  });
+
+  function onkeydown(event: KeyboardEvent): void {
+    if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest('input, select, textarea')) return;
+    // The browser presses a focused button by itself.
+    if ((event.key === ' ' || event.key === 'Enter') && target?.closest('button, a')) return;
+    const action = keyAction(phase.name, event.key);
+    if (action === null) return;
+    event.preventDefault();
+    onact(action, 'key');
+  }
+
+  // A mouse click must not leave the focus on a button, or Space would press it again.
+  const keepFocus = (event: MouseEvent) => event.preventDefault();
+
+  const SMALL = 'text-[clamp(0.875rem,min(5.5cqh,4cqw),1.5rem)]';
+  const MEDIUM = 'text-[clamp(1rem,min(7cqh,4.5cqw),2rem)]';
+  const TITLE = 'font-display text-[min(32cqh,14cqw)] leading-none font-semibold';
+  // Descenders reach below a line this tight; the padding keeps them inside the measured box.
+  const FITTED = 'w-full pb-[0.1em] text-center font-display leading-[1.05] font-semibold text-balance';
+  const PILL = `min-h-13 cursor-pointer rounded-full border px-[max(1.25rem,3cqw)] py-[1.5cqh] font-mono whitespace-nowrap ${MEDIUM}`;
+</script>
+
+<svelte:window {onkeydown} />
+
+{#snippet udahan()}
+  <button
+    type="button"
+    class={['relative min-h-11 cursor-pointer rounded-full border border-muted px-5 font-mono', SMALL]}
+    onmousedown={keepFocus}
+    onclick={() => onact('udahan', 'button')}
+  >
+    {t('play.udahan')}
+  </button>
+{/snippet}
+
+<!-- Lies under the rest of the stage and takes every tap that no other button takes. -->
+{#snippet tapAnywhere()}
+  <button
+    type="button"
+    aria-labelledby="tap"
+    class="absolute inset-0 cursor-pointer -outline-offset-4"
+    onmousedown={keepFocus}
+    onclick={() => onact('lanjut', 'button')}
+  ></button>
+{/snippet}
+
+<div class="stage" data-phase={phase.name} data-rotation={rotation} data-tone={tone}>
+  {#if phase.name === 'siap' || phase.name === 'jeda'}
+    {@render tapAnywhere()}
+  {/if}
+  {#if timeLeft !== null}
+    <div data-timer class="absolute top-0 left-0 h-1.5 bg-cobalt" style:width="{timeLeft * 100}%"></div>
+  {/if}
+
+  <div class="pointer-events-none relative grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] gap-y-2">
+    <div class="col-start-1 row-start-1 flex min-h-11 items-center justify-between gap-4 *:[button]:pointer-events-auto">
+      <p class={['font-mono', SMALL]}>
+        {#if phase.name === 'siap' && rule !== null}
+          {t(`play.rule.${rule}`)}
+        {:else if phase.name === 'kartu' && session.current !== null}
+          {t(`style.${session.current.style}`)}
+        {:else if phase.name === 'jawaban' && (lastOutcome === 'benar' || lastOutcome === 'waktu-abis')}
+          {t(`play.jawaban.${lastOutcome}`)}
+        {/if}
+      </p>
+      {#if phase.name !== 'kilas' && phase.name !== 'jawaban'}
+        {@render udahan()}
+      {/if}
+    </div>
+
+    <!-- One live region for the whole session: what is put in it is read out. -->
+    <div
+      aria-live="polite"
+      class={[
+        'col-start-1 flex min-h-0 flex-col items-center justify-center text-center',
+        // Phases with little in the corners take the whole height.
+        phase.name === 'hitung' || phase.name === 'kilas' || phase.name === 'jeda' ? 'row-span-full' : 'row-start-2',
+      ]}
+    >
+      {#if phase.name === 'siap'}
+        <h1 class={TITLE}>{t('play.siap.title')}</h1>
+        {#if hint !== null}
+          <p class={['mt-[4cqh] text-balance', MEDIUM]}>{t(`play.hint.${hint}`)}</p>
+        {/if}
+        {#if note !== null}
+          <p class={['mt-[2cqh] max-w-[64ch] text-balance text-muted', SMALL]}>
+            {t(note === 'denied' ? deniedNote : 'play.note.silent')}
+          </p>
+        {/if}
+        <p id="tap" class={['mt-[4cqh] font-mono text-cobalt', SMALL]}>{t('play.siap.tap')}</p>
+      {:else if phase.name === 'hitung'}
+        <p class="font-display text-[min(78cqh,60cqw)] leading-[0.85] font-semibold tabular-nums lining-nums">
+          {countdown(session, now)}
+        </p>
+        <p class={['mt-[4cqh] font-mono', SMALL]}>{t('play.hitung.hold')}</p>
+      {:else if phase.name === 'kilas'}
+        <p {@attach fitText(flashWord)} class={FITTED}>{flashWord}</p>
+      {:else if phase.name === 'jeda'}
+        <p class={TITLE}>{t('play.jeda.title')}</p>
+        <p id="tap" class={['mt-[5cqh] font-mono', SMALL]}>{t('play.jeda.tap')}</p>
+      {:else}
+        <!-- `kartu` and `jawaban` -->
+        <p data-card {@attach fitText(cardText)} class={FITTED}>{cardText}</p>
+      {/if}
+    </div>
+
+    <div class="col-start-1 row-start-3 flex items-center justify-between *:[button]:pointer-events-auto">
+      {#if phase.name === 'siap' && rotation !== 'none'}
+        <button
+          type="button"
+          class={['relative min-h-11 cursor-pointer rounded-full border border-muted px-5 font-mono', SMALL]}
+          onmousedown={keepFocus}
+          onclick={() => (flipped = !flipped)}
+        >
+          {t('play.flip')}
+        </button>
+      {:else if phase.name === 'kartu'}
+        <!-- The outer fifths stay empty, so the buttons are centred at 30% and 70%. -->
+        <div class="mx-auto grid w-4/5 grid-cols-2 justify-items-center *:pointer-events-auto">
+          <button
+            type="button"
+            class={[PILL, 'min-w-[28cqw] border-ink']}
+            onmousedown={keepFocus}
+            onclick={() => onact('lewat', 'button')}
+          >
+            {t('play.lewat')}
+          </button>
+          <button
+            type="button"
+            class={[PILL, 'min-w-[28cqw] border-ink bg-lime font-bold']}
+            onmousedown={keepFocus}
+            onclick={() => onact('benar', 'button')}
+          >
+            {t('play.benar')}
+          </button>
+        </div>
+      {:else if phase.name === 'jawaban'}
+        {#if hasMore}
+          {@render udahan()}
+        {/if}
+        <button
+          type="button"
+          class={[PILL, 'ml-auto border-cobalt bg-cobalt font-bold text-paper']}
+          onmousedown={keepFocus}
+          onclick={() => onact('lanjut', 'button')}
+        >
+          {t(hasMore ? 'play.next' : 'play.toRekap')}
+        </button>
+      {/if}
+    </div>
+  </div>
+</div>
+
+<style>
+  .stage {
+    --t: env(safe-area-inset-top);
+    --r: env(safe-area-inset-right);
+    --b: env(safe-area-inset-bottom);
+    --l: env(safe-area-inset-left);
+    position: fixed;
+    inset: 0;
+    container-type: size;
+    padding: max(0.75rem, var(--t)) max(1rem, var(--r)) max(0.75rem, var(--b)) max(1rem, var(--l));
+    overflow: hidden;
+    background: var(--color-paper);
+    color: var(--color-ink);
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* A landscape stage on a screen that is upright: the insets turn with it. */
+  .stage[data-rotation='right-up'] {
+    --t: env(safe-area-inset-right);
+    --r: env(safe-area-inset-bottom);
+    --b: env(safe-area-inset-left);
+    --l: env(safe-area-inset-top);
+    inset: auto;
+    top: 0;
+    left: 0;
+    width: 100dvh;
+    height: 100dvw;
+    transform-origin: 0 0;
+    transform: translateX(100dvw) rotate(90deg);
+  }
+
+  .stage[data-rotation='left-up'] {
+    --t: env(safe-area-inset-left);
+    --r: env(safe-area-inset-top);
+    --b: env(safe-area-inset-right);
+    --l: env(safe-area-inset-bottom);
+    inset: auto;
+    top: 0;
+    left: 0;
+    width: 100dvh;
+    height: 100dvw;
+    transform-origin: 0 0;
+    transform: translateY(100dvh) rotate(-90deg);
+  }
+
+  .stage[data-tone='lime'] {
+    background: var(--color-lime);
+  }
+
+  .stage[data-tone='cobalt'] {
+    background: var(--color-cobalt);
+    color: var(--color-paper);
+  }
+
+  .stage[data-tone='ink'] {
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+
+  .stage[data-tone='ink'] :focus-visible {
+    outline-color: var(--color-paper);
+  }
+</style>

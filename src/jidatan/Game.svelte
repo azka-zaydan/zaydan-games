@@ -1,0 +1,47 @@
+<script lang="ts">
+  import { DEFAULT_SETTINGS, type Settings } from '../core/settings';
+  import { PRESETS } from '../presets';
+  import { browserDevices } from './devices';
+  import Rekap from './Rekap.svelte';
+  import { createRuntime, type Snapshot } from './runtime';
+  import Setup from './Setup.svelte';
+  import Stage from './Stage.svelte';
+
+  const settings = $state<Settings>({ ...DEFAULT_SETTINGS });
+  let picked = $state<string[]>([]);
+
+  const runtime = createRuntime(browserDevices(), (next) => {
+    snapshot = next;
+  });
+  // Replaced on every frame, so it is not made deeply reactive.
+  let snapshot = $state.raw<Snapshot>(runtime.snapshot());
+  const play = $derived(snapshot.play);
+  const screen = $derived(play === null ? 'setup' : play.session.phase.name === 'rekap' ? 'rekap' : 'stage');
+
+  $effect(() => () => runtime.close());
+
+  // Each screen starts at its top, wherever the one before it was scrolled to.
+  $effect(() => {
+    if (screen !== 'stage') window.scrollTo(0, 0);
+  });
+
+  // Must reach the runtime inside the tap itself: browsers only unlock sensors and sound there.
+  function start(): void {
+    const decks = PRESETS.filter((deck) => picked.includes(deck.id));
+    void runtime.start(decks, $state.snapshot(settings));
+  }
+</script>
+
+{#if play === null}
+  <Setup decks={PRESETS} bind:picked onstart={start} />
+{:else if screen === 'rekap'}
+  <Rekap session={play.session} onagain={(which) => void runtime.again(which)} onback={() => runtime.close()} />
+{:else}
+  <Stage
+    {play}
+    access={snapshot.access}
+    now={snapshot.now}
+    startedAt={snapshot.startedAt}
+    onact={(action, source) => runtime.act(action, source)}
+  />
+{/if}

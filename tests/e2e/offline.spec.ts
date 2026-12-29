@@ -58,7 +58,7 @@ test('after one visit the hub and game page load offline', async ({ page, contex
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('games');
   await expectStyled(page);
   await page.goto('/jidatan/');
-  await expect(page.getByText('game ini lagi dibikin. belom bisa dimainin.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'mulai' })).toBeVisible();
   await expectStyled(page);
   expect(failures).toEqual([]);
 });
@@ -68,7 +68,7 @@ test('offline: a path without its trailing slash still shows the page', async ({
   await goOffline(page, context);
   const failures = watchFailures(page);
   await page.goto('/jidatan');
-  await expect(page.getByText('game ini lagi dibikin. belom bisa dimainin.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'mulai' })).toBeVisible();
   await expectStyled(page);
   expect(failures).toEqual([]);
 });

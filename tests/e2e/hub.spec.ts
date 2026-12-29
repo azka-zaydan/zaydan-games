@@ -9,10 +9,11 @@ test('hub lists Jidatan and links to it', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('games');
   const card = page.getByRole('link', { name: /Jidatan/ });
-  await expect(card).toContainText('lagi dibikin');
+  await expect(card).toContainText('main');
   await card.click();
   await expect(page).toHaveURL(/\/jidatan\/$/);
-  await expect(page.getByText('game ini lagi dibikin. belom bisa dimainin.')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Jidatan');
+  await expect(page.getByRole('button', { name: 'mulai' })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

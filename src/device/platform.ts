@@ -23,3 +23,13 @@ export function hasFinePointer(): boolean {
 export function hasCoarsePointer(): boolean {
   return matches('(pointer: coarse)');
 }
+
+/** Reports whether the screen is upright now, and again each time that changes. */
+export function onPortrait(run: (portrait: boolean) => void): () => void {
+  if (typeof matchMedia !== 'function') return () => {};
+  const query = matchMedia('(orientation: portrait)');
+  const report = () => run(query.matches);
+  report();
+  query.addEventListener('change', report);
+  return () => query.removeEventListener('change', report);
+}

@@ -14,7 +14,7 @@ export const GAMES: readonly GameEntry[] = [
     slug: 'jidatan',
     titleKey: 'game.jidatan.title',
     blurbKey: 'game.jidatan.blurb',
-    status: 'wip',
+    status: 'ready',
   },
 ];
 
