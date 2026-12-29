@@ -34,6 +34,11 @@ html.in-play {
 /* Large type only where it leaves room for the rest: a phone held sideways is wide but very short. */
 @custom-variant roomy (@media (width >= 48rem) and (height >= 36rem));
 
+/* A link that stands by itself on a line. */
+@utility link-quiet {
+  @apply inline-flex min-h-11 items-center font-mono text-sm text-cobalt underline decoration-1 underline-offset-4 hover:text-ink;
+}
+
 /* Page gutter that also clears the notch when a phone is held sideways. */
 @utility page-gutter {
   padding-inline: max(1.25rem, env(safe-area-inset-left)) max(1.25rem, env(safe-area-inset-right));

@@ -1,0 +1,227 @@
+import { type Page, expect } from '@playwright/test';
+import {
+  FRAMES,
+  JEDA,
+  KILAS,
+  button,
+  card,
+  expectPhase,
+  openSetup,
+  passCountdown,
+  pickAndStart,
+  readCard,
+  stage,
+  test,
+} from './play-support';
+
+const DEFAULTS = '60 detik · tilt normal';
+const NO_TIMER_NO_SOUND = 'tanpa timer · tilt normal · suara mati';
+
+const panel = (page: Page) => page.locator('details');
+const summary = (page: Page) => page.locator('summary');
+const deck = (page: Page, name: RegExp) => page.getByRole('checkbox', { name });
+const tickedDecks = (page: Page) => page.getByRole('list', { name: 'deck' }).getByRole('checkbox', { checked: true });
+const continueLink = (page: Page) => page.getByRole('link', { name: 'lanjut main: Jidatan', exact: true });
+
+async function openSettings(page: Page) {
+  await summary(page).click();
+  await expect(panel(page)).toHaveAttribute('open');
+}
+
+// What the page has stored under a key. The page must have opened its database already.
+function stored(page: Page, key: string): Promise<unknown> {
+  return page.evaluate(
+    (name) =>
+      new Promise<unknown>((resolve, reject) => {
+        const opening = indexedDB.open('zaydan-games');
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const db = opening.result;
+          const reading = db.transaction('kv').objectStore('kv').get(name);
+          reading.onerror = () => reject(reading.error);
+          reading.onsuccess = () => {
+            db.close();
+            resolve(reading.result);
+          };
+        };
+      }),
+    key,
+  );
+}
+
+function store(page: Page, entries: Record<string, unknown>): Promise<void> {
+  return page.evaluate(
+    (values) =>
+      new Promise<void>((resolve, reject) => {
+        const opening = indexedDB.open('zaydan-games');
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const db = opening.result;
+          const writing = db.transaction('kv', 'readwrite');
+          for (const [key, value] of Object.entries(values)) writing.objectStore('kv').put(value, key);
+          writing.onerror = () => reject(writing.error);
+          writing.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+        };
+      }),
+    entries,
+  );
+}
+
+test('choices survive a reload', async ({ page }) => {
+  await page.goto('/jidatan/');
+  await deck(page, /Jajan Mulu/).check();
+  await deck(page, /Jalanan/).check();
+  await openSettings(page);
+  await page.getByRole('radio', { name: 'tanpa timer' }).check();
+  await page.getByRole('checkbox', { name: 'suara' }).uncheck();
+  await expect(summary(page)).toContainText(NO_TIMER_NO_SOUND);
+  await expect.poll(() => stored(page, 'jidatan.settings')).toMatchObject({ secondsPerCard: null, sound: false });
+  await expect.poll(() => stored(page, 'jidatan.decks')).toHaveLength(2);
+
+  await page.reload();
+  await expect(summary(page)).toContainText(NO_TIMER_NO_SOUND);
+  await expect(tickedDecks(page)).toHaveCount(2);
+  await expect(deck(page, /Jajan Mulu/)).toBeChecked();
+  await expect(deck(page, /Jalanan/)).toBeChecked();
+});
+
+test('no timer, no bar', async ({ page }) => {
+  await openSetup(page);
+  await openSettings(page);
+  await page.getByRole('radio', { name: 'tanpa timer' }).check();
+  await pickAndStart(page);
+  await stage(page).click();
+  const shown = await passCountdown(page);
+  await expect(page.locator('[data-timer]')).toHaveCount(0);
+  await page.clock.runFor(120_000);
+  await expectPhase(page, 'kartu');
+  await expect(card(page)).toHaveText(shown);
+});
+
+test('nonstop skips the answer', async ({ page }) => {
+  await openSetup(page);
+  await openSettings(page);
+  await page.getByRole('checkbox', { name: 'nonstop' }).check();
+  await pickAndStart(page);
+  await stage(page).click();
+  const first = await passCountdown(page);
+  await button(page, 'benar').click();
+  await expect(page.getByText('BENAR', { exact: true })).toBeVisible();
+  await page.clock.runFor(KILAS);
+  await expect(page.getByText('siap-siap')).toBeVisible();
+  await expect(button(page, 'kartu berikutnya')).toHaveCount(0);
+  await page.clock.runFor(JEDA);
+  expect(await readCard(page)).not.toBe(first);
+});
+
+test('tilt off says so', async ({ page }) => {
+  await openSetup(page);
+  await openSettings(page);
+  await page.getByRole('radio', { name: 'mati', exact: true }).check();
+  await pickAndStart(page);
+  // A sensor that works: without the setting the hint would be about tilting.
+  await page.evaluate(() =>
+    window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { beta: 90, gamma: 0 })),
+  );
+  await page.clock.runFor(FRAMES);
+  await expect(page.getByText('↓ atau spasi: benar · ↑: lewat · esc: udahan')).toBeVisible();
+  await expect(page.getByText(/nunduk/)).toHaveCount(0);
+});
+
+test('the hub remembers the last game', async ({ page }) => {
+  await page.goto('/jidatan/');
+  await pickAndStart(page);
+  await expect.poll(() => stored(page, 'hub.lastGame')).toBe('jidatan');
+  await page.goto('/');
+  await expect(continueLink(page)).toHaveAttribute('href', '/jidatan/');
+  await continueLink(page).click();
+  await expect(page).toHaveURL(/\/jidatan\/$/);
+});
+
+test('the hub has nothing to continue before the first session', async ({ page }) => {
+  await page.goto('/jidatan/');
+  await expect(button(page, 'mulai')).toBeVisible();
+  await page.goto('/');
+  // Astro drops this attribute once a component runs.
+  await expect(page.locator('astro-island[ssr]')).toHaveCount(0);
+  expect(await stored(page, 'hub.lastGame')).toBeUndefined();
+  await expect(page.getByRole('link', { name: /^lanjut main/ })).toHaveCount(0);
+});
+
+test('storage that refuses', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'indexedDB', {
+      get() {
+        throw new DOMException('refused', 'SecurityError');
+      },
+    });
+  });
+  await openSetup(page);
+  await expect(summary(page)).toContainText(DEFAULTS);
+  await expect(tickedDecks(page)).toHaveCount(0);
+  await pickAndStart(page);
+  await stage(page).click();
+  await passCountdown(page);
+});
+
+test('storage that never answers', async ({ page }) => {
+  await page.addInitScript(() => {
+    IDBFactory.prototype.open = () => Object.create(EventTarget.prototype, {
+      addEventListener: { value: () => {} },
+      removeEventListener: { value: () => {} },
+    });
+  });
+  await page.goto('/jidatan/');
+  await expect(summary(page)).toContainText(DEFAULTS, { timeout: 2000 });
+  await expect(tickedDecks(page)).toHaveCount(0);
+  await pickAndStart(page);
+});
+
+test('storage that answers late changes nothing', async ({ page, context }) => {
+  await page.goto('/jidatan/');
+  await expect(button(page, 'mulai')).toBeVisible();
+  const settings = { secondsPerCard: null, sound: false };
+  await store(page, { 'jidatan.settings': settings, 'jidatan.decks': ['jajan-mulu'] });
+
+  // Another page holds the store with a transaction that it keeps busy, so every read has to wait.
+  const holder = await context.newPage();
+  await holder.goto('/');
+  await holder.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const opening = indexedDB.open('zaydan-games');
+        opening.onsuccess = () => {
+          const held = opening.result.transaction('kv', 'readwrite').objectStore('kv');
+          const keepBusy = () => {
+            if (Reflect.get(window, 'released')) return;
+            held.get('any').onsuccess = keepBusy;
+          };
+          held.get('any').onsuccess = () => {
+            keepBusy();
+            resolve();
+          };
+        };
+      }),
+  );
+
+  await page.reload();
+  await expect(summary(page)).toContainText(DEFAULTS);
+  await holder.evaluate(() => Reflect.set(window, 'released', true));
+  expect(await stored(page, 'jidatan.settings')).toEqual(settings);
+  expect(await stored(page, 'jidatan.decks')).toEqual(['jajan-mulu']);
+  await expect(summary(page)).toContainText(DEFAULTS);
+  await expect(tickedDecks(page)).toHaveCount(0);
+});
+
+test('junk in storage', async ({ page }) => {
+  await page.goto('/jidatan/');
+  await expect(button(page, 'mulai')).toBeVisible();
+  await store(page, { 'jidatan.settings': { secondsPerCard: 'x' }, 'jidatan.decks': [1, 'nope'] });
+  await page.reload();
+  await expect(summary(page)).toContainText(DEFAULTS);
+  await expect(tickedDecks(page)).toHaveCount(0);
+  await expect(button(page, 'mulai')).toBeDisabled();
+});

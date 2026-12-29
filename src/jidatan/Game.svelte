@@ -1,5 +1,7 @@
 <script lang="ts">
   import { DEFAULT_SETTINGS, type Settings } from '../core/settings';
+  import { loadDeckIds, loadSettings, saveDeckIds, saveLastGame, saveSettings } from '../data/prefs';
+  import { t } from '../i18n';
   import { PRESETS } from '../presets';
   import { browserDevices } from './devices';
   import Rekap from './Rekap.svelte';
@@ -7,8 +9,12 @@
   import Setup from './Setup.svelte';
   import Stage from './Stage.svelte';
 
-  const settings = $state<Settings>({ ...DEFAULT_SETTINGS });
+  // How long the setup waits for what was stored before it shows the defaults.
+  const LOAD_MS = 1000;
+
+  let settings = $state<Settings>({ ...DEFAULT_SETTINGS });
   let picked = $state<string[]>([]);
+  let loaded = $state(false);
 
   const runtime = createRuntime(browserDevices(), (next) => {
     snapshot = next;
@@ -20,6 +26,20 @@
 
   $effect(() => () => runtime.close());
 
+  $effect(() => {
+    const giveUp = setTimeout(() => {
+      loaded = true;
+    }, LOAD_MS);
+    void Promise.all([loadSettings(), loadDeckIds()]).then(([storedSettings, storedIds]) => {
+      // Too late: the player may have changed something by now.
+      if (loaded) return;
+      settings = storedSettings;
+      picked = storedIds.filter((id) => PRESETS.some((deck) => deck.id === id));
+      loaded = true;
+    });
+    return () => clearTimeout(giveUp);
+  });
+
   // Each screen starts at its top, wherever the one before it was scrolled to.
   $effect(() => {
     if (screen !== 'stage') window.scrollTo(0, 0);
@@ -29,11 +49,21 @@
   function start(): void {
     const decks = PRESETS.filter((deck) => picked.includes(deck.id));
     void runtime.start(decks, $state.snapshot(settings));
+    void saveLastGame('jidatan');
   }
 </script>
 
-{#if play === null}
-  <Setup decks={PRESETS} bind:picked onstart={start} />
+{#if !loaded}
+  <p class="page-gutter pt-12">{t('jidatan.loading')}</p>
+{:else if play === null}
+  <Setup
+    decks={PRESETS}
+    bind:picked
+    bind:settings
+    onpick={() => void saveDeckIds($state.snapshot(picked))}
+    onsettings={() => void saveSettings($state.snapshot(settings))}
+    onstart={start}
+  />
 {:else if screen === 'rekap'}
   <Rekap session={play.session} onagain={(which) => void runtime.again(which)} onback={() => runtime.close()} />
 {:else}
