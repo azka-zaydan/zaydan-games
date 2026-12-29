@@ -41,18 +41,28 @@ async function activate() {
 }
 
 // A Vary header from the host must not turn a precached file into a miss while offline.
+// A broken cache counts as a miss, so the network still gets its turn.
 async function precached(key) {
-  const cache = await caches.open(PRECACHE);
-  return cache.match(key, { ignoreVary: true });
+  try {
+    const cache = await caches.open(PRECACHE);
+    return await cache.match(key, { ignoreVary: true });
+  } catch {
+    return undefined;
+  }
 }
 
 async function presetImage(event) {
-  const cache = await caches.open(IMAGE_CACHE);
-  const hit = await cache.match(event.request);
-  if (hit) return hit;
+  let cache;
+  try {
+    cache = await caches.open(IMAGE_CACHE);
+    const hit = await cache.match(event.request);
+    if (hit) return hit;
+  } catch {
+    cache = undefined;
+  }
 
   const response = await fetch(event.request);
-  if (response.ok) {
+  if (cache && response.ok) {
     // A full disk must not break the image that just arrived.
     event.waitUntil(cache.put(event.request, response.clone()).catch(() => {}));
   }
@@ -60,9 +70,11 @@ async function presetImage(event) {
 }
 
 async function navigation(request, path) {
-  let hit = await precached(path);
+  // A bare path starting with // would be read as another host.
+  const key = self.location.origin + path;
+  let hit = await precached(key);
   const lastSegment = path.slice(path.lastIndexOf('/') + 1);
-  if (!hit && lastSegment !== '' && !lastSegment.includes('.')) hit = await precached(path + '/');
+  if (!hit && lastSegment !== '' && !lastSegment.includes('.')) hit = await precached(key + '/');
   if (hit) return hit;
 
   try {
