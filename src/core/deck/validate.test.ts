@@ -23,6 +23,11 @@ it('composes characters and counts code points', () => {
   expect(normalizeText('e\u0301')).toBe('\u00e9');
   expect(textLength('\u{1F600}')).toBe(1);
 });
+it('gives the same result when normalized again', () => {
+  for (const raw of ['e\u200B\u0301', '  a \u0000 b  ', '\uFEFFJokowi'])
+    expect(normalizeText(normalizeText(raw))).toBe(normalizeText(raw));
+  expect(normalizeText('e\u200B\u0301')).toBe('\u00e9');
+});
 it('rejects text that is empty once invisible characters are removed', () => {
   for (const raw of ['', '   ', '\n\t', '\u200B', '\uFEFF \u0000'])
     expect(checkCardText(raw)).toEqual({ ok: false, reason: 'empty' });
