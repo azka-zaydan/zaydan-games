@@ -50,7 +50,7 @@ export default definePreset('peragain-aja', 'Peragain Aja', 'peragain', [
   'naik kuda sambil pegang topi',
   'jalan di atas tali',
   'jalan di bulan kayak astronot',
-  'jalan pas kaki kesemutan',
+  'naik tangga sambil ngos-ngosan',
   'nyeker di aspal panas',
   'nginjek permen karet',
   'payung kebalik ketiup angin',

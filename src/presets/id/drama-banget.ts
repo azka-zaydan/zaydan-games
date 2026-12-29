@@ -5,10 +5,9 @@ export default definePreset('drama-banget', 'Drama Banget', 'peragain', [
   'nembak gebetan terus ditolak',
   'ngelamar, cincinnya gak muat',
   'ketemu mantan, langsung ngumpet',
-  'ngintip gebetan boncengan sama orang',
+  'mau ngasih bunga, bunganya layu',
   'mantengin HP nunggu dibales',
   'galau di bawah hujan',
-  'grogi salim ke calon mertua',
   'dadah di bandara sambil nangis',
 
   // Phones and screens
@@ -29,7 +28,7 @@ export default definePreset('drama-banget', 'Drama Banget', 'peragain', [
   'buka hasil ujian sambil merem',
   'pidato, teksnya kebalik',
   'pura-pura sibuk pas bos lewat',
-  'ngantuk pas meeting, kamera nyala',
+  'angkat tangan, terus pura-pura garuk kepala',
 
   // Out in public
   'nungguin ojol yang nyasar',
@@ -65,6 +64,7 @@ export default definePreset('drama-banget', 'Drama Banget', 'peragain', [
   'nangis liat hasil potong rambut',
 
   // Among friends and family
+  'mau salim, tangannya basah',
   'kepedesan tapi gengsi',
   'dapet kado, pura-pura suka',
   'kaget dikasih surprise ulang tahun',
