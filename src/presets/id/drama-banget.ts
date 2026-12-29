@@ -5,7 +5,7 @@ export default definePreset('drama-banget', 'Drama Banget', 'peragain', [
   'nembak gebetan terus ditolak',
   'ngelamar, cincinnya gak muat',
   'ketemu mantan, langsung ngumpet',
-  'mau ngasih bunga, bunganya layu',
+  'ngasih bunga sambil malu-malu',
   'mantengin HP nunggu dibales',
   'galau di bawah hujan',
   'dadah di bandara sambil nangis',
