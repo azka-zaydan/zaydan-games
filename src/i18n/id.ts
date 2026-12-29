@@ -1,5 +1,6 @@
 export const id = {
   'site.name': 'zaydan games',
+  'site.appName': 'Zaydan Games',
   'site.description': 'game browser buat nongkrong. buka, langsung main.',
 
   'hub.heading': 'games',

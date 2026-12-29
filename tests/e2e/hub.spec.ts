@@ -45,6 +45,20 @@ test('manifest is served and names the app', async ({ request }) => {
   expect((await res.json()).name).toBe('Zaydan Games');
 });
 
+test('every page tells iOS the name and icon to put on the Home Screen', async ({ page, request }) => {
+  for (const path of ['/', '/jidatan/']) {
+    await page.goto(path);
+    await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute(
+      'content',
+      'Zaydan Games',
+    );
+    const icon = await page.locator('link[rel="apple-touch-icon"]').getAttribute('href');
+    const res = await request.get(icon!);
+    expect(res.ok(), `${path} ${icon}`).toBe(true);
+    expect(res.headers()['content-type']).toBe('image/png');
+  }
+});
+
 test('pages work with service workers blocked', async ({ browser }) => {
   const context = await browser.newContext({ serviceWorkers: 'block' });
   const page = await context.newPage();
