@@ -1,0 +1,35 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/fraunces';
+@import '@fontsource-variable/inter';
+@import '@fontsource/space-mono/400.css';
+@import '@fontsource/space-mono/700.css';
+
+@theme {
+  --color-paper: #f4f4f0;
+  --color-card: #fbfbf9;
+  --color-ink: #15161a;
+  --color-cobalt: #2438ff;
+  --color-muted: #5a5e69;
+  --color-hairline: #d6d6ce;
+  --color-lime: #e8ff59;
+
+  --font-display: 'Fraunces Variable', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Space Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-cobalt);
+    outline-offset: 3px;
+  }
+}
+
+/* Page gutter that also clears the notch when a phone is held sideways. */
+@utility page-gutter {
+  padding-inline: max(1.25rem, env(safe-area-inset-left)) max(1.25rem, env(safe-area-inset-right));
+
+  @media (width >= 48rem) {
+    padding-inline: max(3rem, env(safe-area-inset-left)) max(3rem, env(safe-area-inset-right));
+  }
+}

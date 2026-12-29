@@ -1,0 +1,54 @@
+---
+import Base from '../layouts/Base.astro';
+import { t } from '../i18n';
+import { GAMES, gamePath } from '../lib/games';
+---
+
+<Base title={t('site.name')}>
+  <main
+    class="page-gutter mx-auto grid w-full max-w-6xl flex-1 content-start gap-10 pt-12 pb-16 md:pt-20 lg:grid-cols-[2fr_3fr] lg:gap-16 lg:pt-28"
+  >
+    <header>
+      <h1 class="font-display text-5xl leading-none font-medium tracking-tight md:text-6xl">
+        {t('hub.heading')}
+      </h1>
+      <p class="mt-5 max-w-[28ch] text-lg leading-relaxed text-pretty text-muted">{t('hub.lead')}</p>
+    </header>
+
+    <ul role="list" class="grid content-start gap-5">
+      {
+        GAMES.map((g) => (
+          <li>
+            <a
+              href={gamePath(g)}
+              class="group flex min-h-60 flex-col rounded-[10px] border border-hairline bg-card p-5 transition-colors hover:border-ink motion-reduce:transition-none md:min-h-80 md:p-8"
+            >
+              <h2 class="my-auto py-6 font-display text-6xl leading-none font-medium tracking-tight transition-colors group-hover:text-cobalt motion-reduce:transition-none md:text-9xl">
+                {t(g.titleKey)}
+              </h2>
+              <div class="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-3 border-t border-hairline pt-4">
+                <p class="max-w-[44ch] leading-relaxed text-pretty">{t(g.blurbKey)}</p>
+                {g.status === 'ready' ? (
+                  <p class="font-mono text-sm font-bold text-cobalt">{t('hub.play')}</p>
+                ) : (
+                  <p class="font-mono text-sm text-muted">{t('hub.wip')}</p>
+                )}
+              </div>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </main>
+
+  <footer class="page-gutter mx-auto w-full max-w-6xl pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+    <div class="border-t border-hairline pt-3">
+      <a
+        href="https://zaydan.tech"
+        class="inline-flex min-h-11 items-center font-mono text-sm text-cobalt underline decoration-1 underline-offset-4 hover:text-ink"
+      >
+        {t('hub.back')}
+      </a>
+    </div>
+  </footer>
+</Base>

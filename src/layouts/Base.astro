@@ -1,0 +1,31 @@
+---
+import '../styles/global.css';
+import { t } from '../i18n';
+
+interface Props {
+  title: string;
+  description?: string;
+  noindex?: boolean;
+}
+
+const { title, description = t('site.description'), noindex = false } = Astro.props;
+const siteName = t('site.name');
+const documentTitle = title === siteName ? siteName : `${title} · ${siteName}`;
+---
+
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{documentTitle}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#f4f4f0" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    {noindex && <meta name="robots" content="noindex" />}
+    <slot name="head" />
+  </head>
+  <body class="flex min-h-dvh flex-col bg-paper font-sans text-ink antialiased">
+    <slot />
+  </body>
+</html>

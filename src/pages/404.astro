@@ -1,0 +1,20 @@
+---
+import Base from '../layouts/Base.astro';
+import { t } from '../i18n';
+---
+
+<Base title={t('notFound.title')} noindex>
+  <main class="page-gutter mx-auto w-full max-w-6xl flex-1 pt-12 pb-16 md:pt-20 lg:pt-28">
+    <h1
+      class="max-w-[14ch] font-display text-5xl leading-none font-medium tracking-tight text-balance md:text-7xl"
+    >
+      {t('notFound.title')}
+    </h1>
+    <a
+      href="/"
+      class="mt-6 inline-flex min-h-11 items-center font-mono text-sm text-cobalt underline decoration-1 underline-offset-4 hover:text-ink"
+    >
+      {t('notFound.back')}
+    </a>
+  </main>
+</Base>
