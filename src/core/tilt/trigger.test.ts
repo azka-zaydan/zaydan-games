@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { directions, keys } from '../test-support';
 import { ramp, type TiltKey } from './synthetic';
 import {
   HOLD_MS,
@@ -14,8 +15,6 @@ import {
 
 const ARMED: TriggerState = { name: 'armed' };
 
-const keys = (...pairs: [t: number, tilt: number][]): TiltKey[] => pairs.map(([t, tilt]) => ({ t, tilt }));
-
 const fold = (samples: readonly TiltKey[], thresholds: Thresholds, start: TriggerState) => {
   let state = start;
   const fires: { t: number; direction: TiltDirection }[] = [];
@@ -29,8 +28,6 @@ const fold = (samples: readonly TiltKey[], thresholds: Thresholds, start: Trigge
 
 const run = (stream: TiltKey[], thresholds = THRESHOLDS.normal, start: TriggerState = ARMED) =>
   fold(ramp(stream, 60), thresholds, start);
-
-const directions = (fires: { direction: TiltDirection }[]) => fires.map((fire) => fire.direction);
 
 it('exposes the tuned constants', () => {
   expect(THRESHOLDS).toEqual({
@@ -111,10 +108,13 @@ it('drops back to armed when the hold is abandoned', () => {
 it('returns the same state object when nothing changes', () => {
   const cases: [TriggerState, number][] = [
     [TRIGGER_START, 40],
+    [TRIGGER_START, 16],
+    [TRIGGER_START, -16],
     [ARMED, 0],
     [{ name: 'holding', direction: 'down', since: 0 }, -40],
     [{ name: 'locked', until: 800 }, 0],
     [{ name: 'locked', until: 10 }, 40],
+    [{ name: 'locked', until: 10 }, 20],
   ];
   for (const [state, rel] of cases) {
     const step = stepTrigger(state, 20, rel, THRESHOLDS.normal);

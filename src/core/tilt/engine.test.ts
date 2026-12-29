@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { deepFreeze, directions, keys } from '../test-support';
 import {
   CALIBRATE_MIN_SPAN_MS,
   NEUTRAL_DEFAULT,
@@ -25,8 +26,6 @@ import { landscapeUp, portraitUp, ramp, type TiltKey } from './synthetic';
 import { THRESHOLDS, TRIGGER_START, type TiltDirection } from './trigger';
 import type { Vec3 } from './vector';
 
-const keys = (...pairs: [t: number, tilt: number][]): TiltKey[] => pairs.map(([t, tilt]) => ({ t, tilt }));
-
 const run = (
   start: TiltState,
   samples: readonly TiltKey[],
@@ -45,8 +44,6 @@ const run = (
   return { state, fires, settledAt };
 };
 
-const directions = (fires: { direction: TiltDirection }[]) => fires.map((fire) => fire.direction);
-
 const one = (up: Vec3) => feed(createTilt(), 0, up, THRESHOLDS.normal).state;
 
 const calibrated = (samples: readonly TiltKey[], now: number) =>
@@ -54,14 +51,6 @@ const calibrated = (samples: readonly TiltKey[], now: number) =>
 
 // Held on the forehead at 10 degrees from 0 to 3000, neutral measured, trigger armed.
 const onForehead = () => run(calibrated(ramp(keys([0, 10], [3000, 10]), 60), 3000), keys([3000, 10]), landscapeUp).state;
-
-const deepFreeze = <T>(value: T): T => {
-  if (typeof value === 'object' && value !== null) {
-    Object.values(value).forEach(deepFreeze);
-    Object.freeze(value);
-  }
-  return value;
-};
 
 it('exposes the tuned constants', () => {
   expect([NEUTRAL_WINDOW_MS, NEUTRAL_MIN, NEUTRAL_MAX, NEUTRAL_DEFAULT]).toEqual([1500, -35, 45, 10]);

@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { deepFreeze } from '../test-support';
 import { buildPile, pileStyle } from './pile';
 import { createRng, shuffle } from './random';
 import type { Card, Deck, PlayStyle } from './types';
@@ -11,14 +12,6 @@ const deck = (id: string, style: PlayStyle, cards: readonly Card[]): Deck => ({
   updatedAt: 0,
   cards,
 });
-
-function deepFreeze<T>(value: T): T {
-  if (typeof value === 'object' && value !== null) {
-    Object.values(value).forEach(deepFreeze);
-    Object.freeze(value);
-  }
-  return value;
-}
 
 it('merges decks, keeps every distinct card once, and is repeatable per seed', () => {
   const a = deck('a', 'jelasin', [{ id: '1', text: 'Jokowi' }, { id: '2', text: 'Monas' }]);

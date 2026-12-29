@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import type { PileCard } from '../deck/types';
+import { card, deepFreeze } from '../test-support';
 import {
   createSession,
   currentPlayer,
@@ -14,7 +15,6 @@ import {
   type SessionState,
 } from './machine';
 
-const card = (key: string, authors: string[] = []): PileCard => ({ key, text: key, style: 'jelasin', authors });
 const a = card('a');
 const b = card('b');
 const base: SessionConfig = { secondsPerCard: 60, jeda: true, nonstop: false, players: [] };
@@ -60,14 +60,6 @@ const inJawaban = (pile = [a, b]): SessionState => after(inKartu(pile), benar('t
 const x = card('x', ['Budi']);
 const y = card('y', ['Sari']);
 const z = card('z');
-
-function deepFreeze<T>(value: T): T {
-  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    Object.values(value).forEach(deepFreeze);
-  }
-  return value;
-}
 
 it('starts waiting with nothing dealt', () => {
   const state = createSession([a, b], base, 0);

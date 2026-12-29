@@ -16,6 +16,14 @@ it('keeps valid fields and replaces invalid ones', () => {
   expect(sanitizeSettings({ secondsPerCard: 45 }).secondsPerCard).toBe(60);
   expect(sanitizeSettings({ secondsPerCard: '60' }).secondsPerCard).toBe(60);
 });
+it('keeps every allowed time per card and sensitivity', () => {
+  for (const secondsPerCard of [30, 60, 90, 120, null]) {
+    expect(sanitizeSettings({ secondsPerCard })).toEqual({ ...DEFAULT_SETTINGS, secondsPerCard });
+  }
+  for (const sensitivity of ['sensitif', 'normal', 'kalem', 'mati']) {
+    expect(sanitizeSettings({ sensitivity })).toEqual({ ...DEFAULT_SETTINGS, sensitivity });
+  }
+});
 it('reads every field, also from an object without a prototype', () => {
   const stored = { secondsPerCard: 30, jeda: false, nonstop: true, named: true, sensitivity: 'sensitif', tiltMeans: 'dongak-benar', fullscreen: false, sound: false, vibrate: false };
   expect(sanitizeSettings(Object.assign(Object.create(null), stored))).toStrictEqual(stored);

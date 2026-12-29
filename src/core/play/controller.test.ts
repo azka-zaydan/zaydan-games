@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { PileCard } from '../deck/types';
-import { currentPlayer, type Cue, type Phase } from '../session/machine';
+import { KILAS_MS, currentPlayer, type Cue, type Phase } from '../session/machine';
 import { scoreboard } from '../session/results';
 import { DEFAULT_SETTINGS } from '../settings';
+import { card, keys } from '../test-support';
 import { landscapeUp, ramp, type TiltKey } from '../tilt/synthetic';
-import { THRESHOLDS } from '../tilt/trigger';
+import { LOCK_MS, THRESHOLDS } from '../tilt/trigger';
 import { gravityToUp, type Vec3 } from '../tilt/vector';
 import {
   advance,
@@ -16,7 +16,6 @@ import {
   type PlayState,
 } from './controller';
 
-const card = (key: string, authors: string[] = []): PileCard => ({ key, text: key, style: 'jelasin', authors });
 const pile = [card('a'), card('b'), card('c')];
 const opts = (over: Partial<PlayOptions> = {}): PlayOptions => ({
   pile,
@@ -51,8 +50,6 @@ function send(run: Run, ...inputs: PlayInput[]): Run {
   }
   return { state, cues, phases };
 }
-
-const keys = (...pairs: [t: number, tilt: number][]): TiltKey[] => pairs.map(([t, tilt]) => ({ t, tilt }));
 
 // Sensor readings shaped like a real phone's, each followed (or led) by a frame tick.
 const forehead = (tilt: number): Vec3 | null => landscapeUp(tilt);
@@ -104,6 +101,10 @@ const firstCard = (over: Partial<PlayOptions> = {}): Run => drive(begin(over), k
 it('maps the tilt direction to an outcome', () => {
   expect([outcomeFor('down', 'nunduk-benar'), outcomeFor('up', 'nunduk-benar')]).toEqual(['benar', 'lewat']);
   expect([outcomeFor('down', 'dongak-benar'), outcomeFor('up', 'dongak-benar')]).toEqual(['lewat', 'benar']);
+});
+
+it('flashes for exactly as long as the trigger stays locked', () => {
+  expect(KILAS_MS).toBe(LOCK_MS);
 });
 
 // Held still with the screen facing the friends, then no frame tick until the test sends one.

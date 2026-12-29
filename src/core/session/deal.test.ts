@@ -1,13 +1,6 @@
 import { expect, it } from 'vitest';
-import type { PileCard } from '../deck/types';
+import { card } from '../test-support';
 import { canReceive, drawFor, nextTurn } from './deal';
-
-const card = (key: string, authors: readonly string[] = []): PileCard => ({
-  key,
-  text: key,
-  style: 'jelasin',
-  authors,
-});
 
 it('deals in pile order when nobody is named', () => {
   const pile = [card('a'), card('b')];

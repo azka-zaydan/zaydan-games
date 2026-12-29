@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest';
+import { card } from '../test-support';
 import { scoreboard, tally, type Outcome, type Result } from './results';
 
 const result = (outcome: Outcome, player: string | null = null): Result => ({
-  card: { key: 'a', text: 'a', style: 'jelasin', authors: [] },
+  card: card('a'),
   outcome,
   player,
 });
@@ -30,5 +31,5 @@ it('lists every player, best first, and ignores anyone not listed', () => {
 });
 it('keeps the given order on ties', () => {
   const results = [result('benar', 'Sari'), result('benar', 'Budi'), result('benar', 'Tono'), result('benar', 'Tono')];
-  expect(scoreboard(results, ['Budi', 'Sari', 'Tono']).map((row) => row.player)).toEqual(['Tono', 'Budi', 'Sari']);
+  expect(scoreboard(results, ['Sari', 'Budi', 'Tono']).map((row) => row.player)).toEqual(['Tono', 'Sari', 'Budi']);
 });
