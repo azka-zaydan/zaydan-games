@@ -1,0 +1,466 @@
+import { expect, it } from 'vitest';
+import type { PileCard } from '../deck/types';
+import {
+  createSession,
+  currentPlayer,
+  hasNext,
+  step,
+  unguessed,
+  type Effect,
+  type InputSource,
+  type Sense,
+  type SessionConfig,
+  type SessionEvent,
+  type SessionState,
+} from './machine';
+
+const card = (key: string, authors: string[] = []): PileCard => ({ key, text: key, style: 'jelasin', authors });
+const a = card('a');
+const b = card('b');
+const base: SessionConfig = { secondsPerCard: 60, jeda: true, nonstop: false, players: [] };
+const noTimer: SessionConfig = { ...base, secondsPerCard: null };
+const nonstop: SessionConfig = { ...base, nonstop: true };
+const named: SessionConfig = { ...base, players: ['Budi', 'Sari'] };
+
+const ON: Sense = { sensor: true, upright: true, nearNeutral: true };
+const OFF: Sense = { sensor: false, upright: false, nearNeutral: false };
+const TILTED: Sense = { ...ON, nearNeutral: false };
+const LOWERED: Sense = { sensor: true, upright: false, nearNeutral: false };
+
+const tick = (now: number): SessionEvent => ({ type: 'tick', now });
+const sense = (value: Sense, now: number): SessionEvent => ({ type: 'sense', now, sense: value });
+const benar = (source: InputSource, now: number): SessionEvent => ({ type: 'benar', now, source });
+const lewat = (source: InputSource, now: number): SessionEvent => ({ type: 'lewat', now, source });
+const lanjut = (now: number): SessionEvent => ({ type: 'lanjut', now });
+const udahan = (now: number): SessionEvent => ({ type: 'udahan', now });
+const hidden = (now: number): SessionEvent => ({ type: 'hidden', now });
+
+function run(state: SessionState, events: SessionEvent[]) {
+  const effects: Effect[] = [];
+  for (const event of events) {
+    const result = step(state, event);
+    state = result.state;
+    effects.push(...result.effects);
+  }
+  return { state, effects };
+}
+const after = (state: SessionState, ...events: SessionEvent[]): SessionState => run(state, events).state;
+const cues = (effects: Effect[]) => effects.flatMap((e) => (e.type === 'cue' ? [e.cue] : []));
+const calibrations = (effects: Effect[]) => effects.filter((e) => e.type === 'calibrate').length;
+const keys = (cards: readonly PileCard[]) => cards.map((c) => c.key);
+
+// The first card is dealt at 3000, so with the base config its timer ends at 63000.
+const inKartu = (pile: PileCard[], config = base, initial?: Sense): SessionState =>
+  after(createSession(pile, config, 0), ...(initial ? [sense(initial, 0)] : []), lanjut(0), tick(3000));
+// Passed by tilt with the phone still tilted: jeda starts at 5800 and waits for neutral.
+const inJeda = (): SessionState => after(inKartu([a, b], base, TILTED), lewat('tilt', 5000), tick(5800));
+const inJawaban = (pile = [a, b]): SessionState => after(inKartu(pile), benar('tilt', 5000), tick(5800));
+
+const x = card('x', ['Budi']);
+const y = card('y', ['Sari']);
+const z = card('z');
+
+function deepFreeze<T>(value: T): T {
+  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    Object.values(value).forEach(deepFreeze);
+  }
+  return value;
+}
+
+it('starts waiting with nothing dealt', () => {
+  const state = createSession([a, b], base, 0);
+  expect(state.phase).toEqual({ name: 'siap', since: 0 });
+  expect(state.current).toBeNull();
+  expect(state.pile).toHaveLength(2);
+  expect(state.results).toEqual([]);
+});
+it('sends an empty pile straight to the recap', () => {
+  expect(createSession([], base, 0).phase).toEqual({ name: 'rekap' });
+});
+it('starts the countdown with a tick on a tap', () => {
+  const { state, effects } = run(createSession([a, b], base, 0), [lanjut(100)]);
+  expect(state.phase).toEqual({ name: 'hitung', endsAt: 3100 });
+  expect(cues(effects)).toEqual(['tick']);
+});
+it('counts 3, 2, 1 and deals', () => {
+  const { state, effects } = run(createSession([a, b], base, 0), [
+    lanjut(100),
+    tick(1100),
+    tick(1150),
+    tick(2100),
+    tick(3100),
+  ]);
+  expect(cues(effects)).toEqual(['tick', 'tick', 'tick']);
+  expect(state.phase).toEqual({ name: 'kartu', endsAt: 63100 });
+  expect(state.current).toEqual(a);
+  expect(state.pile).toEqual([b]);
+  expect(calibrations(effects)).toBe(1);
+});
+it('starts the countdown once the forehead pose is held for 0.6 s', () => {
+  const before = after(createSession([a, b], base, 0), sense(ON, 1000), tick(1599));
+  expect(before.phase.name).toBe('siap');
+  expect(after(before, tick(1600)).phase).toEqual({ name: 'hitung', endsAt: 4600 });
+});
+it('still needs 0.6 s in siap when the pose was held before it', () => {
+  const before = after(
+    createSession([a, b], base, 0),
+    lanjut(0),
+    sense(ON, 2000),
+    tick(3000),
+    benar('button', 5000),
+    tick(5800),
+    lanjut(10000),
+    tick(10599),
+  );
+  expect(before.phase).toEqual({ name: 'siap', since: 10000 });
+  expect(after(before, tick(10600)).phase.name).toBe('hitung');
+});
+it('restarts the hold when the pose is lost', () => {
+  const before = after(
+    createSession([a, b], base, 0),
+    sense(ON, 1000),
+    sense({ ...ON, upright: false }, 1400),
+    sense(ON, 1500),
+    tick(2099),
+  );
+  expect(before.phase.name).toBe('siap');
+  expect(after(before, tick(2100)).phase.name).toBe('hitung');
+});
+it('starts only on a tap without a sensor', () => {
+  const state = after(createSession([a, b], base, 0), sense({ ...ON, sensor: false }, 0), tick(5000));
+  expect(state.phase).toEqual({ name: 'siap', since: 0 });
+});
+it('records and flashes benar', () => {
+  const { state, effects } = run(inKartu([a, b]), [benar('tilt', 5000)]);
+  expect(state.phase).toEqual({ name: 'kilas', outcome: 'benar', via: 'tilt', endsAt: 5800 });
+  expect(state.results).toEqual([{ card: a, outcome: 'benar', player: null }]);
+  expect(cues(effects)).toEqual(['benar']);
+});
+it('records and flashes lewat', () => {
+  const { state, effects } = run(inKartu([a, b]), [lewat('key', 5000)]);
+  expect(state.phase).toEqual({ name: 'kilas', outcome: 'lewat', via: 'key', endsAt: 5800 });
+  expect(state.results).toEqual([{ card: a, outcome: 'lewat', player: null }]);
+  expect(cues(effects)).toEqual(['lewat']);
+});
+it('resolves the card when its timer runs out', () => {
+  const before = after(inKartu([a, b]), tick(62999));
+  expect(before.phase.name).toBe('kartu');
+  const { state, effects } = run(before, [tick(63000)]);
+  expect(state.phase).toEqual({ name: 'kilas', outcome: 'waktu-abis', via: 'timer', endsAt: 63800 });
+  expect(cues(effects).at(-1)).toBe('waktu-abis');
+});
+it('ticks once for each of the last ten seconds', () => {
+  const ticks = Array.from({ length: 44 }, (_, i) => tick(52000 + i * 250));
+  expect(ticks.at(-1)?.now).toBe(62750);
+  expect(cues(run(inKartu([a, b]), ticks).effects)).toEqual(Array(10).fill('tick'));
+});
+it('never expires a card without a timer', () => {
+  const { state, effects } = run(inKartu([a, b], noTimer), [tick(600000)]);
+  expect(state.phase).toEqual({ name: 'kartu', endsAt: null });
+  expect(cues(effects)).toEqual([]);
+});
+it('times out once on a late tick, with no backlog', () => {
+  const { state, effects } = run(inKartu([a, b]), [tick(200000)]);
+  expect(state.phase).toEqual({ name: 'kilas', outcome: 'waktu-abis', via: 'timer', endsAt: 200800 });
+  expect(cues(effects)).toEqual(['waktu-abis']);
+});
+it('ignores a second outcome during the flash', () => {
+  const state = after(inKartu([a, b]), benar('tilt', 5000), lewat('button', 5001), benar('key', 5002));
+  expect(state.results).toHaveLength(1);
+});
+it('changes nothing on events that do not belong to the phase', () => {
+  const siap = createSession([a, b], base, 0);
+  const cases: [SessionState, SessionEvent][] = [
+    [inKartu([a, b]), lanjut(5000)],
+    [siap, benar('button', 100)],
+    [after(siap, lanjut(0)), benar('button', 100)],
+    [inJawaban(), lewat('button', 6000)],
+  ];
+  for (const [state, event] of cases) {
+    const result = step(state, event);
+    expect(result.state).toBe(state);
+    expect(result.effects).toEqual([]);
+  }
+});
+it('shows the answer 0.8 s after benar', () => {
+  const before = after(inKartu([a, b]), benar('tilt', 5000), tick(5799));
+  expect(before.phase.name).toBe('kilas');
+  const state = after(before, tick(5800));
+  expect(state.phase).toEqual({ name: 'jawaban' });
+  expect(state.current).toEqual(a);
+});
+it('goes from the answer screen to the next round', () => {
+  const siap = after(inJawaban(), lanjut(9000));
+  expect(siap.phase).toEqual({ name: 'siap', since: 9000 });
+  expect(siap.current).toBeNull();
+  const state = after(siap, lanjut(9000), tick(12000));
+  expect(state.phase.name).toBe('kartu');
+  expect(state.current).toEqual(b);
+});
+it('goes from the answer screen to the recap after the last card', () => {
+  expect(hasNext(inJawaban())).toBe(true);
+  const last = inJawaban([a]);
+  expect(last.phase.name).toBe('jawaban');
+  expect(hasNext(last)).toBe(false);
+  expect(after(last, lanjut(9000)).phase).toEqual({ name: 'rekap' });
+});
+it('shows the next card right after a lewat flash with jeda off', () => {
+  const { state, effects } = run(inKartu([a, b], { ...base, jeda: false }), [lewat('tilt', 5000), tick(5800)]);
+  expect(state.phase).toEqual({ name: 'kartu', endsAt: 65800 });
+  expect(state.current).toEqual(b);
+  expect(calibrations(effects)).toBe(0);
+});
+it('ends the session after lewat on the last card', () => {
+  expect(after(inKartu([a]), lewat('tilt', 5000), tick(5800)).phase).toEqual({ name: 'rekap' });
+});
+it('waits 1.5 s in jeda after a tilt when the phone is near neutral', () => {
+  const jeda = after(inKartu([a, b], base, ON), lewat('tilt', 5000), tick(5800));
+  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, endsAt: 7300 });
+  expect(jeda.current).toBeNull();
+  const before = after(jeda, tick(7299));
+  expect(before.phase.name).toBe('jeda');
+  const state = after(before, tick(7300));
+  expect(state.phase).toEqual({ name: 'kartu', endsAt: 67300 });
+  expect(state.current).toEqual(b);
+});
+it('waits for neutral first in jeda if the phone is still tilted', () => {
+  const jeda = inJeda();
+  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, endsAt: null });
+  const tilted = after(jeda, tick(9000));
+  expect(tilted.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, endsAt: null });
+  const neutral = after(tilted, sense(ON, 9000));
+  expect(neutral.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, endsAt: 10500 });
+  const before = after(neutral, tick(10499));
+  expect(before.phase.name).toBe('jeda');
+  expect(after(before, tick(10500)).phase.name).toBe('kartu');
+});
+it('waits for the forehead pose in jeda after a button', () => {
+  const jeda = after(inKartu([a, b], base, LOWERED), lewat('button', 5000), tick(5800));
+  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'pose', since: 5800, endsAt: null });
+  const lowered = after(jeda, tick(6900));
+  expect(lowered.phase.name).toBe('jeda');
+  const raised = after(lowered, sense(ON, 7000), tick(7599));
+  expect(raised.phase.name).toBe('jeda');
+  expect(after(raised, tick(7600)).phase.name).toBe('kartu');
+});
+it('counts the pose from the start of jeda if the phone never left the forehead', () => {
+  const jeda = after(inKartu([a, b], base, ON), lewat('button', 5000), tick(5800));
+  expect(jeda.phase.name).toBe('jeda');
+  const before = after(jeda, tick(6399));
+  expect(before.phase.name).toBe('jeda');
+  expect(after(before, tick(6400)).phase.name).toBe('kartu');
+});
+it('lasts 3 s in jeda without a sensor', () => {
+  const jeda = after(inKartu([a, b], base, OFF), lewat('button', 5000), tick(5800));
+  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'time', since: 5800, endsAt: 8800 });
+  const before = after(jeda, tick(8799));
+  expect(before.phase.name).toBe('jeda');
+  expect(after(before, tick(8800)).phase.name).toBe('kartu');
+});
+it('does not wait forever in jeda when the sensor stops', () => {
+  const stopped = after(inJeda(), sense(OFF, 7000));
+  expect(stopped.phase).toEqual({ name: 'jeda', wait: 'time', since: 5800, endsAt: 10000 });
+  const before = after(stopped, tick(9999));
+  expect(before.phase.name).toBe('jeda');
+  expect(after(before, tick(10000)).phase.name).toBe('kartu');
+});
+it('trusts a lost sensor over the neutral reading that came with it', () => {
+  const state = after(inJeda(), sense({ ...ON, sensor: false }, 7000));
+  expect(state.phase).toEqual({ name: 'jeda', wait: 'time', since: 5800, endsAt: 10000 });
+});
+it('shows the card at once on a tap during jeda', () => {
+  const state = after(inJeda(), lanjut(6000));
+  expect(state.phase).toEqual({ name: 'kartu', endsAt: 66000 });
+  expect(state.current).toEqual(b);
+});
+it('skips the answer screen in nonstop', () => {
+  const jeda = after(inKartu([a, b], nonstop, ON), benar('tilt', 5000), tick(5800));
+  expect(jeda.phase.name).toBe('jeda');
+  const state = after(jeda, tick(7300));
+  expect(state.phase.name).toBe('kartu');
+  expect(state.current).toEqual(b);
+
+  const direct = after(inKartu([a, b], { ...nonstop, jeda: false }, ON), benar('tilt', 5000), tick(5800));
+  expect(direct.phase.name).toBe('kartu');
+  expect(direct.current).toEqual(b);
+
+  const last = after(inKartu([a], nonstop, ON), benar('tilt', 5000), tick(5800));
+  expect(last.phase).toEqual({ name: 'rekap' });
+});
+it('waits after a timeout in nonstop like after a tilt', () => {
+  const state = after(inKartu([a, b], nonstop, ON), tick(63000), tick(63800));
+  expect(state.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 63800, endsAt: 65300 });
+});
+it('ends from every phase on udahan', () => {
+  const siap = createSession([a, b], base, 0);
+  const kartu = inKartu([a, b]);
+  const phases = {
+    siap,
+    hitung: after(siap, lanjut(0)),
+    kartu,
+    kilas: after(kartu, benar('tilt', 5000)),
+    jeda: inJeda(),
+    jawaban: inJawaban(),
+  };
+  for (const [name, state] of Object.entries(phases)) {
+    expect(state.phase.name).toBe(name);
+    const { state: ended, effects } = run(state, [udahan(9000)]);
+    expect(ended).toEqual({ ...state, phase: { name: 'rekap' } });
+    expect(effects).toEqual([]);
+  }
+  const ended = after(kartu, udahan(9000));
+  expect(ended.results).toEqual([]);
+  expect(keys(unguessed(ended))).toEqual(['a', 'b']);
+});
+it('ignores everything in the recap', () => {
+  const rekap = after(inKartu([a, b]), udahan(4000));
+  const events = [
+    tick(5000),
+    sense(ON, 5000),
+    benar('tilt', 5000),
+    lewat('tilt', 5000),
+    lanjut(5000),
+    udahan(5000),
+    hidden(5000),
+  ];
+  for (const event of events) {
+    const result = step(rekap, event);
+    expect(result.state).toBe(rekap);
+    expect(result.effects).toEqual([]);
+  }
+});
+it('pauses the card behind siap when the page is hidden', () => {
+  const paused = after(inKartu([a, b]), hidden(20000));
+  expect(paused.phase).toEqual({ name: 'siap', since: 20000 });
+  expect(paused.current).toEqual(a);
+  expect(paused.resume).toEqual({ remainingMs: 43000 });
+  const { state, effects } = run(paused, [lanjut(30000), tick(33000)]);
+  expect(state.phase).toEqual({ name: 'kartu', endsAt: 76000 });
+  expect(state.current).toEqual(a);
+  expect(state.pile).toEqual([b]);
+  expect(state.resume).toBeNull();
+  expect(calibrations(effects)).toBe(1);
+});
+it('pauses a card without a timer the same way', () => {
+  const paused = after(inKartu([a, b], noTimer), hidden(20000));
+  expect(paused.resume).toEqual({ remainingMs: null });
+  const state = after(paused, lanjut(30000), tick(33000));
+  expect(state.phase).toEqual({ name: 'kartu', endsAt: null });
+  expect(state.current).toEqual(a);
+});
+it('never pauses with negative time left', () => {
+  expect(after(inKartu([a, b]), hidden(70000)).resume).toEqual({ remainingMs: 0 });
+});
+it('keeps the paused card when the page is hidden again during its countdown', () => {
+  const state = after(inKartu([a, b]), hidden(20000), lanjut(30000), hidden(31000));
+  expect(state.phase).toEqual({ name: 'siap', since: 31000 });
+  expect(state.current).toEqual(a);
+  expect(state.resume).toEqual({ remainingMs: 43000 });
+});
+it('goes back to siap when hidden during the countdown', () => {
+  const state = after(createSession([a, b], base, 0), lanjut(0), hidden(1000));
+  expect(state.phase).toEqual({ name: 'siap', since: 1000 });
+  expect(state.current).toBeNull();
+});
+it('never shows the next card when hidden during a flash', () => {
+  for (const jeda of [true, false]) {
+    const passed = after(inKartu([a, b], { ...base, jeda }), lewat('tilt', 5000), hidden(5300));
+    expect(passed.phase).toEqual({ name: 'siap', since: 5300 });
+    expect(passed.current).toBeNull();
+    expect(passed.pile).toEqual([b]);
+    const next = after(passed, lanjut(6000), tick(9000));
+    expect(next.phase.name).toBe('kartu');
+    expect(next.current).toEqual(b);
+  }
+  expect(after(inKartu([a, b]), benar('tilt', 5000), hidden(5300)).phase).toEqual({ name: 'jawaban' });
+  expect(after(inKartu([a]), lewat('tilt', 5000), hidden(5300)).phase).toEqual({ name: 'rekap' });
+});
+it('goes back to siap when hidden during jeda', () => {
+  const state = after(inJeda(), hidden(6000));
+  expect(state.phase).toEqual({ name: 'siap', since: 6000 });
+  const next = after(state, lanjut(6000), tick(9000));
+  expect(next.phase.name).toBe('kartu');
+  expect(next.current).toEqual(b);
+});
+it('changes nothing when hidden elsewhere', () => {
+  for (const state of [createSession([a, b], base, 0), inJawaban(), createSession([], base, 0)]) {
+    const result = step(state, hidden(9000));
+    expect(result.state).toBe(state);
+    expect(result.effects).toEqual([]);
+  }
+});
+it('returns the same state for a sense event that repeats the last one', () => {
+  const state = inKartu([a, b], base, ON);
+  expect(step(state, sense({ ...ON }, 4000)).state).toBe(state);
+});
+it('named: never gives the first player their own card', () => {
+  const state = inKartu([x, y, z], named);
+  expect(currentPlayer(state)).toBe('Budi');
+  expect(state.current?.key).toBe('y');
+  expect(keys(state.pile)).toEqual(['x', 'z']);
+});
+it('named: moves the turn on after the answer', () => {
+  const state = after(
+    inKartu([x, y, z], named),
+    benar('button', 5000),
+    tick(5800),
+    lanjut(9000),
+    lanjut(9000),
+    tick(12000),
+  );
+  expect(state.results[0]?.player).toBe('Budi');
+  expect(currentPlayer(state)).toBe('Sari');
+  expect(state.current?.key).toBe('x');
+});
+it('named: keeps the turn on lewat', () => {
+  const state = after(inKartu([x, y, z], named), lewat('button', 5000), tick(5800), lanjut(5900));
+  expect(currentPlayer(state)).toBe('Budi');
+  expect(state.current?.key).toBe('z');
+});
+it('named: passes the turn on lewat with nothing left for that player', () => {
+  const kartu = inKartu([y, x], named);
+  expect(kartu.current?.key).toBe('y');
+  const state = after(kartu, lewat('button', 5000), tick(5800));
+  expect(state.phase).toEqual({ name: 'siap', since: 5800 });
+  expect(currentPlayer(state)).toBe('Sari');
+  expect(state.current).toBeNull();
+});
+it('named: skips a player with no eligible card at the start', () => {
+  expect(createSession([x], named, 0).turn).toBe(1);
+});
+it('named: ends when nobody can receive what is left', () => {
+  expect(createSession([card('x', ['Budi', 'Sari'])], named, 0).phase).toEqual({ name: 'rekap' });
+});
+it('named: ignores nonstop', () => {
+  const state = after(inKartu([x, y, z], { ...named, nonstop: true }), benar('tilt', 5000), tick(5800));
+  expect(state.phase).toEqual({ name: 'jawaban' });
+});
+it('lists passed, timed-out, in-play and undealt cards as unguessed', () => {
+  const pile = [a, b, card('c'), card('d')];
+  const second = after(inKartu(pile, { ...nonstop, jeda: false }), benar('tilt', 5000), tick(5800));
+  const passed = after(second, lewat('tilt', 6000), tick(6800), udahan(7000));
+  expect(passed.current?.key).toBe('c');
+  expect(keys(unguessed(passed))).toEqual(['b', 'c', 'd']);
+  // `b` is dealt at 5800 and times out at 65800; it is still `current`, but listed once.
+  const timedOut = after(second, tick(65800), udahan(66000));
+  expect(timedOut.current?.key).toBe('b');
+  expect(keys(unguessed(timedOut))).toEqual(['b', 'c', 'd']);
+});
+it('does not modify the state it is given', () => {
+  const siap = createSession([a, b], base, 0);
+  const kartu = inKartu([a, b], base, ON);
+  const cases: [SessionState, SessionEvent][] = [
+    [siap, sense(ON, 100)],
+    [after(siap, lanjut(0)), tick(3000)],
+    [kartu, lewat('tilt', 5000)],
+    [kartu, hidden(5000)],
+    [after(kartu, lewat('tilt', 5000)), tick(5800)],
+    [inJawaban(), lanjut(9000)],
+  ];
+  for (const [state, event] of cases) {
+    deepFreeze(state);
+    expect(() => step(state, event)).not.toThrow();
+    expect(step(state, event).state).not.toBe(state);
+  }
+});

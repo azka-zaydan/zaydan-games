@@ -1,0 +1,347 @@
+import type { PileCard } from '../deck/types';
+import type { SecondsPerCard } from '../settings';
+import { drawFor, nextTurn } from './deal';
+import type { Outcome, Result } from './results';
+
+export type InputSource = 'tilt' | 'button' | 'key';
+
+export interface SessionConfig {
+  secondsPerCard: SecondsPerCard;
+  jeda: boolean;
+  nonstop: boolean;
+  players: readonly string[];
+}
+
+export const HITUNG_MS = 3000;
+export const KILAS_MS = 800;
+export const POSE_HOLD_MS = 600;
+export const JEDA_AFTER_NEUTRAL_MS = 1500;
+export const JEDA_NO_SENSOR_MS = 3000;
+export const LAST_TICKS = 10;
+
+export interface Sense {
+  sensor: boolean;
+  upright: boolean;
+  nearNeutral: boolean;
+}
+
+export type Phase =
+  | { name: 'siap'; since: number }
+  | { name: 'hitung'; endsAt: number }
+  | { name: 'kartu'; endsAt: number | null }
+  | { name: 'kilas'; outcome: Outcome; via: InputSource | 'timer'; endsAt: number }
+  | { name: 'jeda'; wait: 'neutral' | 'pose' | 'time'; since: number; endsAt: number | null }
+  | { name: 'jawaban' }
+  | { name: 'rekap' };
+
+export interface SessionState {
+  readonly config: SessionConfig;
+  readonly phase: Phase;
+  readonly pile: readonly PileCard[]; // not dealt yet
+  readonly current: PileCard | null; // in play, or the one just resolved
+  readonly resume: { remainingMs: number | null } | null; // set while `current` is waiting to be shown again
+  readonly results: readonly Result[];
+  readonly turn: number; // index into config.players; 0 when there are none
+  readonly sense: Sense;
+  readonly uprightSince: number | null;
+  readonly cued: number | null; // last whole second announced in this phase
+}
+
+export type SessionEvent =
+  | { type: 'tick'; now: number }
+  | { type: 'sense'; now: number; sense: Sense }
+  | { type: 'benar'; now: number; source: InputSource }
+  | { type: 'lewat'; now: number; source: InputSource }
+  | { type: 'lanjut'; now: number }
+  | { type: 'udahan'; now: number }
+  | { type: 'hidden'; now: number };
+
+export type Cue = 'tick' | 'benar' | 'lewat' | 'waktu-abis';
+export type Effect = { type: 'cue'; cue: Cue } | { type: 'calibrate' };
+
+type StepResult = { state: SessionState; effects: Effect[] };
+type PhaseOf<N extends Phase['name']> = Extract<Phase, { name: N }>;
+// `udahan` means the same in every phase, so `step` handles it before looking at the phase.
+type PhaseEvent = Exclude<SessionEvent, { type: 'udahan' }>;
+
+export function createSession(pile: readonly PileCard[], config: SessionConfig, now: number): SessionState {
+  const turn = nextTurn(pile, config.players, 0);
+  return {
+    config,
+    phase: turn === null ? { name: 'rekap' } : { name: 'siap', since: now },
+    pile,
+    current: null,
+    resume: null,
+    results: [],
+    turn: turn ?? 0,
+    sense: { sensor: false, upright: false, nearNeutral: false },
+    uprightSince: null,
+    cued: null,
+  };
+}
+
+export function step(state: SessionState, event: SessionEvent): StepResult {
+  const { phase } = state;
+  if (phase.name === 'rekap') return only(state);
+  if (event.type === 'udahan') return only({ ...state, phase: { name: 'rekap' } });
+
+  const sensed = event.type === 'sense' ? withSense(state, event.sense, event.now) : state;
+  switch (phase.name) {
+    case 'siap':
+      return inSiap(sensed, phase, event);
+    case 'hitung':
+      return inHitung(sensed, phase, event);
+    case 'kartu':
+      return inKartu(sensed, phase, event);
+    case 'kilas':
+      return inKilas(sensed, phase, event);
+    case 'jeda':
+      return inJeda(sensed, phase, event);
+    case 'jawaban':
+      return inJawaban(sensed, event);
+    default:
+      return unhandled(phase);
+  }
+}
+
+export function currentPlayer(state: SessionState): string | null {
+  return state.config.players[state.turn] ?? null;
+}
+
+export function hasNext(state: SessionState): boolean {
+  return nextTurn(state.pile, state.config.players, state.turn + 1) !== null;
+}
+
+export function unguessed(state: SessionState): PileCard[] {
+  const { current, results, pile } = state;
+  const missed = results.filter((result) => result.outcome !== 'benar').map((result) => result.card);
+  const inPlay = current !== null && !results.some((result) => result.card.key === current.key) ? [current] : [];
+  return [...missed, ...inPlay, ...pile];
+}
+
+function inSiap(state: SessionState, phase: PhaseOf<'siap'>, event: PhaseEvent): StepResult {
+  switch (event.type) {
+    case 'lanjut':
+      return startCountdown(state, event.now);
+    case 'sense':
+    case 'tick':
+      return poseHeld(state, phase.since, event.now) ? startCountdown(state, event.now) : only(state);
+    case 'benar':
+    case 'lewat':
+    case 'hidden':
+      return only(state);
+    default:
+      return unhandled(event);
+  }
+}
+
+function inHitung(state: SessionState, phase: PhaseOf<'hitung'>, event: PhaseEvent): StepResult {
+  switch (event.type) {
+    case 'tick':
+      if (event.now < phase.endsAt) return announce(state, phase.endsAt - event.now);
+      return { state: showCard(state, event.now), effects: [{ type: 'calibrate' }] };
+    case 'hidden':
+      return only(toSiap(state, event.now));
+    case 'sense':
+    case 'benar':
+    case 'lewat':
+    case 'lanjut':
+      return only(state);
+    default:
+      return unhandled(event);
+  }
+}
+
+function inKartu(state: SessionState, phase: PhaseOf<'kartu'>, event: PhaseEvent): StepResult {
+  switch (event.type) {
+    case 'benar':
+    case 'lewat':
+      return resolve(state, event.type, event.source, event.now);
+    case 'tick':
+      if (phase.endsAt === null) return only(state);
+      if (event.now < phase.endsAt) return announce(state, phase.endsAt - event.now);
+      return resolve(state, 'waktu-abis', 'timer', event.now);
+    case 'hidden': {
+      // The timer may have run out with no tick to report it yet.
+      const remainingMs = phase.endsAt === null ? null : Math.max(0, phase.endsAt - event.now);
+      return only(toSiap(state, event.now, { resume: { remainingMs } }));
+    }
+    case 'sense':
+    case 'lanjut':
+      return only(state);
+    default:
+      return unhandled(event);
+  }
+}
+
+function inKilas(state: SessionState, phase: PhaseOf<'kilas'>, event: PhaseEvent): StepResult {
+  switch (event.type) {
+    case 'tick':
+      return only(event.now >= phase.endsAt ? afterFlash(state, phase, event.now, false) : state);
+    case 'hidden':
+      return only(afterFlash(state, phase, event.now, true));
+    case 'sense':
+    case 'benar':
+    case 'lewat':
+    case 'lanjut':
+      return only(state);
+    default:
+      return unhandled(event);
+  }
+}
+
+function inJeda(state: SessionState, phase: PhaseOf<'jeda'>, event: PhaseEvent): StepResult {
+  const { now } = event;
+  switch (event.type) {
+    case 'lanjut':
+      return only(showCard(state, now));
+    case 'tick':
+      if (phase.endsAt !== null && now >= phase.endsAt) return only(showCard(state, now));
+      return only(checkJedaPose(state, phase, now));
+    case 'sense':
+      // Checked first: without a sensor its other readings mean nothing.
+      if (!state.sense.sensor && phase.wait !== 'time' && phase.endsAt === null) {
+        return only({ ...state, phase: { ...phase, wait: 'time', endsAt: now + JEDA_NO_SENSOR_MS } });
+      }
+      return only(checkJedaPose(state, phase, now));
+    case 'hidden':
+      return only(toSiap(state, now));
+    case 'benar':
+    case 'lewat':
+      return only(state);
+    default:
+      return unhandled(event);
+  }
+}
+
+function inJawaban(state: SessionState, event: PhaseEvent): StepResult {
+  switch (event.type) {
+    case 'lanjut':
+      return only(passTurn(state, event.now));
+    case 'tick':
+    case 'sense':
+    case 'benar':
+    case 'lewat':
+    case 'hidden':
+      return only(state);
+    default:
+      return unhandled(event);
+  }
+}
+
+function startCountdown(state: SessionState, now: number): StepResult {
+  return {
+    state: { ...state, phase: { name: 'hitung', endsAt: now + HITUNG_MS }, cued: HITUNG_MS / 1000 },
+    effects: [{ type: 'cue', cue: 'tick' }],
+  };
+}
+
+function announce(state: SessionState, remainingMs: number): StepResult {
+  const second = Math.ceil(remainingMs / 1000);
+  if (second > LAST_TICKS || second === state.cued) return only(state);
+  return { state: { ...state, cued: second }, effects: [{ type: 'cue', cue: 'tick' }] };
+}
+
+function showCard(state: SessionState, now: number): SessionState {
+  const { config, resume } = state;
+  if (resume !== null) {
+    const endsAt = resume.remainingMs === null ? null : now + resume.remainingMs;
+    return enter(state, { name: 'kartu', endsAt }, { resume: null });
+  }
+  const drawn = drawFor(state.pile, currentPlayer(state));
+  // Every way here has already checked that this player can receive a card.
+  if (drawn === null) return enter(state, { name: 'rekap' });
+  const endsAt = config.secondsPerCard === null ? null : now + config.secondsPerCard * 1000;
+  return enter(state, { name: 'kartu', endsAt }, { current: drawn.card, pile: drawn.rest });
+}
+
+function resolve(state: SessionState, outcome: Outcome, via: InputSource | 'timer', now: number): StepResult {
+  if (state.current === null) return only(state); // `kartu` always has a card
+  const result: Result = { card: state.current, outcome, player: currentPlayer(state) };
+  return {
+    state: enter(
+      state,
+      { name: 'kilas', outcome, via, endsAt: now + KILAS_MS },
+      { results: [...state.results, result] },
+    ),
+    effects: [{ type: 'cue', cue: outcome }],
+  };
+}
+
+function afterFlash(state: SessionState, flash: PhaseOf<'kilas'>, now: number, pageHidden: boolean): SessionState {
+  const { config } = state;
+  const isNamed = config.players.length > 0;
+  if (flash.outcome !== 'lewat' && (!config.nonstop || isNamed)) return enter(state, { name: 'jawaban' });
+  // Without named players an empty pile leaves no turn to pass to, so this ends the session.
+  if (drawFor(state.pile, currentPlayer(state)) === null) return passTurn(state, now);
+  if (pageHidden) return toSiap(state, now, { current: null });
+  if (!config.jeda) return showCard(state, now);
+  return enter(state, startJeda(state.sense, flash.via, now), { current: null });
+}
+
+function startJeda(sense: Sense, via: InputSource | 'timer', now: number): PhaseOf<'jeda'> {
+  if (!sense.sensor) return { name: 'jeda', wait: 'time', since: now, endsAt: now + JEDA_NO_SENSOR_MS };
+  switch (via) {
+    case 'tilt':
+    case 'timer':
+      return {
+        name: 'jeda',
+        wait: 'neutral',
+        since: now,
+        endsAt: sense.nearNeutral ? now + JEDA_AFTER_NEUTRAL_MS : null,
+      };
+    case 'button':
+    case 'key':
+      return { name: 'jeda', wait: 'pose', since: now, endsAt: null };
+    default:
+      return unhandled(via);
+  }
+}
+
+function checkJedaPose(state: SessionState, phase: PhaseOf<'jeda'>, now: number): SessionState {
+  switch (phase.wait) {
+    case 'pose':
+      return poseHeld(state, phase.since, now) ? showCard(state, now) : state;
+    case 'neutral':
+      if (phase.endsAt !== null || !state.sense.nearNeutral) return state;
+      return { ...state, phase: { ...phase, endsAt: now + JEDA_AFTER_NEUTRAL_MS } };
+    case 'time':
+      return state;
+    default:
+      return unhandled(phase.wait);
+  }
+}
+
+function passTurn(state: SessionState, now: number): SessionState {
+  const turn = nextTurn(state.pile, state.config.players, state.turn + 1);
+  return turn === null ? enter(state, { name: 'rekap' }) : toSiap(state, now, { turn, current: null });
+}
+
+function toSiap(state: SessionState, now: number, changes: Partial<SessionState> = {}): SessionState {
+  return enter(state, { name: 'siap', since: now }, changes);
+}
+
+function enter(state: SessionState, phase: Phase, changes: Partial<SessionState> = {}): SessionState {
+  return { ...state, ...changes, phase, cued: null };
+}
+
+function withSense(state: SessionState, sense: Sense, now: number): SessionState {
+  const uprightSince = sense.upright ? (state.uprightSince ?? now) : null;
+  const { sensor, upright, nearNeutral } = state.sense;
+  const isSame = sensor === sense.sensor && upright === sense.upright && nearNeutral === sense.nearNeutral;
+  return isSame && uprightSince === state.uprightSince ? state : { ...state, sense, uprightSince };
+}
+
+function poseHeld(state: SessionState, since: number, now: number): boolean {
+  const { sense, uprightSince } = state;
+  if (!sense.sensor || !sense.upright || uprightSince === null) return false;
+  return now - Math.max(uprightSince, since) >= POSE_HOLD_MS;
+}
+
+function only(state: SessionState): StepResult {
+  return { state, effects: [] };
+}
+
+function unhandled(value: never): never {
+  throw new Error(`unhandled: ${JSON.stringify(value)}`);
+}
