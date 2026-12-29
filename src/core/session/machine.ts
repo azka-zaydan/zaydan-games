@@ -43,7 +43,7 @@ export interface SessionState {
   readonly results: readonly Result[];
   readonly turn: number; // index into config.players; 0 when there are none
   readonly sense: Sense;
-  readonly uprightSince: number | null;
+  readonly uprightSince: number | null; // null while upright too, when the pose has to be taken again
   readonly cued: number | null; // last whole second announced in this phase
 }
 
@@ -63,6 +63,9 @@ type StepResult = { state: SessionState; effects: Effect[] };
 type PhaseOf<N extends Phase['name']> = Extract<Phase, { name: N }>;
 // `udahan` means the same in every phase, so `step` handles it before looking at the phase.
 type PhaseEvent = Exclude<SessionEvent, { type: 'udahan' }>;
+
+// Forgets a pose held until now: only leaving it and coming back counts as held again.
+const POSE_FORGOTTEN = { uprightSince: null } as const;
 
 export function createSession(pile: readonly PileCard[], config: SessionConfig, now: number): SessionState {
   const turn = nextTurn(pile, config.players, 0);
@@ -141,7 +144,7 @@ function inHitung(state: SessionState, phase: PhaseOf<'hitung'>, event: PhaseEve
       if (event.now < phase.endsAt) return announce(state, phase.endsAt - event.now);
       return { state: showCard(state, event.now), effects: [{ type: 'calibrate' }] };
     case 'hidden':
-      return only(toSiap(state, event.now));
+      return only(toSiap(state, event.now, POSE_FORGOTTEN));
     case 'sense':
     case 'benar':
     case 'lewat':
@@ -164,7 +167,7 @@ function inKartu(state: SessionState, phase: PhaseOf<'kartu'>, event: PhaseEvent
     case 'hidden': {
       // The timer may have run out with no tick to report it yet.
       const remainingMs = phase.endsAt === null ? null : Math.max(0, phase.endsAt - event.now);
-      return only(toSiap(state, event.now, { resume: { remainingMs } }));
+      return only(toSiap(state, event.now, { ...POSE_FORGOTTEN, resume: { remainingMs } }));
     }
     case 'sense':
     case 'lanjut':
@@ -205,7 +208,7 @@ function inJeda(state: SessionState, phase: PhaseOf<'jeda'>, event: PhaseEvent):
       }
       return only(checkJedaPose(state, phase, now));
     case 'hidden':
-      return only(toSiap(state, now));
+      return only(toSiap(state, now, POSE_FORGOTTEN));
     case 'benar':
     case 'lewat':
       return only(state);
@@ -273,8 +276,8 @@ function afterFlash(state: SessionState, flash: PhaseOf<'kilas'>, now: number, p
   const isNamed = config.players.length > 0;
   if (flash.outcome !== 'lewat' && (!config.nonstop || isNamed)) return enter(state, { name: 'jawaban' });
   // Without named players an empty pile leaves no turn to pass to, so this ends the session.
-  if (drawFor(state.pile, currentPlayer(state)) === null) return passTurn(state, now);
-  if (pageHidden) return toSiap(state, now, { current: null });
+  if (drawFor(state.pile, currentPlayer(state)) === null) return passTurn(state, now, POSE_FORGOTTEN);
+  if (pageHidden) return toSiap(state, now, { ...POSE_FORGOTTEN, current: null });
   if (!config.jeda) return showCard(state, now);
   return enter(state, startJeda(state.sense, flash.via, now), { current: null });
 }
@@ -312,9 +315,10 @@ function checkJedaPose(state: SessionState, phase: PhaseOf<'jeda'>, now: number)
   }
 }
 
-function passTurn(state: SessionState, now: number): SessionState {
+function passTurn(state: SessionState, now: number, changes: Partial<SessionState> = {}): SessionState {
   const turn = nextTurn(state.pile, state.config.players, state.turn + 1);
-  return turn === null ? enter(state, { name: 'rekap' }) : toSiap(state, now, { turn, current: null });
+  if (turn === null) return enter(state, { name: 'rekap' });
+  return toSiap(state, now, { ...changes, turn, current: null });
 }
 
 function toSiap(state: SessionState, now: number, changes: Partial<SessionState> = {}): SessionState {
@@ -326,8 +330,9 @@ function enter(state: SessionState, phase: Phase, changes: Partial<SessionState>
 }
 
 function withSense(state: SessionState, sense: Sense, now: number): SessionState {
-  const uprightSince = sense.upright ? (state.uprightSince ?? now) : null;
   const { sensor, upright, nearNeutral } = state.sense;
+  const raisedAt = upright ? state.uprightSince : now;
+  const uprightSince = sense.upright ? raisedAt : null;
   const isSame = sensor === sense.sensor && upright === sense.upright && nearNeutral === sense.nearNeutral;
   return isSame && uprightSince === state.uprightSince ? state : { ...state, sense, uprightSince };
 }
