@@ -170,8 +170,12 @@ function inKartu(state: SessionState, phase: PhaseOf<'kartu'>, event: PhaseEvent
       if (event.now < phase.endsAt) return announce(state, phase.endsAt - event.now);
       return resolve(state, 'waktu-abis', 'timer', event.now);
     case 'hidden': {
-      // The timer may have run out with no tick to report it yet.
-      const remainingMs = phase.endsAt === null ? null : Math.max(0, phase.endsAt - event.now);
+      if (phase.endsAt !== null && event.now >= phase.endsAt) {
+        // The time ran out with no tick to report it yet: the page is hidden during the flash instead.
+        const flash = resolve(state, 'waktu-abis', 'timer', event.now);
+        return { state: step(flash.state, event).state, effects: flash.effects };
+      }
+      const remainingMs = phase.endsAt === null ? null : phase.endsAt - event.now;
       return only(toSiap(state, event.now, { ...POSE_FORGOTTEN, resume: { remainingMs } }));
     }
     case 'sense':

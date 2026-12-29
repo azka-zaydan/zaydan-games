@@ -372,8 +372,32 @@ it('pauses a card without a timer the same way', () => {
   expect(state.phase).toEqual({ name: 'kartu', endsAt: null });
   expect(state.current).toEqual(a);
 });
-it('never pauses with negative time left', () => {
-  expect(after(inKartu([a, b]), hidden(70000)).resume).toEqual({ remainingMs: 0 });
+it('pauses a card up to its last millisecond', () => {
+  expect(after(inKartu([a, b]), hidden(62999)).resume).toEqual({ remainingMs: 1 });
+});
+it('times out a card whose time had run out before the page was hidden', () => {
+  for (const now of [63000, 70000]) {
+    const { state, effects } = run(inKartu([a, b], base, ON), [hidden(now)]);
+    expect(state.phase).toEqual({ name: 'jawaban' });
+    expect(state.current).toEqual(a);
+    expect(state.resume).toBeNull();
+    expect(state.results).toEqual([{ card: a, outcome: 'waktu-abis', player: null }]);
+    expect(effects.at(-1)).toEqual({ type: 'cue', cue: 'waktu-abis' });
+    expect(effects).toHaveLength(1);
+  }
+});
+it('nonstop: moves on from a card whose time had run out before the page was hidden', () => {
+  const { state, effects } = run(inKartu([a, b], nonstop, ON), [hidden(70000)]);
+  expect(state.phase).toEqual({ name: 'siap', since: 70000 });
+  expect(state.current).toBeNull();
+  expect(state.resume).toBeNull();
+  expect(state.results.map((result) => result.outcome)).toEqual(['waktu-abis']);
+  expect(cues(effects)).toEqual(['waktu-abis']);
+  expect(after(state, tick(71000)).phase.name).toBe('siap');
+  const next = after(state, lanjut(80000), tick(83000));
+  expect(next.phase).toEqual({ name: 'kartu', endsAt: 143000 });
+  expect(next.current).toEqual(b);
+  expect(after(inKartu([a], nonstop, ON), hidden(70000)).phase).toEqual({ name: 'rekap' });
 });
 it('keeps the paused card when the page is hidden again during its countdown', () => {
   const state = after(inKartu([a, b]), hidden(20000), lanjut(30000), hidden(31000));
