@@ -1,5 +1,15 @@
 import { type Locator, type Page, expect } from '@playwright/test';
-import { KILAS, button, card, expectPhase, passCountdown, stage, startSession, test } from './play-support';
+import {
+  KILAS,
+  button,
+  card,
+  denySensors,
+  expectPhase,
+  passCountdown,
+  stage,
+  startSession,
+  test,
+} from './play-support';
 
 const ROUNDING = 0.5; // px
 
@@ -7,8 +17,7 @@ async function expectInViewport(page: Page, ...targets: Locator[]) {
   const viewport = page.viewportSize();
   if (viewport === null) throw new Error('no viewport');
   for (const target of targets) {
-    const box = await target.boundingBox();
-    if (box === null) throw new Error(`not on screen: ${target}`);
+    const box = await boxOf(target);
     const label = `${target} at ${JSON.stringify(box)}`;
     expect(box.x, label).toBeGreaterThanOrEqual(-ROUNDING);
     expect(box.y, label).toBeGreaterThanOrEqual(-ROUNDING);
@@ -23,6 +32,38 @@ async function expectNoScroll(page: Page) {
     return { x: scrollWidth - clientWidth, y: scrollHeight - clientHeight };
   });
   expect(overflow).toEqual({ x: 0, y: 0 });
+}
+
+async function boxOf(target: Locator) {
+  const box = await target.boundingBox();
+  if (box === null) throw new Error(`not on screen: ${target}`);
+  return box;
+}
+
+async function expectNoOverlap(targets: Locator[]) {
+  const boxes = await Promise.all(targets.map(boxOf));
+  boxes.forEach((a, i) => {
+    boxes.slice(i + 1).forEach((b, j) => {
+      const across = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+      const down = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+      expect(Math.min(across, down), `${targets[i]} and ${targets[i + 1 + j]}`).toBeLessThanOrEqual(ROUNDING);
+    });
+  });
+}
+
+// Which edge of the screen the top of the card's stage lies along. The place of the buttons tells: `udahan` is in
+// the top row, and `lewat` is to the left of `benar` in the bottom one.
+async function expectTopOfCardAt(page: Page, edge: 'right' | 'left') {
+  const [udahan, lewat, benar] = await Promise.all(
+    ['udahan', 'lewat', 'benar'].map((name) => boxOf(button(page, name))),
+  );
+  if (edge === 'right') {
+    expect(udahan.x).toBeGreaterThan(benar.x + benar.width);
+    expect(lewat.y + lewat.height).toBeLessThan(benar.y);
+  } else {
+    expect(udahan.x + udahan.width).toBeLessThan(benar.x);
+    expect(lewat.y).toBeGreaterThan(benar.y + benar.height);
+  }
 }
 
 // How far an element, or anything in it, sticks out of its parent in either direction; 0 when it does not.
@@ -117,6 +158,34 @@ test.describe('landscape', () => {
     await startOnCard(page);
     expect(await refit(page, 'Es teh')).toBeGreaterThanOrEqual(40);
   });
+
+  test.describe('on an iPhone', () => {
+    test.use({
+      userAgent:
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+    });
+
+    test('siap has room for the long note about denied sensors', async ({ page }) => {
+      await denySensors(page);
+      await startSession(page);
+      const note = page.getByText(/^izin sensor ditolak.*tutup browsernya/);
+      const lines = [
+        page.getByRole('heading', { name: 'taro di jidat' }),
+        page.getByText('jawab pake tombol benar sama lewat'),
+        note,
+        page.getByText('atau tap layar buat mulai'),
+      ];
+      const corners = [page.getByText(/^jelasin: /), button(page, 'udahan')];
+      await expectInViewport(page, ...lines, ...corners);
+      await expectNoOverlap([...lines, ...corners]);
+      for (const line of lines) expect(await overflowOfParent(line), `${line}`).toBe(0);
+      const clipped = await note.evaluate((node) => ({
+        x: node.scrollWidth - node.clientWidth,
+        y: node.scrollHeight - node.clientHeight,
+      }));
+      expect(clipped).toEqual({ x: 0, y: 0 });
+    });
+  });
 });
 
 test.describe('portrait', () => {
@@ -125,8 +194,9 @@ test.describe('portrait', () => {
   test('a card is drawn sideways', async ({ page }) => {
     await startOnCard(page);
     await expect(stage(page)).toHaveAttribute('data-rotation', 'right-up');
-    const box = await card(page).boundingBox();
-    expect(box?.height).toBeGreaterThan(box?.width ?? Infinity);
+    const box = await boxOf(card(page));
+    expect(box.height).toBeGreaterThan(box.width);
+    await expectTopOfCardAt(page, 'right');
     await expectInViewport(page, card(page), ...answerButtons(page));
     await button(page, 'benar').click();
     await expect(page.getByText('BENAR', { exact: true })).toBeVisible();
@@ -143,6 +213,7 @@ test.describe('portrait', () => {
     await stage(page).click();
     await passCountdown(page);
     await expect(stage(page)).toHaveAttribute('data-rotation', 'left-up');
+    await expectTopOfCardAt(page, 'left');
     await expectInViewport(page, card(page), ...answerButtons(page));
   });
 });

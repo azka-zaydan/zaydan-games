@@ -5,6 +5,7 @@ import {
   KILAS,
   button,
   card,
+  denySensors,
   expectPhase,
   expectTotals,
   openSetup,
@@ -115,13 +116,7 @@ test.describe('on a phone held upright', () => {
 });
 
 test('permission denied', async ({ page }) => {
-  await page.addInitScript(() => {
-    for (const name of ['DeviceOrientationEvent', 'DeviceMotionEvent']) {
-      const type = Reflect.get(window, name) ?? class extends Event {};
-      Reflect.set(type, 'requestPermission', () => Promise.resolve('denied'));
-      Reflect.set(window, name, type);
-    }
-  });
+  await denySensors(page);
   await startSession(page);
   await expect(page.getByText(/^izin sensor ditolak/)).toBeVisible();
   await stage(page).click();

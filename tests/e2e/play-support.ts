@@ -39,6 +39,17 @@ export async function startSession(page: Page) {
   await pickAndStart(page);
 }
 
+// Call before the page is opened.
+export async function denySensors(page: Page) {
+  await page.addInitScript(() => {
+    for (const name of ['DeviceOrientationEvent', 'DeviceMotionEvent']) {
+      const type = Reflect.get(window, name) ?? class extends Event {};
+      Reflect.set(type, 'requestPermission', () => Promise.resolve('denied'));
+      Reflect.set(window, name, type);
+    }
+  });
+}
+
 export async function pickAndStart(page: Page) {
   await page.getByRole('checkbox', { name: /Jajan Mulu/ }).check();
   await button(page, 'mulai').click();
