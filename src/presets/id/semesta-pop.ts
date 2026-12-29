@@ -38,7 +38,7 @@ export default definePreset('semesta-pop', 'Semesta Pop', 'jelasin', [
   'Godzilla',
   'Annabelle',
   'Mr. Bean',
-  'Titanic',
+  'Toy Story',
   'Jurassic Park',
   'Squid Game',
   'Stranger Things',

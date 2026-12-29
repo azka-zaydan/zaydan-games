@@ -48,7 +48,7 @@ export default definePreset('jajan-mulu', 'Jajan Mulu', 'jelasin', [
   'Pop Mie',
   'Beng-Beng',
   'Chitato',
-  'Tango',
+  'wafer Tango',
   'Yakult',
   'Teh Botol Sosro',
   'kuaci',

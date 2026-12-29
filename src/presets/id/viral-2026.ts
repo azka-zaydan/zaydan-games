@@ -18,15 +18,16 @@ export default definePreset('viral-2026', 'Viral 2026', 'jelasin', [
   'lomba burung berkicau',
 
   // Music
-  'Sesi Potret',
-  'Rollerblade',
-  'Teh Hijau',
+  'lagu Sesi Potret',
+  'lagu Rollerblade',
+  'lagu Teh Hijau',
   'CORTIS',
   'Hearts2Hearts',
   'konser BTS di GBK',
   'ARMY',
   'war tiket konser',
   'lightstick',
+  'Spotify Wrapped',
 
   // Football
   'Piala Dunia 2026',
@@ -41,7 +42,6 @@ export default definePreset('viral-2026', 'Viral 2026', 'jelasin', [
 
   // Games and films
   'GTA 6',
-  'beli PS5 demi GTA 6',
   'Free Fire',
   'buka pack kartu Pokemon',
   'Agak Laen',
@@ -73,5 +73,4 @@ export default definePreset('viral-2026', 'Viral 2026', 'jelasin', [
   'Pokemon Go',
   'The Chainsmokers',
   'om telolet om',
-  'Spotify Wrapped',
 ]);

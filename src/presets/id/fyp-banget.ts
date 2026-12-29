@@ -11,8 +11,6 @@ export default definePreset('fyp-banget', 'FYP Banget', 'jelasin', [
   'yapping',
   'AI slop',
   'crash out',
-  'jurjang',
-  'bhap',
   'manifestasi',
   'six seven',
   'clock it',

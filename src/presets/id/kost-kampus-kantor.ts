@@ -65,7 +65,7 @@ export default definePreset('kost-kampus-kantor', 'Kost, Kampus, Kantor', 'jelas
   'WFH',
   'Excel',
   'mic belum di-unmute',
-  'meeting yang bisa jadi email',
+  'ID card',
   'reply all',
   'grup WA kantor',
   'printer macet',

@@ -67,7 +67,7 @@ export default definePreset('warga-62', 'Warga +62', 'jelasin', [
   'anak rantau',
   'mantan',
   'gebetan',
-  'pacar posesif',
+  'kaum rebahan',
 
   // At a party or on a stage
   'MC kondangan',
