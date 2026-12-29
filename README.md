@@ -19,3 +19,5 @@ Requires Node 24 or newer and pnpm. Run `pnpm install` once first.
 | `pnpm test` | Run the unit tests |
 | `pnpm check` | Type-check the project |
 | `pnpm build` | Build the site into `dist/` |
+| `pnpm preview` | Serve the built `dist/` locally through `wrangler dev` on port 8788 |
+| `pnpm test:e2e` | Run the browser tests against the built site (run `pnpm build` first) |

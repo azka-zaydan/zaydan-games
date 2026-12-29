@@ -12,7 +12,9 @@
     "build": "astro build",
     "check": "astro check && svelte-check --tsconfig ./tsconfig.json",
     "icons": "node scripts/make-icons.mjs",
-    "test": "vitest run"
+    "test": "vitest run",
+    "preview": "wrangler dev --port 8788 --ip 127.0.0.1",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@astrojs/svelte": "^9",
@@ -26,10 +28,12 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^24",
     "sharp": "^0.35.6",
     "svelte-check": "^4.8.2",
     "typescript": "~6.0.3",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
   }
 }
