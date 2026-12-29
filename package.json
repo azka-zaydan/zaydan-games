@@ -13,7 +13,7 @@
     "check": "astro check && svelte-check --tsconfig ./tsconfig.json",
     "icons": "node scripts/make-icons.mjs",
     "test": "vitest run",
-    "preview": "wrangler dev --port 8788 --ip 127.0.0.1",
+    "preview": "CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false wrangler dev --port 8788 --ip 127.0.0.1",
     "test:e2e": "playwright test"
   },
   "dependencies": {
