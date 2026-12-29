@@ -182,6 +182,29 @@ describe('a phone that is not on the forehead', () => {
     expect(outcomes(run)).toEqual(['benar']);
   });
 
+  it('does not start the first countdown from a hand held steady past the first pose', () => {
+    const run = drive(begin(), keys([0, 40], [10000, 40]), phone);
+    expect(run.phases).toEqual(['siap']);
+  });
+
+  it('counts a nod from a forehead that leans further than the first pose allows', () => {
+    let run = send(drive(begin(), keys([0, 38], [500, 38]), phone), lanjut(500));
+    run = drive(run, [...keys([500, 38]), ...swing(4100, 38, -40)], phone);
+    expect(outcomes(run)).toEqual(['benar']);
+  });
+
+  it('waits for a forehead at 36 degrees after it was lowered to tap', () => {
+    let run = send(drive(begin(), keys([0, 36], [500, 36]), phone), lanjut(500));
+    run = drive(run, keys([500, 36], [6000, 36], [6400, 62], [7000, 62]), phone);
+    expect(outcomes(run)).toEqual([]);
+    run = send(run, button('lewat', 7000));
+    run = drive(run, keys([7000, 62], [12800, 62]), phone);
+    expect(phase(run)).toMatchObject({ name: 'jeda', wait: 'pose' });
+    run = drive(run, keys([12800, 62], [13200, 36], [15000, 36]), phone);
+    expect(current(run)).toBe('b');
+    expect(Math.abs(shownAt(run) - (13200 + 600))).toBeLessThan(300);
+  });
+
   it('moves on by itself after a button on a tablet that stands on a table', () => {
     let run = drive(begin({ thresholds: null }), keys([0, 88], [100, 88]), phone);
     run = send(run, lanjut(100));

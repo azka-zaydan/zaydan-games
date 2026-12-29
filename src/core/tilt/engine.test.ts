@@ -49,6 +49,10 @@ const one = (up: Vec3) => feed(createTilt(), 0, up, THRESHOLDS.normal).state;
 const calibrated = (samples: readonly TiltKey[], now: number) =>
   calibrate(run(createTilt(), samples, landscapeUp).state, now);
 
+// The same samples with no neutral measured along the way, so only the calibration can find one.
+const calibratedAfresh = (samples: readonly TiltKey[], now: number) =>
+  calibrate({ ...run(createTilt(), samples, landscapeUp).state, settled: false }, now);
+
 // Held on the forehead at 10 degrees from 0 to 3000, neutral measured, trigger armed.
 const onForehead = () => run(calibrated(ramp(keys([0, 10], [3000, 10]), 60), 3000), keys([3000, 10]), landscapeUp).state;
 
@@ -62,6 +66,7 @@ it('starts empty', () => {
   expect(createTilt()).toEqual({
     samples: [],
     neutral: NEUTRAL_DEFAULT,
+    calibrated: false,
     settled: false,
     trigger: TRIGGER_START,
     side: null,
@@ -92,8 +97,8 @@ it('uses only the last 1.5 s for neutral', () => {
 
 it('leaves out samples that have aged past the window by the time of calibration', () => {
   const samples = ramp(keys([0, 25], [100, 25], [100, 12], [1400, 12]), 60);
-  expect(calibrated(samples, 1500)).toMatchObject({ settled: false });
-  const s = calibrated(samples, 1600);
+  expect(calibratedAfresh(samples, 1500).settled).toBe(false);
+  const s = calibratedAfresh(samples, 1600);
   expect(s.settled).toBe(true);
   expect(s.neutral).toBeCloseTo(12, 6);
 });
@@ -111,7 +116,7 @@ it('leaves neutral alone when the phone is steady but not upright', () => {
 });
 
 it('leaves neutral alone with no samples', () => {
-  expect(calibrate(createTilt(), 5000)).toEqual(createTilt());
+  expect(calibrate(createTilt(), 5000)).toEqual({ ...createTilt(), calibrated: true });
 });
 
 it('takes a window as steady up to a 10 degree spread, and only when it is long enough', () => {
@@ -124,11 +129,57 @@ it('takes a window as steady up to a 10 degree spread, and only when it is long 
   expect(settles([1500, 0])).toBe(false);
 });
 
-it('needs every sample of the window upright', () => {
-  const samples = ramp(keys([0, 30], [3000, 30]), 60);
-  const blipped = samples.map((sample, i) => (i === samples.length - 10 ? { ...sample, tilt: 36 } : sample));
-  expect(calibrated(samples, 3000).settled).toBe(true);
-  expect(calibrated(blipped, 3000).settled).toBe(false);
+it('needs every sample of the window inside the range allowed for neutral', () => {
+  for (const [tilt, outside] of [[44, 45.1], [-34, -35.1]]) {
+    const samples = ramp(keys([0, tilt], [3000, tilt]), 60);
+    const blipped = samples.map((sample, i) => (i === samples.length - 10 ? { ...sample, tilt: outside } : sample));
+    expect(calibratedAfresh(samples, 3000).settled).toBe(true);
+    expect(calibratedAfresh(blipped, 3000).settled).toBe(false);
+  }
+  const portrait = run(createTilt(), ramp(keys([0, 10], [3000, 10]), 60), portraitUp).state;
+  expect(calibrate(portrait, 3000).settled).toBe(false);
+});
+
+it('measures a forehead that leans further than the first pose allows', () => {
+  const s = calibrated(ramp(keys([0, 38], [3000, 38]), 60), 3000);
+  expect(s.settled).toBe(true);
+  expect(Math.abs(s.neutral - 38)).toBeLessThan(1);
+  const swing = (peak: number) =>
+    ramp(keys([3017, 38], [3200, peak], [3400, peak], [3700, 38]), 60);
+  expect(directions(run(s, swing(38 - 40), landscapeUp).fires)).toEqual(['down']);
+  expect(directions(run(s, swing(38 + 35), landscapeUp).fires)).toEqual(['up']);
+});
+
+it('measures a forehead that jitters around the limit of the first pose', () => {
+  const jitter = ramp(keys([0, 0], [3000, 0]), 60).map(({ t }, i) => ({ t, tilt: 34 + (i % 2 === 0 ? 1.5 : -1.5) }));
+  const s = calibrated(jitter, 3000);
+  expect(s.settled).toBe(true);
+  const nod = ramp(keys([3017, 34], [3200, -40], [3400, -40]), 60);
+  expect(directions(run(s, nod, landscapeUp).fires)).toEqual(['down']);
+});
+
+it('follows a forehead that drifts past the limit of the first pose', () => {
+  const start = calibrated(ramp(keys([0, 30], [3000, 30]), 60), 3000);
+  const drift = ramp(keys([3017, 30], [63000, 36]), 60).map(({ t, tilt }) => ({ t, tilt: tilt + Math.sin(t / 70) }));
+  const drifted = run(start, drift, landscapeUp);
+  expect(drifted.fires).toEqual([]);
+  const s = calibrate(drifted.state, 63000);
+  expect(s.settled).toBe(true);
+  expect(Math.abs(s.neutral - 36)).toBeLessThan(1);
+  const nod = ramp(keys([63017, 36], [63200, -40], [63400, -40]), 60);
+  expect(directions(run(s, nod, landscapeUp).fires)).toEqual(['down']);
+});
+
+it('keeps the neutral when a new measurement fails close to it', () => {
+  const restless = (end: number) => ramp(keys([3017, 10], [4300, 10], [4400, end - 14], [4500, end]), 60);
+  const near = run(onForehead(), restless(12), landscapeUp).state;
+  expect(near.trigger).toEqual({ name: 'armed' });
+  const kept = calibrate(near, 4500);
+  expect(kept.settled).toBe(true);
+  expect(kept.neutral).toBeCloseTo(10, 6);
+  expect(kept.trigger).toBe(TRIGGER_START);
+  expect(calibrate(run(onForehead(), restless(24.9), landscapeUp).state, 4500).settled).toBe(true);
+  expect(calibrate(run(onForehead(), restless(25.1), landscapeUp).state, 4500).settled).toBe(false);
 });
 
 it('waits for a phone calibrated in the hand to settle on the forehead, and fires nothing until then', () => {
@@ -141,6 +192,14 @@ it('waits for a phone calibrated in the hand to settle on the forehead, and fire
   expect(Math.abs(raised.state.neutral - 8)).toBeLessThan(1.5);
   const nod = ramp(keys([6017, 8], [6200, -60], [6400, -60], [6700, 8]), 60);
   expect(directions(run(raised.state, nod, landscapeUp).fires)).toEqual(['down']);
+});
+
+it('fires nothing on a swing made before the phone has settled', () => {
+  const inHand = calibrated(ramp(keys([0, 55], [3500, 55]), 60), 3500);
+  const swing = ramp(keys([3517, 55], [3600, 0], [3800, 0], [3850, -60], [4150, -60]), 60);
+  const swung = run(inHand, swing, landscapeUp);
+  expect(swung.settledAt).toBeNull();
+  expect(swung.fires).toEqual([]);
 });
 
 it('measures the forehead, not the hand, when the phone was raised just before calibration', () => {
@@ -239,6 +298,18 @@ it('recognises the forehead pose', () => {
   expect(one(landscapeUp(50)).upright).toBe(false);
   expect(one(landscapeUp(-50)).upright).toBe(false);
   expect(one([0.55, 0.835, 0]).upright).toBe(false);
+});
+
+it('lets the pose follow a measured neutral', () => {
+  const uprightAt = (from: TiltState, tilt: number, side: 1 | -1 = 1) =>
+    feed(from, 3020, landscapeUp(tilt, side), THRESHOLDS.normal).state.upright;
+  expect(one(landscapeUp(38)).upright).toBe(false);
+  const uncalibrated = run(createTilt(), ramp(keys([0, 38], [3000, 38]), 60), landscapeUp).state;
+  expect([uncalibrated.settled, uncalibrated.upright]).toEqual([true, false]);
+  const s = calibrated(ramp(keys([0, 38], [3000, 38]), 60), 3000);
+  expect([38, 52.9, 53.1, 60].map((tilt) => uprightAt(s, tilt))).toEqual([true, true, false, false]);
+  expect(uprightAt(s, 38, -1)).toBe(true);
+  expect(feed(s, 3020, portraitUp(38), THRESHOLDS.normal).state.upright).toBe(false);
 });
 
 it('leaves the boundary itself out of the pose', () => {
