@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { OWN_PREFIX, newDeck, uniqueName } from '../core/deck/edit';
   import { randomId } from '../core/deck/random';
   import { LAST_ROUND_ID, isLastRound, keptRound, swapPick } from '../core/deck/round';
@@ -221,6 +222,9 @@
 
   async function findVisual(media: CardMedia): Promise<Visual | null> {
     if (media.kind === 'gif') {
+      // Costs nothing when all are known. After a lookup that failed, one request then does for the rest of the round.
+      // Untracked: a pile that changes does not change this card.
+      pictures.warm([media, ...untrack(() => pile).map((card) => card.media)]);
       const clip = await pictures.clip(media);
       return clip && { kind: 'clip', clip, moving: gifsMove() };
     }
@@ -231,6 +235,13 @@
   function askAhead(media: readonly (CardMedia | undefined)[]): void {
     // One that holds still shows without its video, and so does each one where no video may start.
     if (gifsMove() && !clipPlayer.refused) pictures.ahead(media);
+  }
+
+  /** Makes the pictures of a round that starts ready. Nothing waits for it. */
+  function warmRound(media: readonly (CardMedia | undefined)[]): void {
+    pictures.warm(media);
+    // The pile is there before its GIFs are known, and only those that are can be asked for ahead.
+    void Promise.all(media.map((one) => pictures.clip(one))).then(() => askAhead(upNext));
   }
 
   /** An action for the main button of a screen. */
@@ -434,13 +445,15 @@
   }
 
   function again(which: 'all' | 'unguessed'): void {
-    clipPlayer.unlock();
-    void runtime.again(which);
+    clipPlayer.startOver();
+    void runtime.again(which).then((started) => {
+      if (started) warmRound(pile.map((card) => card.media));
+    });
   }
 
   // Must reach the runtime inside the tap itself: browsers only unlock sensors, sound and video there.
   function start(): void {
-    clipPlayer.unlock();
+    clipPlayer.startOver();
     const session = secretDeck === null ? pickedDecks : [...pickedDecks, secretDeck];
     void runtime.start(session, $state.snapshot(settings), players).then((started) => {
       if (!started) return;
@@ -453,11 +466,8 @@
       writtenId = null;
       replaced = null;
     });
-    // Not a device call, so it comes after those. Nothing waits for it.
-    const media = session.flatMap((deck) => deck.cards.map((card) => card.media));
-    pictures.warm(media);
-    // The pile is there before its GIFs are known, and only those that are can be asked for ahead.
-    void Promise.all(media.map((one) => pictures.clip(one))).then(() => askAhead(upNext));
+    // Not a device call, so it comes after those.
+    warmRound(session.flatMap((deck) => deck.cards.map((card) => card.media)));
     void saveLastGame('jidatan');
   }
 </script>

@@ -27,6 +27,8 @@ export interface ClipVideo {
 export interface ClipPlayer {
   /** Call inside a tap: lets later plays start without one. Never throws. */
   unlock(): void;
+  /** `unlock` for the tap that starts a round: also forgets a refusal, so that the round tries its clips again. */
+  startOver(): void;
   /** Plays `url` from its start. Resolves once it runs, or with why it does not. A newer call or `stop` makes an older one resolve 'replaced'. */
   show(url: string): Promise<ClipOutcome>;
   /** Stops and lets go of the clip. */
@@ -36,7 +38,7 @@ export interface ClipPlayer {
    * started it before. Resolves 'replaced' when there is none.
    */
   resume(): Promise<ClipOutcome>;
-  /** True once a play was refused: the caller stops asking for video. */
+  /** True once a play was refused, until `startOver`: the caller stops asking for video. */
   readonly refused: boolean;
 }
 
@@ -78,12 +80,19 @@ export function createClipPlayer(video: ClipVideo, after: After): ClipPlayer {
     });
   }
 
+  function unlock(): void {
+    if (wanted) return;
+    video.muted = true;
+    play().catch(() => {});
+    video.pause();
+  }
+
   return {
-    unlock() {
-      if (wanted) return;
-      video.muted = true;
-      play().catch(() => {});
-      video.pause();
+    unlock,
+
+    startOver() {
+      refused = false;
+      unlock();
     },
 
     show(url) {

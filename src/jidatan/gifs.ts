@@ -36,7 +36,8 @@ export interface Gifs {
   keep(clip: Clip): void;
   /**
    * Looks up those of `refs` not known yet, together with what other calls in the same tick want: one request per
-   * provider and per GIF_LOOKUP_MAX IDs. A provider whose lookup just failed is left alone for a while. Never rejects.
+   * provider and per GIF_LOOKUP_MAX IDs. The requests to one provider go one after another, and none after one that
+   * failed. That provider is then left alone for a while. Never rejects.
    */
   resolve(refs: readonly GifRef[]): Promise<void>;
   /** The clip, looked up when not known yet; null when the provider does not have it or cannot be asked now. */
@@ -62,7 +63,8 @@ export function createGifs(deps: GifDeps): Gifs {
   const known = new Map<string, Clip | null>(); // by `gifKey`; null for one its provider does not have
   const unsent = new Map<string, GifRef>(); // to be looked up at the end of this tick, by `gifKey`
   let sending: Promise<void> | null = null; // done once `unsent` is on its way
-  const lookups = new Map<string, Promise<void>>(); // the lookup on its way for an ID, by `gifKey`
+  // The lookup that is on its way or waiting for its turn, by the `gifKey` of each ID in it. Gives whether it worked.
+  const lookups = new Map<string, Promise<boolean>>();
   // By address, which is made of the provider, the normalized query and the page.
   const searches = new Map<string, Promise<GifSearch>>();
   const preloaded = new Set<string>(); // the videos already asked for
@@ -114,14 +116,17 @@ export function createGifs(deps: GifDeps): Gifs {
     return answer;
   }
 
-  async function lookUp(provider: GifProvider, refs: readonly GifRef[]): Promise<void> {
-    const answer = await askForIds(provider, refs);
-    if (answer.ok) answer.value.forEach(keep);
+  /** Whether it worked. Asks nothing when the lookup `before` it did not: these IDs can be asked for again later. */
+  async function lookUp(provider: GifProvider, refs: readonly GifRef[], before: Promise<boolean>): Promise<boolean> {
+    const answer = (await before) ? await askForIds(provider, refs) : null;
+    const worked = answer?.ok ?? false;
+    if (answer?.ok) answer.value.forEach(keep);
     for (const key of refs.map(gifKey)) {
       lookups.delete(key);
       // One that a search or `keep` brought in meanwhile stays.
-      if (answer.ok && !known.has(key)) known.set(key, null);
+      if (worked && !known.has(key)) known.set(key, null);
     }
+    return worked;
   }
 
   function send(): void {
@@ -131,9 +136,10 @@ export function createGifs(deps: GifDeps): Gifs {
     unsent.clear();
     for (const provider of GIF_PROVIDERS) {
       const wanted = refs.filter((ref) => ref.provider === provider);
+      let looking = Promise.resolve(true);
       for (let start = 0; start < wanted.length; start += GIF_LOOKUP_MAX) {
         const batch = wanted.slice(start, start + GIF_LOOKUP_MAX);
-        const looking = lookUp(provider, batch);
+        looking = lookUp(provider, batch, looking);
         for (const ref of batch) lookups.set(gifKey(ref), looking);
       }
     }

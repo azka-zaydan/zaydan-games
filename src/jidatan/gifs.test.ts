@@ -269,9 +269,47 @@ describe('resolve', () => {
     await Promise.all([...numbered(60), klipy('1'), giphy('a'), giphy('b')].map((ref) => gifs.find(ref)));
     expect(calls.map(({ url }) => [new URL(url).host, idsOf(url).length])).toEqual([
       ['api.klipy.com', 50],
-      ['api.klipy.com', 10],
       ['api.giphy.com', 2],
+      ['api.klipy.com', 10],
     ]);
+  });
+
+  it('sends the requests to one provider one after another', async () => {
+    const { gifs, calls, net } = setUp();
+    const release = holdAnswers(net);
+    const resolving = gifs.resolve(numbered(120));
+    const last = gifs.find(klipy('120'));
+    await sent();
+    expect(calls).toHaveLength(1);
+    release();
+    await resolving;
+    expect(calls.map(({ url }) => idsOf(url).length)).toEqual([50, 50, 20]);
+    expect(await last).toMatchObject({ id: '120' });
+  });
+
+  it.each(failures)('stops at %s, and asks for all of them again later', async (_, answer) => {
+    const { gifs, calls, net } = setUp();
+    const { answer: good } = net;
+    net.answer = answer;
+    await gifs.resolve(numbered(120));
+    expect(calls).toHaveLength(1);
+    net.answer = good;
+    net.now += 60_000;
+    await gifs.resolve(numbered(120));
+    expect(calls.map(({ url }) => idsOf(url).length)).toEqual([50, 50, 50, 20]);
+    expect(await gifs.find(klipy('120'))).toMatchObject({ id: '120' });
+  });
+
+  it('keeps what came in before the request that failed', async () => {
+    const { gifs, calls, net } = setUp();
+    net.answer = (url) => (calls.length === 2 ? json({}, 500) : recorded(url));
+    await gifs.resolve(numbered(120));
+    expect(calls).toHaveLength(2);
+    expect(await gifs.find(klipy('50'))).toMatchObject({ id: '50' });
+    expect(await gifs.find(klipy('51'))).toBeNull();
+    net.now += 30_000;
+    await gifs.resolve(numbered(120));
+    expect(calls.slice(2).map(({ url }) => idsOf(url).length)).toEqual([50, 20]);
   });
 
   it('does not wait for the other provider', async () => {

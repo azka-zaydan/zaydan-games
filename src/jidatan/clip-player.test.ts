@@ -193,12 +193,43 @@ describe('unlock', () => {
     expect(calls).toEqual(['play', 'pause']);
   });
 
+  it('does not forget a refusal', async () => {
+    const { player, plays } = setup();
+    const shown = player.show(A);
+    plays[0].reject(named('NotAllowedError'));
+    await shown;
+    player.unlock();
+    expect(player.refused).toBe(true);
+  });
+
   it('does not throw when play does', () => {
     const { video, player } = setup();
     video.play = () => {
       throw new Error('no');
     };
     expect(() => player.unlock()).not.toThrow();
+  });
+});
+
+describe('startOver', () => {
+  it('forgets a refusal, and unlocks', async () => {
+    const { player, calls, plays } = setup();
+    const shown = player.show(A);
+    plays[0].reject(named('NotAllowedError'));
+    await shown;
+    calls.length = 0;
+    player.startOver();
+    expect(player.refused).toBe(false);
+    expect(calls).toEqual(['play', 'pause']);
+  });
+
+  it('can be refused again', async () => {
+    const { player, plays } = setup();
+    player.startOver();
+    const shown = player.show(A);
+    plays[1].reject(named('NotAllowedError'));
+    expect(await shown).toBe('refused');
+    expect(player.refused).toBe(true);
   });
 });
 

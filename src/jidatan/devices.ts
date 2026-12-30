@@ -90,8 +90,8 @@ export function browserGifs(): Gifs {
     online: () => navigator.onLine,
     now: () => performance.now(),
     keys: {
-      klipy: import.meta.env.PUBLIC_KLIPY_KEY ?? '',
-      giphy: import.meta.env.PUBLIC_GIPHY_KEY ?? '',
+      klipy: import.meta.env.PUBLIC_KLIPY_KEY?.trim() ?? '',
+      giphy: import.meta.env.PUBLIC_GIPHY_KEY?.trim() ?? '',
     },
     preload(url) {
       // A video element asks without CORS, and only reuses an answer that was asked for in the same way.

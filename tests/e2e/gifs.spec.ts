@@ -44,7 +44,8 @@ interface Klipy {
   searches: URL[]; // the requests so far, in order
   lookups: URL[];
   search: (route: Route, page: number) => Promise<void>;
-  items: 'found' | 'nothing' | 'asked' | 'error'; // 'asked': those of the recorded results that were asked for
+  // 'asked': those of the recorded results that were asked for; 'any': the first of them under every ID asked for
+  items: 'found' | 'nothing' | 'asked' | 'any' | 'error';
 }
 
 /** The same for GIPHY. */
@@ -80,6 +81,10 @@ const MANY: typeof klipySearch.data.data = Array.from({ length: 8 }, (_, i) => (
 function answerItems(route: Route, items: Klipy['items'], ids: string): Promise<void> {
   if (items === 'found') return reply(route, klipyItems);
   if (items === 'error') return route.fulfill({ status: 500, headers: withCors('text/plain'), body: 'rusak' });
+  if (items === 'any') {
+    const [first] = klipySearch.data.data;
+    return reply(route, { result: true, data: { data: ids.split(',').map((id) => ({ ...first, id: Number(id) })) } });
+  }
   const asked = [...klipySearch.data.data, ...MANY].filter(({ id }) => items === 'asked' && ids.split(',').includes(`${id}`));
   return reply(route, { result: true, data: { data: asked } });
 }
@@ -974,14 +979,17 @@ test.describe('during a round', () => {
     await held.get(gif.video)?.fallback();
   }
 
-  /** From now on every play of a clip ends in this error. Without a clip it is as before. */
-  const refusePlays = (page: Page, name: string) =>
-    page.evaluate((error) => {
+  /** From now on every play of a clip ends in this error, until the returned function is called. Without a clip it is as before. */
+  async function refusePlays(page: Page, name: string): Promise<() => Promise<void>> {
+    const before = await page.evaluateHandle((error) => {
       const { play } = HTMLMediaElement.prototype;
       HTMLMediaElement.prototype.play = function () {
         return this.hasAttribute('src') ? Promise.reject(new DOMException('no', error)) : play.call(this);
       };
+      return play;
     }, name);
+    return () => before.evaluate((play) => void (HTMLMediaElement.prototype.play = play));
+  }
 
   for (const [name, options] of [['on a computer', {}], ['on a phone held sideways', PHONE]] as const) {
     test.describe(name, () => {
@@ -1169,13 +1177,34 @@ test.describe('during a round', () => {
       await expectBeside(page, image(page));
     }
     expect(await page.evaluate(() => Reflect.get(window, 'sources'))).toEqual([]);
-    await button(page, 'udahan').click();
-    await button(page, 'main lagi').click();
-    await stage(page).click();
-    text = await passCountdown(page);
-    await expect(image(page)).toHaveAttribute('src', gifOf(EIGHT, text).image);
     // By fetch or by the video.
     expect(asked).toHaveLength(before);
+  });
+
+  test('a round after one where the browser refused to play tries the clips again', async ({ page }) => {
+    await openDeck(page, TWO);
+    const allowPlays = await refusePlays(page, 'NotAllowedError');
+    const rounds = [
+      () => button(page, 'main lagi').click(),
+      async () => {
+        await button(page, 'balik').click();
+        await goOn(page, 'mulai');
+      },
+    ];
+    let text = await playFirst(page);
+    for (const startAgain of rounds) {
+      await expect(image(page)).toHaveAttribute('src', gifOf(TWO, text).image);
+      await button(page, 'udahan').click();
+      await allowPlays();
+      await startAgain();
+      await stage(page).click();
+      text = await passCountdown(page);
+      await expectPlaying(page, gifOf(TWO, text));
+      await expect(image(page)).toHaveCount(0);
+
+      await refusePlays(page, 'NotAllowedError');
+      text = await nextCard(page);
+    }
   });
 
   const motion = (page: Page) => page.getByRole('checkbox', { name: 'GIF gerak', exact: true });
@@ -1260,6 +1289,71 @@ test.describe('during a round', () => {
     await expectTotals(page, 8, 0, 0);
     expect(klipy.lookups).toHaveLength(1);
     await expectLogged(errors, '500');
+  });
+
+  test.describe('once a provider whose lookup failed is back', () => {
+    const TWENTY: Cards = Object.fromEntries(
+      Array.from({ length: 20 }, (_, i) => [
+        `kartu ${i}`,
+        { ...ORANGE, media: { ...ORANGE.media, id: `${2000 + i}` } },
+      ]),
+    );
+    const ids = Object.values(TWENTY).map((gif) => gif?.media.id ?? '');
+    const askedFor = (url: URL | undefined) => url?.searchParams.get('ids')?.split(',') ?? [];
+
+    /** Plays the round to its first card, with a lookup that failed. The provider is well again from then on. */
+    async function failFirst(page: Page, klipy: Klipy, errors: string[]) {
+      klipy.items = 'error';
+      await openDeck(page, TWENTY);
+      await playFirst(page);
+      await expectTextOnly(page);
+      expect(klipy.lookups).toHaveLength(1);
+      await expectLogged(errors, '500');
+      klipy.items = 'any';
+    }
+
+    test('a card that comes up asks for the rest of the round with its own', async ({ page, klipy, errors }) => {
+      await failFirst(page, klipy, errors);
+      // A card takes about 4 of the 30 seconds.
+      for (let n = 0; n < 6; n++) {
+        await nextCard(page);
+        await expectTextOnly(page);
+      }
+      expect(klipy.lookups).toHaveLength(1);
+      await page.clock.runFor(10_000);
+      const text = await nextCard(page);
+      await expectPlaying(page, { ...ORANGE, media: gifOf(TWENTY, text).media });
+      for (let n = 0; n < 12; n++) {
+        await nextCard(page);
+        await expectPlaying(page, ORANGE);
+      }
+      await answer(page);
+      await expectTotals(page, 20, 0, 0);
+      expect(klipy.lookups).toHaveLength(2);
+      expect(askedFor(klipy.lookups[1])).toHaveLength(13); // 20 without the 7 that came up before
+      expect(askedFor(klipy.lookups[1])).toContain(gifOf(TWENTY, text).media.id);
+    });
+
+    for (const again of ['main lagi', 'yang belom ketebak aja']) {
+      test(`${again} asks for the whole round before its first card`, async ({ page, klipy, errors }) => {
+        await failFirst(page, klipy, errors);
+        await button(page, 'udahan').click();
+        await expectTotals(page, 0, 0, 0);
+        await page.clock.runFor(30_000);
+        expect(klipy.lookups).toHaveLength(1);
+        const videos = watchVideos(page);
+        await button(page, again).click();
+        await expectPhase(page, 'siap');
+        await expect.poll(() => klipy.lookups.length).toBe(2);
+        expect(askedFor(klipy.lookups[1]).toSorted()).toEqual(ids.toSorted());
+        // The clips of the first cards get their head start as well.
+        await expect.poll(() => videos.map((request) => request.resourceType())).toEqual(['fetch']);
+        await stage(page).click();
+        await passCountdown(page);
+        await expectPlaying(page, ORANGE);
+        expect(klipy.lookups).toHaveLength(2);
+      });
+    }
   });
 
   test('a clip that does not start in time makes way for the image', async ({ page }) => {
