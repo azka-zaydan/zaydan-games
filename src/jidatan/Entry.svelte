@@ -3,6 +3,7 @@
   import { randomId } from '../core/deck/random';
   import type { Deck } from '../core/deck/types';
   import { CARD_TEXT_MAX } from '../core/deck/validate';
+  import { outlook } from '../core/session/outlook';
   import type { CardsEach } from '../core/settings';
   import { t } from '../i18n';
   import { dayName } from './names';
@@ -10,14 +11,14 @@
   interface Props {
     players: readonly string[]; // in turn order
     cardsEach: CardsEach;
-    tickedCards: number; // how many cards of picked decks play along
+    pickedDecks: readonly Deck[]; // they play along with what is written
     ownNames: readonly string[]; // of the player's own decks
     onwritten: (deck: Deck) => Promise<boolean>; // everyone has written; whether the deck was saved
     onstart: () => void;
     oncancel: () => void;
   }
 
-  const { players, cardsEach, tickedCards, ownNames, onwritten, onstart, oncancel }: Props = $props();
+  const { players, cardsEach, pickedDecks, ownNames, onwritten, onstart, oncancel }: Props = $props();
 
   // What was written so far. It gets its name when it is complete, and is never drawn.
   let deck = $state.raw(newDeck(OWN_PREFIX + randomId(), '', 'jelasin', Date.now()));
@@ -31,6 +32,7 @@
   let draftInput = $state<HTMLInputElement>();
 
   const player = $derived(players[turn]); // undefined once everyone has written
+  const ahead = $derived(outlook([...pickedDecks, deck], players));
 
   /** The button that led to this screen is gone, and the focus with it. */
   function arrive(heading: HTMLElement): void {
@@ -87,14 +89,27 @@
 
   {#if player === undefined}
     <h1 {@attach arrive} tabindex="-1" class={TITLE}>{t('entry.done.title')}</h1>
+    {#if !ahead.playable}
+      <p role="alert" class="mt-5 text-lg leading-relaxed text-pretty">{t('entry.done.none')}</p>
+    {/if}
     {#if failed}
       <p role="alert" class="mt-5 mb-8 text-sm leading-relaxed text-pretty">{t('editor.failed')}</p>
     {/if}
     <div class={BAR}>
-      <p class="min-w-0 font-mono text-sm text-pretty">
-        {t('entry.done.count', { n: deck.cards.length + tickedCards })}
-      </p>
-      <button type="button" class={[MAIN_BUTTON, 'shrink-0']} onclick={onstart}>{t('setup.start')}</button>
+      {#if ahead.playable}
+        <p class="min-w-0 font-mono text-sm text-pretty">{t('entry.done.count', { n: ahead.cards })}</p>
+      {/if}
+      <button
+        type="button"
+        disabled={!ahead.playable}
+        class={[
+          MAIN_BUTTON,
+          'ml-auto shrink-0 disabled:cursor-default disabled:bg-hairline disabled:text-muted',
+        ]}
+        onclick={onstart}
+      >
+        {t('setup.start')}
+      </button>
     </div>
   {:else if !holding}
     <h1 {@attach arrive} tabindex="-1" class={TITLE}>{t('entry.pass', { name: player })}</h1>

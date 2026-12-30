@@ -97,6 +97,7 @@ export const id = {
   'entry.error.own': 'lu udah nulis itu.',
   'entry.done.title': 'semua udah nulis',
   'entry.done.count': '{n} kartu siap dimainin',
+  'entry.done.none': 'kartunya sama semua, jadi gak ada yang bisa nebak. batal, terus tulis ulang.',
   'entry.deckName': 'main {date}',
 
   'editor.back': 'balik',

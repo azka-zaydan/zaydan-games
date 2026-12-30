@@ -262,7 +262,7 @@
   <Entry
     {players}
     cardsEach={settings.cardsEach}
-    tickedCards={pickedDecks.reduce((sum, deck) => sum + deck.cards.length, 0)}
+    {pickedDecks}
     ownNames={own.decks.map((deck) => deck.name)}
     onwritten={keepWritten}
     onstart={onceSettled(start)}

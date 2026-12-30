@@ -505,6 +505,37 @@ test.describe('secret cards', () => {
     await expect(page.getByText(`${count} kartu belom keluar`, { exact: true })).toBeVisible();
   });
 
+  test('a card that two players wrote counts once', async ({ page }) => {
+    await openEntry(page);
+    await writeCards(page, 'Ani', ANI);
+    await writeCards(page, 'Budi', [ANI[0], BUDI[1], BUDI[2]]);
+    await expect(page.getByText('5 kartu siap dimainin', { exact: true })).toBeVisible();
+    await goOn(page, 'mulai');
+    await expectPhase(page, 'siap');
+    await button(page, 'udahan').click();
+    await expect(page.getByText('5 kartu belom keluar', { exact: true })).toBeVisible();
+  });
+
+  test('the same cards from everyone cannot be played', async ({ page }) => {
+    await openEntry(page);
+    await writeCards(page, 'Ani', ANI);
+    await writeCards(page, 'Budi', ANI);
+    await expect(heading(page)).toHaveText('semua udah nulis');
+    await expect(page.getByRole('alert')).toHaveText(
+      'kartunya sama semua, jadi gak ada yang bisa nebak. batal, terus tulis ulang.',
+    );
+    await expect(page.getByText(/siap dimainin/)).toHaveCount(0);
+    await expect(button(page, 'mulai')).toBeDisabled();
+
+    await button(page, 'batal').click();
+    await goOn(page, 'lanjut');
+    await writeCards(page, 'Ani', ANI);
+    await writeCards(page, 'Budi', BUDI);
+    await expect(page.getByText('6 kartu siap dimainin', { exact: true })).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(button(page, 'mulai')).toBeEnabled();
+  });
+
   test('batal throws the cards away', async ({ page }) => {
     await openEntry(page);
     await button(page, 'batal').click();
