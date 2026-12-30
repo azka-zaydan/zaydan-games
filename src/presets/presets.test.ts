@@ -1,7 +1,13 @@
+import { existsSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { Card } from '../core/deck/types';
 import { checkCardText, checkDeckName, textKey } from '../core/deck/validate';
-import { PRESETS } from './index';
+import { PRESET_DECKS } from './decks';
+import { PRESETS, PRESET_CREDITS, presetCredit } from './index';
+import sources from './photo-sources.json';
+import { fileFor, sanitizePhotoTable, wantedPhotos } from './photo-table';
+import photos from './photos.json';
 
 /** The same card written with other capitals or spacing is still the same card. */
 const cardKey = (card: Card) => textKey(card.text).replaceAll(' ', '');
@@ -51,5 +57,44 @@ describe('across decks', () => {
   });
   it('has no card in two decks', () => {
     expect(repeated(PRESETS.flatMap((deck) => deck.cards.map(cardKey)))).toEqual([]);
+  });
+});
+
+describe('pictures', () => {
+  const imageDir = fileURLToPath(new URL('../../public/preset-img/', import.meta.url));
+  const table = sanitizePhotoTable(photos);
+  const entries = Object.entries(table);
+  const asked = wantedPhotos(sources, PRESET_DECKS);
+
+  it('has a sources file without mistakes', () => {
+    expect(asked).toMatchObject({ ok: true });
+  });
+  it('has a table whose entries are all usable', () => {
+    expect(table).toEqual(photos);
+  });
+  it('has exactly the pictures that the sources file asks for, each on a card of a built-in deck', () => {
+    const wanted = asked.ok ? asked.wanted.map(({ deck, card }) => `${deck}: ${card}`) : [];
+    expect(entries.map(([, { deck, card }]) => `${deck}: ${card}`).sort()).toEqual(wanted.sort());
+  });
+  it('names each file after its deck, card and source', () => {
+    for (const [file, { deck, card, sha1 }] of entries) expect(file).toBe(fileFor(deck, card, sha1));
+  });
+  it('has a file for every entry and an entry for every file', () => {
+    const files = existsSync(imageDir)
+      ? readdirSync(imageDir, { recursive: true, withFileTypes: true })
+          .filter((found) => found.isFile())
+          .map((found) => `${found.parentPath}/${found.name}`.replaceAll('\\', '/').split('/').slice(-2).join('/'))
+      : [];
+    expect(files.sort()).toEqual(Object.keys(photos).sort());
+  });
+  it('changes nothing else about the decks', () => {
+    const plain = PRESETS.map((deck) => ({ ...deck, cards: deck.cards.map(({ media: _, ...card }) => card) }));
+    expect(plain).toEqual(PRESET_DECKS);
+  });
+  it('puts every picture on a card, and gives its credit', () => {
+    const shown = PRESETS.flatMap((deck) => deck.cards.flatMap(({ media }) => (media?.kind === 'preset' ? [media.file] : [])));
+    expect(shown.sort()).toEqual(Object.keys(photos).sort());
+    for (const file of shown) expect(presetCredit(file)).toEqual(table[file].credit);
+    expect(PRESET_CREDITS.flatMap(({ lines }) => lines)).toHaveLength(shown.length);
   });
 });

@@ -158,6 +158,9 @@ export async function centreOf(target: Locator): Promise<[x: number, y: number]>
   return [box.x + box.width / 2, box.y + box.height / 2];
 }
 
+/** What only the lines that credit a picture have, to tell them from the cards on the recap. */
+export const CREDITED = 'via Wikimedia Commons';
+
 const total = (page: Page, outcome: string) => page.locator(`[data-total="${outcome}"] dd`);
 
 export async function expectTotals(page: Page, benar: number, lewat: number, waktuAbis: number) {

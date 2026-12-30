@@ -13,3 +13,7 @@ The site ships these works. Each stays under its own license. The full license t
 | [idb](https://github.com/jakearchibald/idb) | storage | ISC |
 
 The fonts are served unmodified from the `@fontsource` packages. Development tools are not shipped and are listed in `package.json`.
+
+## Pictures
+
+The pictures under `public/preset-img/` come from [Wikimedia Commons](https://commons.wikimedia.org). Each is by the author and under the license listed for it in [`src/presets/photos.json`](src/presets/photos.json) and on the site's `/kredit/` page. They were resized and converted to WebP.

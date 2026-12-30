@@ -1,0 +1,55 @@
+---
+import { creditParts } from '../../core/media/credit';
+import type { Credit } from '../../core/media/types';
+import { format, t } from '../../i18n';
+import Base from '../../layouts/Base.astro';
+import { PRESET_CREDITS } from '../../presets';
+
+// The title and the licence are links, so the line is split around them before anything is filled in: an author's
+// name can hold any text, that of a placeholder too.
+function pieces(credit: Credit): { text: string; href?: string }[] {
+  const { key, params } = creditParts(credit);
+  return t(key)
+    .split(/(\{title\}|\{license\})/)
+    .map((part) => {
+      if (part === '{title}') return { text: credit.title, href: credit.source };
+      if (part === '{license}') return { text: credit.license, href: credit.licenseUrl };
+      return { text: format(part, params) };
+    });
+}
+
+// The padding makes a link large enough to tap without moving the text.
+const LINK = '-mx-2 px-2 py-3.5 text-cobalt underline decoration-1 underline-offset-4 hover:text-ink';
+---
+
+<Base title={t('kredit.title')}>
+  <main class="page-gutter mx-auto w-full max-w-[46rem] flex-1 pt-4 pb-16 roomy:pt-10">
+    <a href="/" class="link-quiet">{t('kredit.back')}</a>
+    <h1 class="mt-4 font-display text-5xl leading-none font-medium tracking-tight roomy:text-6xl">
+      {t('kredit.title')}
+    </h1>
+    <p class="mt-5 max-w-[52ch] leading-relaxed text-pretty text-muted">{t('kredit.intro')}</p>
+    {PRESET_CREDITS.length === 0 && <p class="mt-10 text-lg text-muted">{t('kredit.none')}</p>}
+    {
+      PRESET_CREDITS.map(({ deck, lines }) => (
+        <section class="mt-10">
+          <h2 id={`${deck.id}-name`} class="mb-3 font-display text-2xl leading-tight font-medium">
+            {deck.name}
+          </h2>
+          <ul role="list" aria-labelledby={`${deck.id}-name`} class="border-b border-hairline">
+            {lines.map(({ card, credit }) => (
+              <li class="border-t border-hairline pt-3">
+                <p class="font-display text-xl leading-snug font-medium wrap-anywhere">{card}</p>
+                <p class="py-3.5 text-sm leading-relaxed wrap-anywhere text-muted">
+                  {pieces(credit).map(({ text, href }) =>
+                    href === undefined ? text : <a href={href} target="_blank" rel="noopener noreferrer" class={LINK}>{text}</a>,
+                  )}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))
+    }
+  </main>
+</Base>

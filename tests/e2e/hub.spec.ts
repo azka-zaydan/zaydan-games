@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { PRESET_CREDITS } from '../../src/presets';
 
 test('hub lists Jidatan and links to it', async ({ page }) => {
   const errors: string[] = [];
@@ -17,6 +18,30 @@ test('hub lists Jidatan and links to it', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('the footer leads to the credits of the built-in pictures', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await page.getByRole('contentinfo').getByRole('link', { name: 'kredit foto', exact: true }).click();
+  await expect(page).toHaveURL(/\/kredit\/$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('kredit foto');
+
+  const [first] = PRESET_CREDITS;
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(PRESET_CREDITS.map(({ deck }) => deck.name));
+  const [{ card, credit }] = first.lines;
+  const line = page.getByRole('list', { name: first.deck.name, exact: true }).getByRole('listitem').first();
+  await expect(line).toContainText(card);
+  await expect(line).toContainText('via Wikimedia Commons');
+  const title = line.getByRole('link', { name: credit.title, exact: true });
+  await expect(title).toHaveAttribute('href', /^https:\/\/commons\.wikimedia\.org\//);
+  await expect(title).toHaveAttribute('rel', 'noopener noreferrer');
+
+  await page.getByRole('link', { name: 'balik ke games', exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('games');
+  expect(errors).toEqual([]);
+});
+
 test('unknown path shows the 404 page with status 404', async ({ page }) => {
   const res = await page.goto('/nope/');
   expect(res?.status()).toBe(404);
@@ -26,11 +51,13 @@ test('unknown path shows the 404 page with status 404', async ({ page }) => {
 test('no horizontal scroll at 320, 768 and 1280 wide', async ({ page }) => {
   for (const width of [320, 768, 1280]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto('/');
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    );
-    expect(overflow, `width ${width}`).toBeLessThanOrEqual(0);
+    for (const path of ['/', '/kredit/']) {
+      await page.goto(path);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, `${path} at width ${width}`).toBeLessThanOrEqual(0);
+    }
   }
 });
 
@@ -47,7 +74,7 @@ test('manifest is served and names the app', async ({ request }) => {
 });
 
 test('every page tells iOS the name and icon to put on the Home Screen', async ({ page, request }) => {
-  for (const path of ['/', '/jidatan/']) {
+  for (const path of ['/', '/jidatan/', '/kredit/']) {
     await page.goto(path);
     await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute(
       'content',

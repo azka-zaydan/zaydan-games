@@ -9,6 +9,12 @@ export const id = {
   'hub.wip': 'lagi dibikin',
   'hub.continue': 'lanjut main: {game}',
   'hub.back': 'balik ke zaydan.tech',
+  'hub.credits': 'kredit foto',
+
+  'kredit.title': 'kredit foto',
+  'kredit.intro': 'foto di deck bawaan diambil dari Wikimedia Commons. ukurannya dikecilin dan formatnya diubah ke WebP. foto yang lu tambahin sendiri gak ada di sini.',
+  'kredit.none': 'belom ada foto di deck bawaan.',
+  'kredit.back': 'balik ke games',
 
   'game.jidatan.title': 'Jidatan',
   'game.jidatan.blurb': 'taro HP di jidat, temen-temen kasih clue, lu nebak.',

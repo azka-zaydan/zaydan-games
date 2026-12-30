@@ -3,7 +3,9 @@ import sharp from 'sharp';
 import commons from '../../src/core/media/fixtures/commons.json' with { type: 'json' };
 import searchEn from '../../src/core/media/fixtures/search-en.json' with { type: 'json' };
 import searchId from '../../src/core/media/fixtures/search-id.json' with { type: 'json' };
+import type { Card, Deck } from '../../src/core/deck/types';
 import { DB_NAME, STORES } from '../../src/data/db';
+import { PRESETS, presetCredit } from '../../src/presets';
 import {
   KILAS,
   answerSwitch,
@@ -879,6 +881,76 @@ test.describe('on the stage', () => {
     await expect(deckBox(page, TODAY)).toBeChecked();
     await playFirst(page);
     await expectSideBySide(page);
+  });
+});
+
+test.describe('a built-in picture', () => {
+  const pictured = (deck: Deck) => deck.cards.filter(({ media }) => media?.kind === 'preset');
+  const [most] = [...PRESETS].sort((a, b) => pictured(b).length - pictured(a).length);
+
+  function fileOf(card: Card): string {
+    if (card.media?.kind !== 'preset') throw new Error(`no built-in picture: ${card.text}`);
+    return card.media.file;
+  }
+
+  function titleOf(card: Card): string {
+    const credit = presetCredit(fileOf(card));
+    if (!credit) throw new Error(`no credit: ${card.text}`);
+    return credit.title;
+  }
+
+  test('is on the stage and credited on the recap', async ({ page, request }) => {
+    const byText = new Map(pictured(most).map((one) => [one.text, one]));
+    await openSetup(page);
+    await deckBox(page, most.name).check();
+    let text = await playFirst(page);
+    while (!byText.has(text)) {
+      await expect(stage(page).locator('img')).toHaveCount(0);
+      await answer(page);
+      text = await passCover(page);
+    }
+    const shown = byText.get(text);
+    if (!shown) throw new Error('no picture came up');
+    await expectSideBySide(page);
+    const src = await stage(page).locator('img').getAttribute('src');
+    expect(src).toBe(`/preset-img/${fileOf(shown)}`);
+    const served = await request.get(src ?? '');
+    expect(served.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
+
+    await answer(page);
+    await button(page, 'udahan').click();
+    const credits = page.getByRole('list', { name: 'kredit foto', exact: true });
+    await expect(credits.getByRole('listitem')).toHaveCount(1);
+    const link = credits.getByRole('link', { name: titleOf(shown), exact: true });
+    await expect(link).toHaveAttribute('href', /^https:\/\/commons\.wikimedia\.org\//);
+  });
+
+  test('is not asked for by the setup', async ({ page }) => {
+    const asked: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/preset-img/')) asked.push(request.url());
+    });
+    await openSetup(page);
+    await expect(page.locator('[data-sample]')).toHaveCount(PRESETS.length);
+    await deckBox(page, most.name).check();
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('img')).toHaveCount(0);
+    expect(asked).toEqual([]);
+  });
+
+  test('comes along with its credit into a copy of the deck', async ({ page }) => {
+    const [first] = pictured(most);
+    await openSetup(page);
+    await openNewDeck(page);
+    await page.getByRole('combobox', { name: 'deck bawaan', exact: true }).selectOption(most.name);
+    await button(page, 'salin').click();
+    await expect(cardCount(page, most.cards.length)).toBeVisible();
+    await expect(page.locator('img')).toHaveCount(0);
+    await button(page, 'intip').click();
+    const copied = page.getByRole('listitem').filter({ has: button(page, `ubah kartu ${first.text}`) });
+    await expectDrawn(copied.locator('img'));
+    await expect(copied.locator('img')).toHaveAttribute('src', `/preset-img/${fileOf(first)}`);
+    await expect(copied.getByRole('link', { name: titleOf(first), exact: true })).toBeVisible();
   });
 });
 

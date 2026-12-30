@@ -74,6 +74,17 @@ test('offline: a path without its trailing slash still shows the page', async ({
   expect(failures).toEqual([]);
 });
 
+test('offline: the credits page opens', async ({ page, context }) => {
+  await waitForControl(page);
+  await goOffline(page, context);
+  const failures = watchFailures(page);
+  await page.goto('/kredit/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('kredit foto');
+  await expectStyled(page);
+  // Some names have letters whose font is not kept for offline use; those show in another font.
+  expect(failures.filter((f) => !f.includes('-latin-ext-'))).toEqual([]);
+});
+
 test('offline: a query string does not break the hub', async ({ page, context }) => {
   await waitForControl(page);
   await goOffline(page, context);
@@ -109,7 +120,9 @@ test('offline: a card can be played', async ({ page, context }) => {
   await expect(page.locator('[data-phase="kartu"]')).toBeVisible({ timeout: 10_000 });
   await expect(page.locator('[data-card]')).not.toBeEmpty();
   await page.waitForLoadState('networkidle');
-  expect(failures).toEqual([]);
+  // A picture that was never shown is not kept, so its card plays as text.
+  await expect(page.locator('img')).toHaveCount(0);
+  expect(failures.filter((f) => !f.includes('/preset-img/'))).toEqual([]);
 });
 
 test('offline: a deck can be made, played and found again', async ({ page, context }) => {
@@ -150,6 +163,9 @@ test('every precached URL is served directly with status 200', async ({ request,
   expect(list, 'URL list in /sw.js').toBeDefined();
   const urls: string[] = JSON.parse(list!);
   expect(urls).toContain('/');
+  expect(urls).toContain('/kredit/');
+  // Too much to fetch up front: each is kept once it was shown.
+  expect(urls.filter((url) => url.startsWith('/preset-img/'))).toEqual([]);
   for (const url of urls) {
     const res = await fetch(new URL(url, baseURL));
     expect({ url, status: res.status, redirected: res.redirected }).toEqual({

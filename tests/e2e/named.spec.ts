@@ -1,6 +1,7 @@
 import { type Page, expect } from '@playwright/test';
 import { PRESETS } from '../../src/presets';
 import {
+  CREDITED,
   FRAMES,
   KILAS,
   addPlayers,
@@ -156,7 +157,7 @@ test('the recap scores each player', async ({ page }) => {
 
   const outcomes = ['Ani ketebak', 'Budi lewat', 'Budi waktu abis', 'Ani ketebak'];
   for (const [index, text] of played.entries()) {
-    const row = page.getByRole('listitem').filter({ hasText: text });
+    const row = page.getByRole('listitem').filter({ hasText: text, hasNotText: CREDITED });
     await expect(row).toHaveText(`${text} ${outcomes[index]}`);
   }
 });
@@ -199,7 +200,7 @@ test('a recap without names is unchanged', async ({ page }) => {
   await expectTotals(page, 1, 0, 0);
   await expect(page.getByText('skor', { exact: true })).toHaveCount(0);
   await expect(button(page, 'isi kartu baru')).toHaveCount(0);
-  const row = page.getByRole('listitem').filter({ hasText: text });
+  const row = page.getByRole('listitem').filter({ hasText: text, hasNotText: CREDITED });
   await expect(row.locator('span')).toHaveText([text, 'ketebak']);
 });
 

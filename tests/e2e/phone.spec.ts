@@ -1,6 +1,7 @@
 import { type Locator, type Page, expect } from '@playwright/test';
 import sharp from 'sharp';
 import {
+  CREDITED,
   JEDA,
   KILAS,
   addPlayers,
@@ -474,7 +475,7 @@ test('handing over, writing and the named recap fit the screen', async ({ page }
   if (viewport === null || viewport.width > viewport.height) return;
   // Next to the longest name on the narrowest phone, a long card still has more than half of the row.
   await page.setViewportSize(PORTRAIT_SIZES[0]);
-  const row = page.getByRole('list').last().getByRole('listitem').first();
+  const row = page.getByRole('list').filter({ hasNotText: CREDITED }).last().getByRole('listitem').first();
   const text = row.locator('> span').first();
   await text.evaluate((node, long) => {
     node.textContent = long;

@@ -4,3 +4,6 @@
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
   Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+/preset-img/*
+  Cache-Control: public, max-age=31536000, immutable

@@ -22,7 +22,7 @@
   } from '../data/prefs';
   import { isIOS } from '../device/platform';
   import { t } from '../i18n';
-  import { PRESETS } from '../presets';
+  import { PRESETS, presetCredit } from '../presets';
   import {
     canPromptInstall,
     installOffer,
@@ -77,7 +77,7 @@
   const pickedCards = $derived(pickedDecks.reduce((sum, deck) => sum + deck.cards.length, 0));
   // The deck the editor was opened on, and whether it was made for that.
   let editing = $state.raw<{ deck: Deck; fresh: boolean } | null>(null);
-  const pictures = createPictures(browserMediaStore(), browserUrlMaker());
+  const pictures = createPictures(browserMediaStore(), browserUrlMaker(), presetCredit);
 
   const cardMedia = $derived(play?.session.current?.media);
   // Kept with the media it belongs to, so that a card never shows the picture of the one before it.

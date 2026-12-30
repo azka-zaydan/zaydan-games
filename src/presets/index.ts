@@ -1,23 +1,17 @@
 import type { Deck } from '../core/deck/types';
-import dramaBanget from './id/drama-banget';
-import fypBanget from './id/fyp-banget';
-import jajanMulu from './id/jajan-mulu';
-import jalanan from './id/jalanan';
-import kostKampusKantor from './id/kost-kampus-kantor';
-import peragainAja from './id/peragain-aja';
-import semestaPop from './id/semesta-pop';
-import viral2026 from './id/viral-2026';
-import warga62 from './id/warga-62';
+import type { Credit } from '../core/media/types';
+import { PRESET_DECKS } from './decks';
+import { attachPhotos, creditOf, listCredits, sanitizePhotoTable } from './photo-table';
+import photos from './photos.json' with { type: 'json' };
 
-/** The built-in decks, in the order they are shown. */
-export const PRESETS: readonly Deck[] = [
-  fypBanget,
-  viral2026,
-  semestaPop,
-  jajanMulu,
-  warga62,
-  jalanan,
-  kostKampusKantor,
-  peragainAja,
-  dramaBanget,
-];
+const TABLE = sanitizePhotoTable(photos);
+
+/** The built-in decks with their pictures, in the order they are shown. */
+export const PRESETS: readonly Deck[] = PRESET_DECKS.map((deck) => attachPhotos(deck, TABLE));
+
+/** Who made a built-in picture and under which terms, by its file. */
+export function presetCredit(file: string): Credit | null {
+  return creditOf(TABLE, file);
+}
+
+export const PRESET_CREDITS = listCredits(TABLE, PRESET_DECKS);

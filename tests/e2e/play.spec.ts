@@ -1,5 +1,6 @@
 import { type Page, expect } from '@playwright/test';
 import {
+  CREDITED,
   FRAMES,
   KILAS,
   button,
@@ -55,7 +56,7 @@ test('a session with the buttons', async ({ page }) => {
   await button(page, 'udahan').click();
   await expectTotals(page, 1, 1, 0);
   await expect(heading(page, 'rekap')).toBeFocused();
-  const rows = page.getByRole('listitem');
+  const rows = page.getByRole('listitem').filter({ hasNotText: CREDITED });
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText(a);
   await expect(rows.nth(0)).toContainText('ketebak');
