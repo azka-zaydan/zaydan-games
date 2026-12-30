@@ -42,6 +42,29 @@ test('the footer leads to the credits of the built-in pictures', async ({ page }
   expect(errors).toEqual([]);
 });
 
+test('the credits page says where the GIFs come from', async ({ page }) => {
+  await page.goto('/kredit/');
+  await expect(
+    page.getByText(
+      'GIF di kartu dateng dari KLIPY dan GIPHY. tiap nyari GIF, dan tiap kartu ber-GIF dimainin, hp lu ngehubungin mereka langsung. game ini gak ada hubungan resmi sama KLIPY atau GIPHY.',
+      { exact: true },
+    ),
+  ).toBeVisible();
+  const links = [
+    ['kebijakan privasi KLIPY', 'https://klipy.com/support/privacy-policy'],
+    ['kebijakan privasi GIPHY', 'https://support.giphy.com/hc/en-us/articles/360032872931-GIPHY-Privacy-Policy'],
+  ] as const;
+  for (const [name, href] of links) {
+    const link = page.getByRole('link', { name, exact: true });
+    await expect(link).toHaveAttribute('href', href);
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    const { width, height } = (await link.boundingBox()) ?? { width: 0, height: 0 };
+    expect(width).toBeGreaterThanOrEqual(44);
+    expect(height).toBeGreaterThanOrEqual(44);
+  }
+});
+
 test('unknown path shows the 404 page with status 404', async ({ page }) => {
   const res = await page.goto('/nope/');
   expect(res?.status()).toBe(404);

@@ -9,16 +9,18 @@
   import { isAndroid } from '../device/platform';
   import { t } from '../i18n';
   import { browserWiki } from './devices';
+  import GifPoster from './GifPoster.svelte';
   import GifSearch from './GifSearch.svelte';
   import MediaCredit from './MediaCredit.svelte';
   import type { Pictures } from './pictures';
+  import ProviderCredit from './ProviderCredit.svelte';
   import Thumbnail from './Thumbnail.svelte';
   import { downloadPicture } from './wiki';
   import WikiSearch from './WikiSearch.svelte';
 
   interface Props {
     media: CardMedia | undefined;
-    text: string; // of the card, which a search starts out with
+    text: string; // of the card, which the search for a photo starts out with
     pictures: Pictures;
     idPrefix: string; // tells the ids of two fields on one screen apart
     onchange: (media: CardMedia | null) => void; // null takes the picture off
@@ -210,6 +212,12 @@
     {/if}
   </div>
   <MediaCredit {media} {pictures} />
+  {#if media?.kind === 'gif'}
+    <div class="my-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+      <ProviderCredit provider={media.provider} />
+      <GifPoster {media} {pictures} />
+    </div>
+  {/if}
   <input bind:this={galleryInput} type="file" accept="image/*" hidden onchange={take} />
   {#if camera}
     <input bind:this={cameraInput} type="file" accept="image/*" capture="environment" hidden onchange={take} />
@@ -223,7 +231,6 @@
     <fieldset role="presentation" disabled={busy} class="min-w-0" bind:this={searchPanel}>
       <GifSearch
         {idPrefix}
-        {text}
         gifs={pictures.gifs}
         providers={pictures.gifs.providers}
         onpick={chooseGif}

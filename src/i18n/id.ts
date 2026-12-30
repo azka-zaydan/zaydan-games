@@ -14,6 +14,10 @@ export const id = {
   'kredit.title': 'kredit foto',
   'kredit.intro': 'foto di deck bawaan diambil dari Wikimedia Commons. ukurannya dikecilin dan formatnya diubah ke WebP. foto yang lu tambahin sendiri gak ada di sini.',
   'kredit.none': 'belom ada foto di deck bawaan.',
+  'kredit.gif':
+    'GIF di kartu dateng dari KLIPY dan GIPHY. tiap nyari GIF, dan tiap kartu ber-GIF dimainin, hp lu ngehubungin mereka langsung. game ini gak ada hubungan resmi sama KLIPY atau GIPHY.',
+  'kredit.gif.klipy': 'kebijakan privasi KLIPY',
+  'kredit.gif.giphy': 'kebijakan privasi GIPHY',
   'kredit.back': 'balik ke games',
 
   'game.jidatan.title': 'Jidatan',
@@ -199,6 +203,7 @@ export const id = {
   'gif.provider.klipy': 'KLIPY',
   'gif.provider.giphy': 'GIPHY',
   'gif.giphy.mark': 'Powered by GIPHY',
+  'gif.klipy.mark': 'Powered by KLIPY',
 
   'credit.line': '"{title}" oleh {author}, {license}, via Wikimedia Commons',
   'credit.line.noAuthor': '"{title}", {license}, via Wikimedia Commons',

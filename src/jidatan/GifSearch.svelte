@@ -8,14 +8,13 @@
 
   interface Props {
     idPrefix: string; // tells the ids of two searches on one screen apart
-    text: string; // what the query starts out as
     gifs: Gifs;
     providers: readonly GifProvider[]; // that can be searched, at least one, in the order of their tabs
     onpick: (clip: Clip) => void;
     onclose: () => void;
   }
 
-  const { idPrefix, text, gifs, providers, onpick, onclose }: Props = $props();
+  const { idPrefix, gifs, providers, onpick, onclose }: Props = $props();
 
   const tabbed = $derived(providers.length > 1);
   let selected = $state(untrack(() => providers[0]));
@@ -75,6 +74,6 @@
     aria-labelledby={tabbed ? tabId(provider) : undefined}
     hidden={provider !== selected}
   >
-    <GifPanel idPrefix="{idPrefix}-{provider}" {text} {gifs} {provider} {onpick} {onclose} />
+    <GifPanel idPrefix="{idPrefix}-{provider}" {gifs} {provider} {onpick} {onclose} />
   </div>
 {/each}

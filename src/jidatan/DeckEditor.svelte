@@ -15,12 +15,15 @@
   import { randomId } from '../core/deck/random';
   import type { Card, CardMedia, Deck, PlayStyle } from '../core/deck/types';
   import { CARD_TEXT_MAX, DECK_NAME_MAX, isBlank, normalizeText } from '../core/deck/validate';
+  import { GIF_PROVIDERS } from '../core/media/gif';
   import { isStored, mediaIds } from '../core/media/refs';
   import { t } from '../i18n';
   import { PRESETS } from '../presets';
+  import GifPoster from './GifPoster.svelte';
   import MediaCredit from './MediaCredit.svelte';
   import PhotoField from './PhotoField.svelte';
   import type { Pictures } from './pictures';
+  import ProviderCredit from './ProviderCredit.svelte';
   import Thumbnail from './Thumbnail.svelte';
 
   interface Props {
@@ -60,6 +63,12 @@
   let deleting = $state(false);
 
   const newestFirst = $derived([...deck.cards].reverse());
+  // Whose GIFs are among the cards.
+  const providers = $derived(
+    GIF_PROVIDERS.filter((provider) =>
+      deck.cards.some(({ media }) => media?.kind === 'gif' && media.provider === provider),
+    ),
+  );
   const waiting = $derived(draft.busy || (row?.busy ?? false)); // for a picture, so the editor stays open
 
   let title: HTMLElement;
@@ -372,6 +381,13 @@
       </button>
     </div>
     {#if peeking}
+      {#if providers.length > 0}
+        <div class="my-3 flex flex-wrap items-center gap-x-4 gap-y-3">
+          {#each providers as provider (provider)}
+            <ProviderCredit {provider} />
+          {/each}
+        </div>
+      {/if}
       <ul role="list" class="mt-2 border-b border-hairline">
         {#each newestFirst as card (card.id)}
           <li class="border-t border-hairline py-2">
@@ -450,6 +466,7 @@
                 </span>
               </div>
               <MediaCredit media={card.media} {pictures} />
+              <GifPoster media={card.media} {pictures} />
             {/if}
           </li>
         {/each}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, tick, untrack } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import type { GifProvider } from '../core/deck/types';
   import { isBlank, normalizeText } from '../core/deck/validate';
   import type { Clip } from '../core/media/gif';
@@ -9,7 +9,6 @@
 
   interface Props {
     idPrefix: string; // tells the ids of two searches on one screen apart
-    text: string; // what the query starts out as
     gifs: Gifs;
     provider: GifProvider; // where this one searches
     onpick: (clip: Clip) => void;
@@ -25,9 +24,9 @@
     more: boolean;
   }
 
-  const { idPrefix, text, gifs, provider, onpick, onclose }: Props = $props();
+  const { idPrefix, gifs, provider, onpick, onclose }: Props = $props();
 
-  let query = $state(untrack(() => text));
+  let query = $state(''); // not the text of the card, which would hide the placeholder that names the provider
   let loading = $state(false);
   let error = $state<GifError | null>(null);
   let results = $state.raw<Results | null>(null); // null before a search has come back
@@ -162,6 +161,8 @@
 </form>
 {#if provider === 'giphy'}
   <GiphyMark on="light" class="my-3 w-40" />
+{:else}
+  <p class="my-3 font-mono text-sm text-muted">{t('gif.klipy.mark')}</p>
 {/if}
 {#if results !== null && results.clips.length > 0}
   <ul role="list" class="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">

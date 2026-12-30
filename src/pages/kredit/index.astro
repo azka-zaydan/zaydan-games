@@ -6,6 +6,10 @@ import { PRESET_CREDITS } from '../../presets';
 
 // The padding makes a link large enough to tap without moving the text.
 const LINK = '-mx-2 px-2 py-3.5 text-cobalt underline decoration-1 underline-offset-4 hover:text-ink';
+const PRIVACY = [
+  { key: 'kredit.gif.klipy', href: 'https://klipy.com/support/privacy-policy' },
+  { key: 'kredit.gif.giphy', href: 'https://support.giphy.com/hc/en-us/articles/360032872931-GIPHY-Privacy-Policy' },
+] as const;
 ---
 
 <Base title={t('kredit.title')}>
@@ -41,5 +45,9 @@ const LINK = '-mx-2 px-2 py-3.5 text-cobalt underline decoration-1 underline-off
         </section>
       ))
     }
+    <p class="mt-10 max-w-[52ch] leading-relaxed text-pretty text-muted">{t('kredit.gif')}</p>
+    <p class="mt-1 flex flex-wrap gap-x-8 text-sm leading-relaxed">
+      {PRIVACY.map(({ key, href }) => <a href={href} target="_blank" rel="noopener noreferrer" class={LINK}>{t(key)}</a>)}
+    </p>
   </main>
 </Base>

@@ -22,6 +22,7 @@
   import { onVisibility } from './devices';
   import { fitText } from './fit-text';
   import GiphyMark from './GiphyMark.svelte';
+  import PosterName from './PosterName.svelte';
 
   interface Props {
     play: PlayState;
@@ -362,7 +363,7 @@
               >
                 <GiphyMark on={tone === 'paper' || tone === 'lime' ? 'light' : 'dark'} class="w-[max(8em,100px)]" />
                 {#if gif.clip.by !== ''}
-                  <p class="min-w-0 grow basis-[10ch] truncate">{t('play.gif.by', { by: gif.clip.by })}</p>
+                  <p class="min-w-0 grow basis-[10ch] truncate"><PosterName by={gif.clip.by} /></p>
                 {/if}
               </div>
             {:else}

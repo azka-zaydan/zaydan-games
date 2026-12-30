@@ -166,6 +166,10 @@ const picks = (page: Page) => page.getByRole('button', { name: /^pake GIF / });
 const tab = (page: Page, name: 'KLIPY' | 'GIPHY') => page.getByRole('tab', { name, exact: true });
 const mark = (page: Page) => page.getByRole('img', { name: 'Powered by GIPHY', exact: true });
 const loading = (page: Page) => page.getByRole('status').filter({ hasText: 'lagi nyari' });
+const markIn = (part: Locator) => part.getByRole('img', { name: 'Powered by GIPHY', exact: true });
+const klipyIn = (part: Locator) => part.getByText('KLIPY', { exact: true });
+/** The still of a card in the editor, which is not the mark of GIPHY. */
+const thumbnail = (part: Locator) => part.locator('img[alt=""]');
 const badge = (part: Locator) => part.getByText('GIF', { exact: true });
 
 async function expectPicks(page: Page, names: readonly string[]) {
@@ -179,12 +183,14 @@ async function expectDrawn(image: Locator) {
   await expect.poll(() => image.evaluate((img) => (img instanceof HTMLImageElement ? img.naturalWidth : 0))).toBeGreaterThan(0);
 }
 
+// The search with `text` typed in both the card and the query.
 async function openSearch(page: Page, text = 'kucing') {
   await openSetup(page);
   await openNewDeck(page);
   await newCard(page).fill(text);
   await button(page, 'cari GIF').click();
   await expect(query(page)).toBeFocused();
+  await query(page).fill(text);
 }
 
 async function find(page: Page) {
@@ -258,10 +264,24 @@ async function expectLogged(errors: string[], part: string) {
   errors.length = 0;
 }
 
+test('the search starts out empty on both tabs, so that its placeholder shows', async ({ page, klipy, giphy }) => {
+  await openSetup(page);
+  await openNewDeck(page);
+  await newCard(page).fill('kucing');
+  await button(page, 'cari GIF').click();
+  await expect(query(page)).toBeFocused();
+  for (const name of ['KLIPY', 'GIPHY'] as const) {
+    await tab(page, name).click();
+    await expect(query(page)).toHaveValue('');
+    await expect(query(page)).toHaveAttribute('placeholder', `Search ${name}`);
+  }
+  await button(page, 'cari foto').click();
+  await expect(photoQuery(page)).toHaveValue('kucing');
+  expect([...klipy.searches, ...giphy.searches]).toEqual([]);
+});
+
 test('nothing is asked before the form is sent, and then once', async ({ page, klipy }) => {
   await openSearch(page);
-  await expect(query(page)).toHaveValue('kucing');
-  await expect(query(page)).toHaveAttribute('placeholder', 'Search KLIPY');
   await expect(
     page.getByText(
       'kata yang lu cari dikirim ke KLIPY. kartu cuma nyimpen nomor GIF-nya, jadi GIF-nya cuma muncul pas online.',
@@ -328,6 +348,7 @@ test('the same query is not asked for again', async ({ page, klipy }) => {
   await expect(query(page)).toHaveCount(0);
   await expect(button(page, 'cari GIF')).toBeFocused();
   await button(page, 'cari GIF').click();
+  await query(page).fill('kucing');
   await button(page, 'cari').click();
   await expectPicks(page, NAMES);
   expect(klipy.searches).toHaveLength(1);
@@ -534,6 +555,7 @@ test.describe('the tabs', () => {
 
   async function findOnGiphy(page: Page) {
     await tab(page, 'GIPHY').click();
+    await query(page).fill('kucing');
     await button(page, 'cari').click();
     await expectPicks(page, GIPHY_NAMES);
   }
@@ -571,6 +593,7 @@ test.describe('the tabs', () => {
     await expect(tab(page, 'GIPHY')).toBeFocused();
     await expect(page.getByText('kata yang lu cari dikirim ke GIPHY.')).toBeVisible();
     expect(giphy.searches).toEqual([]);
+    await query(page).fill('kucing');
     await button(page, 'cari').click();
     await expectPicks(page, GIPHY_NAMES);
     await expectDrawn(picks(page).first().locator('img'));
@@ -580,12 +603,15 @@ test.describe('the tabs', () => {
     expect(klipy.searches).toEqual([]);
   });
 
-  test('the mark of GIPHY is on its tab only, unchanged and large enough', async ({ page }) => {
+  test('the mark of GIPHY is on its tab only, unchanged and large enough, and KLIPY is named on its own', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await openSearch(page);
+    const klipyLine = page.getByText('Powered by KLIPY', { exact: true });
     await expect(mark(page)).toHaveCount(0);
+    await expect(klipyLine).toBeVisible();
     await tab(page, 'GIPHY').click();
     await expectDrawn(mark(page));
+    await expect(klipyLine).toBeHidden();
     const natural = await mark(page).evaluate((img) => {
       if (!(img instanceof HTMLImageElement)) throw new Error('not an image');
       return { width: img.naturalWidth, height: img.naturalHeight };
@@ -595,6 +621,7 @@ test.describe('the tabs', () => {
     expect(width / height).toBeCloseTo(natural.width / natural.height, 1);
     await tab(page, 'KLIPY').click();
     await expect(mark(page)).toHaveCount(0);
+    await expect(klipyLine).toBeVisible();
   });
 
   test('a GIF picked on GIPHY is stored as its ID and nothing else', async ({ page, giphy }) => {
@@ -602,7 +629,7 @@ test.describe('the tabs', () => {
     await findOnGiphy(page);
     await picks(page).first().click();
     await expect(button(page, 'cari GIF')).toBeFocused();
-    await expectDrawn(draftForm(page).locator('img'));
+    await expectDrawn(thumbnail(draftForm(page)));
     await button(page, 'tambah').click();
     await expect(cardCount(page, 1)).toBeVisible();
     await expect(page.getByText('kesimpen di perangkat ini')).toBeVisible();
@@ -674,6 +701,7 @@ test.describe('next to a photo', () => {
     expect(await readAll(page, STORES.media)).toHaveLength(1);
 
     await button(page, 'cari GIF').click();
+    await query(page).fill('kucing');
     await button(page, 'cari').click();
     await picks(page).first().click();
     await expect(button(page, 'hapus GIF')).toBeVisible();
@@ -747,6 +775,7 @@ test('works with the keyboard alone', async ({ page }) => {
   await tabTo(button(page, 'cari GIF'));
   await page.keyboard.press('Enter');
   await expect(query(page)).toBeFocused();
+  await page.keyboard.type('kucing');
   await page.keyboard.press('Enter');
   await expectPicks(page, NAMES);
   await expect(query(page)).toBeFocused();
@@ -789,6 +818,131 @@ test('on a phone the results are three to a row, and every button is large enoug
   const first = await boxOf(picks(page).first());
   expect(next.x).toBe(first.x);
   expect(next.y).toBeGreaterThan(first.y);
+});
+
+test.describe('the credit of a GIF in the editor', () => {
+  const byBuxxi = (part: Locator) => part.getByText('oleh buxxi', { exact: true });
+  const list = (page: Page) => page.getByRole('list').filter({ has: page.getByRole('button', { name: /^ubah kartu / }) });
+  const editorOf = (page: Page) => page.getByRole('main');
+
+  async function pickOn(page: Page, name: 'KLIPY' | 'GIPHY', text: string) {
+    await newCard(page).fill(text);
+    await button(page, 'cari GIF').click();
+    await tab(page, name).click();
+    await query(page).fill('kucing');
+    await button(page, 'cari').click();
+    await picks(page).first().click();
+    await expect(query(page)).toHaveCount(0);
+  }
+
+  async function addDraft(page: Page, count: number) {
+    await button(page, 'tambah').click();
+    await expect(cardCount(page, count)).toBeVisible();
+    // The line that says so is there from the first card on.
+    await expect
+      .poll(async () => (await readAll(page, STORES.decks)).map((deck) => (deck as { cards: unknown[] }).cards.length))
+      .toEqual([count]);
+  }
+
+  test('is in the form of a new card', async ({ page }) => {
+    await openSetup(page);
+    await openNewDeck(page);
+    const form = draftForm(page);
+    await pickOn(page, 'GIPHY', 'enggak');
+    await expectDrawn(markIn(form));
+    expect((await boxOf(markIn(form))).width).toBeGreaterThanOrEqual(100);
+    await expect(byBuxxi(form)).toBeVisible();
+    await expect(klipyIn(form)).toHaveCount(0);
+
+    await pickOn(page, 'KLIPY', 'kucing'); // in the place of the other
+    await expect(klipyIn(form)).toBeVisible();
+    await expect(markIn(form)).toHaveCount(0);
+    await expect(form.getByText(/^oleh /)).toHaveCount(0);
+
+    await inside(form, 'hapus GIF').click();
+    await expect(klipyIn(form)).toHaveCount(0);
+  });
+
+  test('is in the form of a card being changed', async ({ page }) => {
+    await openSetup(page);
+    await openNewDeck(page);
+    await pickOn(page, 'GIPHY', 'enggak');
+    await addDraft(page, 1);
+    await pickOn(page, 'KLIPY', 'kucing');
+    await addDraft(page, 2);
+    await comeBack(page);
+
+    await button(page, 'ubah kartu enggak').click();
+    await expectDrawn(markIn(rowForm(page)));
+    await expect(byBuxxi(rowForm(page))).toBeVisible();
+    await expect(klipyIn(rowForm(page))).toHaveCount(0);
+    await button(page, 'batal').click();
+
+    await button(page, 'ubah kartu kucing').click();
+    await expect(klipyIn(rowForm(page))).toBeVisible();
+    await expect(markIn(rowForm(page))).toHaveCount(0);
+  });
+
+  test('is above the open cards once for each provider, and nowhere while they are closed', async ({ page }) => {
+    await openSetup(page);
+    await openNewDeck(page);
+    const editor = editorOf(page);
+    await pickOn(page, 'KLIPY', 'kucing');
+    await addDraft(page, 1);
+    await button(page, 'intip').click();
+    await expect(klipyIn(editor)).toHaveCount(1);
+    await expect(markIn(editor)).toHaveCount(0);
+
+    await button(page, 'tutup').click();
+    await expect(klipyIn(editor)).toHaveCount(0);
+    await pickOn(page, 'KLIPY', 'oren');
+    await addDraft(page, 2);
+    await pickOn(page, 'GIPHY', 'enggak');
+    await addDraft(page, 3);
+    await pickOn(page, 'GIPHY', 'garong');
+    await addDraft(page, 4);
+    await openAgain(page);
+    await expect(klipyIn(editor)).toHaveCount(0);
+    await expect(markIn(editor)).toHaveCount(0);
+    await expect(editor.getByText(/^oleh /)).toHaveCount(0);
+
+    await button(page, 'intip').click();
+    await expect(klipyIn(editor)).toHaveCount(1);
+    await expect(markIn(editor)).toHaveCount(1);
+    await expectDrawn(markIn(editor));
+    const top = (await boxOf(list(page))).y;
+    for (const credit of [klipyIn(editor), markIn(editor)]) {
+      const { y, height } = await boxOf(credit);
+      expect(y + height).toBeLessThanOrEqual(top);
+    }
+    // Who posted a GIF is told at its own card.
+    for (const text of ['enggak', 'garong']) await expect(byBuxxi(row(page, text))).toBeVisible();
+    for (const text of ['kucing', 'oren']) await expect(row(page, text).getByText(/^oleh /)).toHaveCount(0);
+  });
+
+  test('is only the mark when the GIF is gone', async ({ page, giphy }) => {
+    await openSetup(page);
+    await openNewDeck(page);
+    await pickOn(page, 'GIPHY', 'enggak');
+    await addDraft(page, 1);
+    giphy.items = { ...giphyByIds, data: [] };
+    await openAgain(page);
+    await peekUntilAnswered(page, '/v1/gifs');
+    await button(page, 'ubah kartu enggak').click();
+    await expect(badge(rowForm(page))).toBeVisible();
+    await expectDrawn(markIn(rowForm(page)));
+    await expect(rowForm(page).getByText(/^oleh /)).toHaveCount(0);
+  });
+
+  test('keeps the name of a poster from turning the text around it', async ({ page, giphy }) => {
+    const [item] = giphySearch.data;
+    const name = '\u202Eixxub';
+    giphy.search = (route) => reply(route, { ...giphySearch, data: [{ ...item, user: { display_name: name } }] });
+    await openSetup(page);
+    await openNewDeck(page);
+    await pickOn(page, 'GIPHY', 'enggak');
+    await expect(draftForm(page).locator('bdi')).toHaveText(name);
+  });
 });
 
 test('the results are three to a row, and four with more room', async ({ page }) => {
@@ -1034,6 +1188,7 @@ test.describe('during a round', () => {
           await expectDrawn(stageMark(page));
           await expect(source(page)).toHaveCount(0);
           await expect(poster(page)).toHaveText('oleh buxxi');
+          await expect(poster(page).locator('bdi')).toHaveText('buxxi');
           const [logo, by] = [await boxOf(stageMark(page)), await boxOf(poster(page))];
           expect(logo.width).toBeGreaterThanOrEqual(100);
           expect(logo.width / logo.height).toBeCloseTo(641 / 136, 1);
