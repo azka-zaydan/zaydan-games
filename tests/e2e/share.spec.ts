@@ -208,6 +208,19 @@ test.describe('with a sheet to share with', () => {
     expect(await listOf(page, 'copies')).toHaveLength(1);
   });
 
+  test('says it again when the sheet fails again', async ({ page }) => {
+    await stubShare(page);
+    await openPanel(page);
+    await button(page, 'kirim link').click();
+    await answerSheet(page, 'NotAllowedError');
+    const first = await panel(page).getByRole('alert').elementHandle();
+    await button(page, 'kirim link').click();
+    await answerSheet(page, 'NotAllowedError');
+    await expect(panel(page).getByRole('alert')).toHaveText(SEND_FAILED);
+    // Only a line that is new in the page is announced.
+    expect(await first?.evaluate((node) => node.isConnected)).toBe(false);
+  });
+
   test('sends again while the first sheet never came to an end', async ({ page }) => {
     await stubShare(page);
     await openPanel(page);
@@ -281,7 +294,7 @@ test('says how many photos stay behind', async ({ page }) => {
   await expect(cardCount(page, 1)).toBeVisible();
   await button(page, 'bagiin').click();
   await expect(
-    panel(page).getByText('1 foto dari galeri gak ikut di link. kalo mau fotonya ikut, kirim sebagai file.', { exact: true }),
+    panel(page).getByText('1 kartu fotonya gak ikut di link. kalo mau fotonya ikut, kirim sebagai file.', { exact: true }),
   ).toBeVisible();
   await expect(panel(page).locator('img')).toHaveCount(0);
 });
@@ -358,6 +371,8 @@ test('shows none of the cards', async ({ page }) => {
 
 test.describe('as a file', () => {
   const READY = /^filenya siap: jidatan-deck-1-jan-2026\.zip, \d+ KB\.\s*$/;
+  const FILE_SEND_FAILED =
+    'gagal ngirim file dari sini. coba sekali lagi; kalo tetep gagal, kirim lewat link (foto dari galeri gak ikut).';
   const status = (page: Page) => filePart(page).getByRole('status');
 
   /** The panel of a deck with a photo from the gallery and a card without a picture. */
@@ -445,7 +460,7 @@ test.describe('as a file', () => {
       { name: DB_NAME, store: STORES.media },
     );
     await button(page, 'siapin file').click();
-    await expect(status(page).getByText('1 foto gak ikut karena gak kebaca.', { exact: true })).toBeVisible();
+    await expect(status(page).getByText('1 foto gak bisa ikut. kartunya tetep ikut, tanpa foto.', { exact: true })).toBeVisible();
     await expect(status(page).getByText(READY)).toBeVisible();
     await expect(button(page, 'unduh file')).toBeVisible();
   });
@@ -512,17 +527,26 @@ test.describe('as a file', () => {
     expect(downloads).toHaveLength(1);
   });
 
-  test('says when a file cannot be made', async ({ page }) => {
+  test('says when a file cannot be made, and makes it after all when asked again', async ({ page }) => {
     await page.addInitScript(() => {
-      Reflect.set(window, 'File', function () {
+      const { File } = window;
+      Reflect.set(window, 'File', function (...args: ConstructorParameters<typeof File>) {
+        if (Reflect.get(window, 'roomy')) return new File(...args);
         throw new RangeError('no memory');
       });
     });
     await openPanel(page);
     await button(page, 'siapin file').click();
     await expect(filePart(page).getByRole('alert')).toHaveText('gagal bikin file.');
-    await expect(filePart(page).getByRole('button')).toHaveCount(0);
+    await expect(filePart(page).getByRole('button')).toHaveText(['siapin file']);
+    await expect(filePart(page).getByRole('heading')).toBeFocused();
     await expect(status(page)).toHaveText('');
+
+    await page.evaluate(() => Reflect.set(window, 'roomy', true));
+    await button(page, 'siapin file').click();
+    await expect(status(page)).toHaveText(READY);
+    await expect(filePart(page).getByRole('alert')).toHaveCount(0);
+    await expect(filePart(page).getByRole('button')).toHaveText(['unduh file']);
   });
 
   test.describe('on an iPhone', () => {
@@ -555,9 +579,17 @@ test.describe('as a file', () => {
       await openPanel(page);
       await button(page, 'siapin file').click();
       await goOn(page, 'kirim file');
-      await expect(filePart(page).getByRole('alert')).toHaveText('gagal ngirim dari sini.');
+      const failed = filePart(page).getByRole('alert');
+      await expect(failed).toHaveText(FILE_SEND_FAILED);
       await expect(filePart(page).getByRole('button')).toHaveText(['kirim file', 'unduh file']);
       await expect(button(page, 'kirim file')).toBeFocused();
+
+      // A second failure puts a new line in the page, since only that is announced.
+      const first = await failed.elementHandle();
+      await goOn(page, 'kirim file');
+      await expect.poll(() => sharedFiles(page)).toHaveLength(2);
+      await expect.poll(() => first?.evaluate((node) => node.isConnected)).toBe(false);
+      await expect(failed).toHaveText(FILE_SEND_FAILED);
 
       // The line goes once the file got out in the other way.
       const downloading = page.waitForEvent('download');
@@ -816,6 +848,24 @@ test.describe('taking a deck in', () => {
     await goOn(page, 'oke');
     await expect(deckBox(page, NAME)).toHaveCount(2);
     await expect(deckBox(page, `${NAME} (2)`)).toBeChecked();
+  });
+
+  test('a name that is taken gets a number, also before the own decks are there', async ({ page, context }) => {
+    const fragment = await fragmentOf(PLAIN);
+    await openLink(page, fragment);
+    await button(page, 'simpen deck ini').click();
+    await goOn(page, 'oke');
+    await expect(deckBox(page, NAME)).toBeChecked();
+
+    const release = await holdStore(context, STORES.decks);
+    const later = await context.newPage();
+    await later.goto(`/jidatan/${fragment}`);
+    await expect(line(later, 'bentar, lagi dimuat.')).toBeVisible();
+    await later.clock.runFor(1000); // no screen waits for them for longer than this
+    await expect(preview(later)).toBeFocused();
+    await button(later, 'simpen deck ini').click();
+    await release();
+    await expect(line(later, `kesimpen sebagai "${NAME} (2)".`)).toBeVisible();
   });
 
   test('GIFs and built-in pictures come along', async ({ page }) => {
@@ -1187,16 +1237,16 @@ test.describe('taking a deck in', () => {
     await expect(setup(page)).toBeFocused();
   });
 
-  const SAFARI = /^deck ini bakal kesimpen di Safari\./;
+  const APART = /^deck ini bakal kesimpen di browser ini\./;
 
   test.describe('on an iPhone', () => {
     test.use({ userAgent: IPHONE });
 
-    test('says that Safari keeps the deck to itself, and copies the link for the app', async ({ page, context }) => {
+    test('says that the browser keeps the deck to itself, and copies the link for the app', async ({ page, context }) => {
       await context.grantPermissions(['clipboard-read', 'clipboard-write']);
       const fragment = await fragmentOf(PLAIN);
       await openLink(page, fragment);
-      await expect(page.getByText(SAFARI)).toBeVisible();
+      await expect(page.getByText(APART)).toBeVisible();
       await button(page, 'salin link').click();
       await expect(page.getByRole('status')).toHaveText('link kesalin');
       const copied = await page.evaluate(() => navigator.clipboard.readText());
@@ -1215,19 +1265,19 @@ test.describe('taking a deck in', () => {
       await expect(linkField(page)).toHaveValue(new URL(`/jidatan/${fragment}`, page.url()).href);
     });
 
-    test('says nothing about Safari in the installed app', async ({ page }) => {
+    test('says nothing about it in the installed app', async ({ page }) => {
       await page.addInitScript(() => Reflect.set(navigator, 'standalone', true));
       await openLink(page, await fragmentOf(PLAIN));
-      await expect(page.getByText(SAFARI)).toHaveCount(0);
+      await expect(page.getByText(APART)).toHaveCount(0);
     });
   });
 
   test.describe('on Android', () => {
     test.use({ userAgent: ANDROID });
 
-    test('says nothing about Safari', async ({ page }) => {
+    test('says nothing about it', async ({ page }) => {
       await openLink(page, await fragmentOf(PLAIN));
-      await expect(page.getByText(SAFARI)).toHaveCount(0);
+      await expect(page.getByText(APART)).toHaveCount(0);
       await expect(button(page, 'salin link')).toHaveCount(0);
     });
   });
@@ -1381,6 +1431,31 @@ test.describe('taking a deck in', () => {
     const jpeg = (width: number, height: number) =>
       sharp({ create: { width, height, channels: 3, background: '#0a7' } }).jpeg().toBuffer();
 
+    test('taps meant for batal do nothing where a dropped file leads to', async ({ page }, testInfo) => {
+      const pickers: unknown[] = [];
+      page.on('filechooser', (chooser) => pickers.push(chooser));
+      await openSetup(page);
+      const junk = Buffer.concat([Buffer.of(0xff, 0xd8, 0xff), Buffer.alloc(500, 'x')]);
+      await pickFile(page, await fileWith(testInfo.outputPath('bad.zip'), [junk]));
+      await button(page, 'simpen deck ini').click();
+      await expect(alert(page)).toHaveText(BAD_PHOTO);
+      await page.clock.runFor(SETTLE - 1);
+      await box(page).fill('halo');
+      await button(page, 'buka').click();
+      await button(page, 'pilih file deck').click();
+      await button(page, 'balik').click();
+      await expect(ask(page)).toBeVisible();
+      await expect(alert(page)).toHaveText(BAD_PHOTO);
+
+      await page.clock.runFor(1);
+      const opening = page.waitForEvent('filechooser');
+      await button(page, 'pilih file deck').click();
+      await opening;
+      expect(pickers).toHaveLength(1);
+      await button(page, 'balik').click();
+      await expect(setup(page)).toBeFocused();
+    });
+
     test('is saved offline, with its photo', async ({ page, context }, testInfo) => {
       await openSetup(page);
       await pickFile(page, await fileWith(testInfo.outputPath('deck.zip'), [await jpeg(60, 40)]));
@@ -1494,6 +1569,7 @@ test.describe('taking a deck in', () => {
       await button(page, 'simpen deck ini').click();
       await expect(alert(page)).toHaveText(BAD_PHOTO);
       await expect(ask(page)).toBeFocused();
+      await page.clock.runFor(SETTLE);
       await expectWaitingAfter(page, 'balik');
       await expect(alert(page)).toHaveCount(0);
     });
@@ -1501,23 +1577,23 @@ test.describe('taking a deck in', () => {
     test.describe('on an iPhone', () => {
       test.use({ userAgent: IPHONE });
 
-      test('says that Safari keeps the deck to itself', async ({ page, browser }, testInfo) => {
+      test('says that the browser keeps the deck to itself', async ({ page, browser }, testInfo) => {
         const { path } = await sent(browser, testInfo.outputPath('deck.zip'));
         await openSetup(page);
         await pickFile(page, path);
         await expect(
-          line(page, 'deck ini bakal kesimpen di Safari. kalo mainnya di aplikasi di layar utama, pilih file ini dari sana.'),
+          line(page, 'deck ini bakal kesimpen di browser ini. kalo mainnya di aplikasi di layar utama, pilih file ini dari sana.'),
         ).toBeVisible();
         await expect(button(page, 'salin link')).toHaveCount(0);
       });
 
-      test('says nothing about Safari in the installed app', async ({ page, browser }, testInfo) => {
+      test('says nothing about it in the installed app', async ({ page, browser }, testInfo) => {
         const { path } = await sent(browser, testInfo.outputPath('deck.zip'));
         await page.addInitScript(() => Reflect.set(navigator, 'standalone', true));
         await openSetup(page);
         await pickFile(page, path);
         await expect(preview(page)).toBeFocused();
-        await expect(page.getByText(SAFARI)).toHaveCount(0);
+        await expect(page.getByText(APART)).toHaveCount(0);
       });
     });
   });

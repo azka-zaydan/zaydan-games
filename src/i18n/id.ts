@@ -180,7 +180,7 @@ export const id = {
   'share.link.note':
     'isinya teks kartu, GIF, sama foto dari Wikipedia. gak ada yang diunggah: deck-nya ada di dalem link itu sendiri.',
   'share.link.preparing': 'nyiapin link',
-  'share.link.left': '{n} foto dari galeri gak ikut di link. kalo mau fotonya ikut, kirim sebagai file.',
+  'share.link.left': '{n} kartu fotonya gak ikut di link. kalo mau fotonya ikut, kirim sebagai file.',
   'share.link.long':
     'linknya panjang ({n} karakter). di sebagian aplikasi chat bisa kepotong; kalo gak kebuka di sana, kirim sebagai file.',
   'share.link.tooLong': 'deck ini kepanjangan buat jadi link. kirim sebagai file aja.',
@@ -198,9 +198,10 @@ export const id = {
   'share.file.preparing': 'nyiapin file',
   'share.file.making': 'nyiapin file, foto {done} dari {total}',
   'share.file.ready': 'filenya siap: {name}, {size}.',
-  'share.file.left': '{n} foto gak ikut karena gak kebaca.',
+  'share.file.left': '{n} foto gak bisa ikut. kartunya tetep ikut, tanpa foto.',
   'share.file.send': 'kirim file',
-  'share.file.sendFailed': 'gagal ngirim dari sini.',
+  'share.file.sendFailed':
+    'gagal ngirim file dari sini. coba sekali lagi; kalo tetep gagal, kirim lewat link (foto dari galeri gak ikut).',
   'share.file.download': 'unduh file',
   'share.file.downloaded': 'filenya ada di folder unduhan. dari WhatsApp, kirim sebagai dokumen.',
   'share.file.tooBig': 'deck ini kegedean buat jadi satu file (maksimal 128 MB).',
@@ -231,8 +232,8 @@ export const id = {
   'receive.preview.gifs': '{n} pake GIF',
   'receive.preview.wiki': '{n} pake foto Wikipedia, diunduh pas disimpen',
   'receive.preview.pictures': '{n} pake foto',
-  'receive.ios': 'deck ini bakal kesimpen di Safari. aplikasi di layar utama punya simpenan sendiri: kalo mainnya di sana, salin linknya, terus tempel lewat "masukin deck" di aplikasinya.',
-  'receive.ios.file': 'deck ini bakal kesimpen di Safari. kalo mainnya di aplikasi di layar utama, pilih file ini dari sana.',
+  'receive.ios': 'deck ini bakal kesimpen di browser ini. aplikasi di layar utama punya simpenan sendiri: kalo mainnya di sana, salin linknya, terus tempel lewat "masukin deck" di aplikasinya.',
+  'receive.ios.file': 'deck ini bakal kesimpen di browser ini. kalo mainnya di aplikasi di layar utama, pilih file ini dari sana.',
   'receive.copy': 'salin link',
   'receive.copied': 'link kesalin',
   'receive.save': 'simpen deck ini',

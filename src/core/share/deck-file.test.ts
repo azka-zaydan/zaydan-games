@@ -348,6 +348,8 @@ describe('deckFileName', () => {
     ['???', 'jidatan-deck.zip'],
     ['(Kue) Éclair', 'jidatan-kue-éclair.zip'],
     ['../../etc', 'jidatan-etc.zip'],
+    ['สวัสดี ครับ', 'jidatan-สวัสดี-ครับ.zip'],
+    ['\u2764\uFE0F', 'jidatan-deck.zip'], // a heart, whose second character is a combining mark
     ['a'.repeat(60), `jidatan-${'a'.repeat(40)}.zip`],
     [`${'a'.repeat(39)} b`, `jidatan-${'a'.repeat(39)}.zip`],
   ])('names the file of %j', (name, file) => {

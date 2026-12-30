@@ -217,11 +217,12 @@ function unpackMedia(media: FileMedia, stored: ReadonlyMap<string, string>): Car
 }
 
 /**
- * `jidatan-` + the name in lower case with everything but letters and digits turned into single `-`, at most 40
- * characters, `deck` when nothing is left + `.zip`.
+ * `jidatan-` + the name in lower case with everything but letters, their combining marks and digits turned into single
+ * `-`, at most 40 characters, `deck` when nothing is left + `.zip`.
  */
 export function deckFileName(name: string): string {
-  const words = name.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  // Emoji have combining marks too, so a word does not start with one.
+  const words = name.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) ?? [];
   const short = [...words.join('-')].slice(0, FILE_NAME_MAX).join('').replace(/-$/, '');
   return `jidatan-${short || 'deck'}.zip`;
 }

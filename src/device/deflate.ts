@@ -1,8 +1,15 @@
 const FORMAT = 'deflate-raw';
 const PART_BYTES = 512; // of input given at a time, which inflate to about half a megabyte at most
 
+/** Whether the browser has raw deflate in both directions. Some have the streams without this format. */
 export function canDeflate(): boolean {
-  return typeof CompressionStream === 'function' && typeof DecompressionStream === 'function';
+  try {
+    new CompressionStream(FORMAT);
+    new DecompressionStream(FORMAT);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Raw deflate. Rejects when the browser cannot. */

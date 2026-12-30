@@ -14,6 +14,17 @@ describe('canDeflate', () => {
     vi.stubGlobal('DecompressionStream', undefined);
     expect(canDeflate()).toBe(false);
   });
+  it.each(['CompressionStream', 'DecompressionStream'])('needs a %s that knows raw deflate', (name) => {
+    vi.stubGlobal(
+      name,
+      class {
+        constructor(format: string) {
+          if (format === 'deflate-raw') throw new TypeError('unsupported format');
+        }
+      },
+    );
+    expect(canDeflate()).toBe(false);
+  });
 });
 
 describe('deflateRaw', () => {

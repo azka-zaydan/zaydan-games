@@ -24,7 +24,7 @@
 
   interface Props {
     arrived: string | null; // a link that came with the address and is not opened yet
-    taken: readonly string[]; // the names of the player's own decks
+    taken: () => Promise<readonly string[]>; // the names of the player's own decks
     pictures: Pictures;
     onopened: () => void; // `arrived` is being read here, and a later link may take its place
     onsave: (deck: Deck) => Promise<boolean>;
@@ -52,7 +52,7 @@
     | { way: 'link'; deck: SharedDeck; url: string }
     | { way: 'file'; deck: FileDeck; file: PickedFile; entries: readonly ZipEntry[] };
 
-  // Safari and the installed app each have a storage of their own.
+  // The browser and the installed app each have a storage of their own.
   const apart = isIOS() && !isStandalone();
 
   let typed = $state('');
@@ -85,6 +85,7 @@
 
   let turns = 0; // how many links and files were opened, so that a late answer for an earlier one is dropped
   let turnedAt = -Infinity; // when a tap put other buttons in the place of the tapped one
+  let droppedAt = -Infinity; // when the form came up by itself, because a file was dropped while its pictures were stored
   let gone = false; // this screen was left
   onDestroy(() => {
     gone = true;
@@ -114,8 +115,8 @@
     if (!gone) find()?.focus();
   }
 
-  /** Whether a tap is meant for the button it lands on, and is not the second one of a double tap. */
-  const isSettled = () => performance.now() - turnedAt >= SETTLE_MS;
+  /** Whether a tap is meant for the button it lands on, and not for one that was there until `since`. */
+  const isSettled = (since = turnedAt) => performance.now() - since >= SETTLE_MS;
 
   /** Back to the start, with an empty box. */
   function askAgain(): void {
@@ -128,6 +129,7 @@
   }
 
   function leave(): void {
+    if (!isSettled(droppedAt)) return;
     heldBack = null; // a link that waited keeps this screen up, and is opened now
     onclose(null);
   }
@@ -167,7 +169,7 @@
 
   // Has to happen inside the tap itself. Emptied first, or picking the same file again would not be noticed.
   function openPicker(): void {
-    if (!fileInput) return;
+    if (!fileInput || !isSettled()) return;
     fileInput.value = '';
     fileInput.click();
   }
@@ -213,7 +215,7 @@
     if (got === null) return;
 
     const { stored, missing } = got;
-    const name = uniqueName(from.deck.name, taken);
+    const name = uniqueName(from.deck.name, await taken());
     const made = { id: OWN_PREFIX + randomId(), name, now: Date.now(), newId: randomId };
     const deck =
       from.way === 'link' ? receivedDeck(from.deck, made, stored) : unpackedDeck(from.deck, made, stored);
@@ -319,6 +321,7 @@
       return null;
     }
     askAgain();
+    turnedAt = droppedAt = performance.now(); // a tap on its way to "batal" lands on the form
     tried = 'file';
     problem = result.reason === 'unreadable' ? 'receive.error.unreadable' : 'receive.error.photo';
     heldBack = arrived;
@@ -455,7 +458,7 @@
         class="mt-8"
         onsubmit={(event) => {
           event.preventDefault();
-          void open(typed);
+          if (isSettled(droppedAt)) void open(typed);
         }}
       >
         <label for="link" class="font-mono text-sm text-muted">{t('receive.link.label')}</label>

@@ -433,7 +433,7 @@ test('the share panel fits the screen with everything it can say', async ({ page
   await addPhotoCard(page, 'kucing');
   await expectScreenFits(page);
   await button(page, 'bagiin').click();
-  await expect(page.getByText(/^1 foto dari galeri gak ikut di link\./)).toBeVisible();
+  await expect(page.getByText(/^1 kartu fotonya gak ikut di link\./)).toBeVisible();
   await expect(page.getByText(/^linknya panjang \(\d{4} karakter\)\./)).toBeVisible();
   await button(page, 'salin link').click();
   await expect(page.getByRole('textbox', { name: 'link deck', exact: true })).toBeVisible();

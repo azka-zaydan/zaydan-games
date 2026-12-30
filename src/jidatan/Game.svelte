@@ -78,6 +78,7 @@
     own = next;
   });
   let own = $state.raw<LibraryState>(library.state());
+  let ownLoad: Promise<unknown> = Promise.resolve(); // done once the stored decks are in `own`
   const decks = $derived([...own.decks, ...PRESETS]);
   const lastRound = $derived(own.decks.find(isLastRound) ?? null);
   const pickedDecks = $derived(decks.filter((deck) => picked.includes(deck.id)));
@@ -218,6 +219,7 @@
       // A deck or card that is stored but not here may still use its picture.
       if (complete) void pictures.sweep(library.state().decks, Date.now());
     });
+    ownLoad = decksLoad;
     const nudgeLoad = loadNudgeSeen().then((seen) => {
       nudgeSeen = seen;
     });
@@ -378,6 +380,12 @@
     if (await library.put(deck)) return true;
     void library.remove(deck.id);
     return false;
+  }
+
+  /** The names of all own decks, also when the screen came up before those were loaded. */
+  async function takenNames(): Promise<string[]> {
+    await ownLoad;
+    return own.decks.map((deck) => deck.name);
   }
 
   function leaveReceive(savedId: string | null): void {
@@ -561,7 +569,7 @@
 {:else if screen === 'receive'}
   <Receive
     {arrived}
-    taken={own.decks.map((deck) => deck.name)}
+    taken={takenNames}
     {pictures}
     onopened={() => {
       receiving = true;

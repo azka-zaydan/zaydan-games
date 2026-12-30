@@ -49,6 +49,9 @@
   const ready = $derived(file?.ok ? file : null);
   let readyAt = -Infinity; // when the buttons for the file came up
   let fileOutcome = $state<'downloaded' | 'send-failed' | null>(null); // as `outcome`, for the file
+  // A line that is up already is not announced again, so each failed send draws its line anew.
+  let linkFailures = $state(0);
+  let fileFailures = $state(0);
 
   let panel: HTMLElement;
   let title: HTMLElement;
@@ -79,8 +82,10 @@
   async function send(url: string): Promise<void> {
     // Not held back while an earlier sheet is open: some browsers never tell that it was closed.
     const sent = await shareLink(url);
-    if (sent === 'failed') outcome = 'send-failed';
-    else if (outcome === 'send-failed') outcome = null;
+    if (sent === 'failed') {
+      outcome = 'send-failed';
+      linkFailures += 1;
+    } else if (outcome === 'send-failed') outcome = null;
   }
 
   async function copy(url: string): Promise<void> {
@@ -126,8 +131,10 @@
       return;
     }
     const sent = await shareFile(made);
-    if (sent === 'failed') fileOutcome = 'send-failed';
-    else if (fileOutcome === 'send-failed') fileOutcome = null;
+    if (sent === 'failed') {
+      fileOutcome = 'send-failed';
+      fileFailures += 1;
+    } else if (fileOutcome === 'send-failed') fileOutcome = null;
   }
 
   const CLEAR_OF_BAR = 'scroll-mb-40';
@@ -164,7 +171,9 @@
         <button type="button" class={BUTTON} onclick={() => copy(made.url)}>{t('share.link.copy')}</button>
       </div>
       {#if outcome === 'send-failed'}
-        <p role="alert" class={LINE}>{t('share.link.sendFailed')}</p>
+        {#key linkFailures}
+          <p role="alert" class={LINE}>{t('share.link.sendFailed')}</p>
+        {/key}
       {:else if outcome === 'copy-refused'}
         <p role="alert" class={LINE}>{t('share.link.manual')}</p>
         <label for="share-link" class="mt-2 block font-mono text-sm text-muted">{t('share.link.field')}</label>
@@ -220,7 +229,10 @@
         {/if}
       {/if}
     </div>
-    {#if file === null}
+    {#if file?.ok === false}
+      <p role="alert" class={LINE}>{t(file.reason === 'too-big' ? 'share.file.tooBig' : 'share.file.failed')}</p>
+    {/if}
+    {#if file === null || file.ok === false}
       <button type="button" class={[BUTTON, 'mt-3']} onclick={prepareFile}>{t('share.file.make')}</button>
     {:else if ready}
       <div class="mt-3 flex flex-wrap items-center gap-2">
@@ -231,10 +243,10 @@
         {/each}
       </div>
       {#if fileOutcome === 'send-failed'}
-        <p role="alert" class={LINE}>{t('share.file.sendFailed')}</p>
+        {#key fileFailures}
+          <p role="alert" class={LINE}>{t('share.file.sendFailed')}</p>
+        {/key}
       {/if}
-    {:else if file.ok === false}
-      <p role="alert" class={LINE}>{t(file.reason === 'too-big' ? 'share.file.tooBig' : 'share.file.failed')}</p>
     {/if}
   </div>
   <button type="button" class={[QUIET, 'mt-2']} onclick={onclose}>{t('share.close')}</button>
