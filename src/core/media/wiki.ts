@@ -8,6 +8,7 @@ export const WIKI_WANTED = 4; // with fewer candidates than this, the next wiki 
 export const WIKI_SHOWN = 6;
 export const WIKI_QUERY_MAX = 300;
 export const WIKI_LOOKUP_MAX = 50; // files in one request
+export const WIKI_ADDRESS_MAX = 7_000; // characters of a lookup's address, since a server refuses a longer one
 /**
  * Licences that allow showing a picture as long as its credit goes with it. The whole name has to fit, since what
  * follows can take the permission back; only the code of a country or a body may come after a version, which NC and
@@ -74,6 +75,22 @@ function readHit(page: Record<string, unknown>): PageHit | null {
 /** Hits that stand for exact Commons files, so that `infoUrl` and `parseInfo` can be used for them. */
 export function fileHits(files: readonly string[]): PageHit[] {
   return files.map((file, index) => ({ index, title: '', description: '', file, thumb: '' }));
+}
+
+/** `files` in order, cut into the groups that are looked up in one request each. A file that is too long by itself goes alone. */
+export function lookupChunks(files: readonly string[]): string[][] {
+  const chunks: string[][] = [];
+  let chunk: string[] = [];
+  for (const file of files) {
+    const fits = chunk.length < WIKI_LOOKUP_MAX && infoUrl(fileHits([...chunk, file])).length <= WIKI_ADDRESS_MAX;
+    if (!fits && chunk.length > 0) {
+      chunks.push(chunk);
+      chunk = [];
+    }
+    chunk.push(file);
+  }
+  if (chunk.length > 0) chunks.push(chunk);
+  return chunks;
 }
 
 /** The Commons request for the files of `hits`. */

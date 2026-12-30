@@ -146,6 +146,13 @@ describe('lookUpPictures', () => {
     expect(asked).toEqual([titles.slice(0, 50), titles.slice(50, 100), titles.slice(100)]);
     expect([...found.keys()]).toEqual([...names.slice(0, 50), ...names.slice(100)]);
   });
+  it('leaves out a file that the reply answers under another title', async () => {
+    const page = commons.query.pages.find(({ title }) => title === 'File:Rendang Padang.jpg');
+    const normalized = [{ fromencoded: false, from: 'File:rendang Padang.jpg', to: 'File:Rendang Padang.jpg' }];
+    const { deps, calls } = setUp([() => json({ query: { normalized, pages: [page] } })]);
+    expect(await lookUpPictures(['rendang Padang.jpg'], deps)).toStrictEqual(new Map());
+    expect(calls).toHaveLength(1);
+  });
   it('sends nothing while offline', async () => {
     const { deps, calls } = setUp([], false);
     expect(await lookUpPictures(['Rendang Padang.jpg'], deps)).toStrictEqual(new Map());

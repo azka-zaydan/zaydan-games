@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { deepFreeze } from '../test-support';
 import commons from './fixtures/commons.json';
 import searchId from './fixtures/search-id.json';
-import { LICENSE_OK, WIKI_LOOKUP_MAX, WIKI_QUERY_MAX, fileHits, infoUrl, parseInfo, parseSearch, searchUrl, type PageHit } from './wiki';
+import { LICENSE_OK, WIKI_ADDRESS_MAX, WIKI_LOOKUP_MAX, WIKI_QUERY_MAX, fileHits, infoUrl, lookupChunks, parseInfo, parseSearch, searchUrl, type PageHit } from './wiki';
 
 deepFreeze(searchId);
 deepFreeze(commons);
@@ -126,6 +126,40 @@ describe('fileHits', () => {
     const hits = fileHits(['Rendang Padang.jpg', 'Lisensi lama.jpg']);
     expect(paramsOf(infoUrl(hits)).titles).toBe('File:Rendang Padang.jpg|File:Lisensi lama.jpg');
     expect(parseInfo(commons, hits, toText).map(({ credit }) => credit.title)).toEqual(['Rendang Padang']);
+  });
+});
+
+describe('lookupChunks', () => {
+  const addressOf = (files: readonly string[]) => infoUrl(fileHits(files)).length;
+  /** 240 bytes of a three-byte letter, told apart by a number. */
+  const long = (i: number) => `${'\u0E01'.repeat(77)}${String(i).padStart(5, '0')}.jpg`;
+
+  it('puts at most fifty files in a request', () => {
+    const files = Object.freeze(Array.from({ length: 120 }, (_, i) => `Foto ${i}.jpg`));
+    const chunks = lookupChunks(files);
+    expect(chunks.map(({ length }) => length)).toEqual([50, 50, 20]);
+    expect(chunks.flat()).toEqual(files);
+  });
+  it('closes a request before its address gets too long', () => {
+    expect(WIKI_ADDRESS_MAX).toBe(7000);
+    const files = Array.from({ length: 50 }, (_, i) => long(i));
+    expect(new TextEncoder().encode(long(0))).toHaveLength(240);
+    const chunks = lookupChunks(files);
+    expect(chunks.flat()).toEqual(files);
+    for (const [i, chunk] of chunks.entries()) {
+      expect(addressOf(chunk)).toBeLessThanOrEqual(WIKI_ADDRESS_MAX);
+      // Full: the next file would not have fitted.
+      const next = chunks[i + 1]?.[0];
+      if (next !== undefined) expect(addressOf([...chunk, next])).toBeGreaterThan(WIKI_ADDRESS_MAX);
+    }
+  });
+  it('sends a file that is too long by itself alone', () => {
+    const huge = `${'a'.repeat(WIKI_ADDRESS_MAX)}.jpg`;
+    expect(lookupChunks(['A.jpg', huge, 'B.jpg'])).toEqual([['A.jpg'], [huge], ['B.jpg']]);
+    expect(lookupChunks([huge])).toEqual([[huge]]);
+  });
+  it('makes no request for no files', () => {
+    expect(lookupChunks([])).toEqual([]);
   });
 });
 

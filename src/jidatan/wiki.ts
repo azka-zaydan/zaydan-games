@@ -1,11 +1,11 @@
 // Asks Wikipedia and Commons for pictures. The network and the browser arrive through `WikiDeps`.
 import { isObject } from '../core/media/types';
 import {
-  WIKI_LOOKUP_MAX,
   WIKI_SHOWN,
   WIKI_WANTED,
   fileHits,
   infoUrl,
+  lookupChunks,
   parseInfo,
   parseSearch,
   searchUrl,
@@ -46,12 +46,12 @@ export async function findPictures(query: string, deps: WikiDeps): Promise<WikiR
   return { ok: true, candidates: [...found.values()].slice(0, WIKI_SHOWN) };
 }
 
-/** The Commons files among `files` that pass the same filter as a search result, by file name. One request per WIKI_LOOKUP_MAX files, one after another; a request that fails leaves its files out. Empty when offline. Never rejects. */
+/** The Commons files among `files` that pass the same filter as a search result, by file name. One request per group of `lookupChunks`, one after another; a request that fails leaves its files out. Empty when offline. Never rejects. */
 export async function lookUpPictures(files: readonly string[], deps: WikiDeps): Promise<Map<string, Candidate>> {
   const found = new Map<string, Candidate>();
   if (!deps.online()) return found;
-  for (let from = 0; from < files.length; from += WIKI_LOOKUP_MAX) {
-    const hits = fileHits(files.slice(from, from + WIKI_LOOKUP_MAX));
+  for (const chunk of lookupChunks(files)) {
+    const hits = fileHits(chunk);
     const described = await getJson(infoUrl(hits), deps);
     if (!described.ok) continue;
     // One hit at a time, since a candidate does not say which file it was made for.
