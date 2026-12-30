@@ -132,7 +132,7 @@ export const id = {
   'editor.delete.yes': 'hapus',
   'editor.delete.no': 'gak jadi',
   'editor.saved': 'kesimpen di perangkat ini',
-  'editor.failed': 'gagal nyimpen. cek ruang penyimpanan lu.',
+  'editor.failed': 'gagal nyimpen di perangkat ini. coba tutup tab lain, atau cek ruang penyimpanan lu.',
   'editor.done': 'selesai',
 
   'nudge.title': 'pasang dulu, biar deck lu awet',

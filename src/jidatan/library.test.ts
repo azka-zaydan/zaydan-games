@@ -131,7 +131,7 @@ describe('createLibrary', () => {
     expect(await again).toBe(false);
   });
 
-  it('says a write failed until a later one succeeds', async () => {
+  it('says a write failed until that deck is stored after all', async () => {
     const { library, onChange, answer } = setUp();
 
     const first = library.put(deck('a'));
@@ -147,6 +147,10 @@ describe('createLibrary', () => {
     await answer(true);
 
     expect(await second).toBe(true);
+    // The first deck is still not stored: it is written again, and that has not been answered.
+    expect(library.state().failed).toBe(true);
+    await answer(true);
+
     expect(library.state().failed).toBe(false);
     expect(onChange).toHaveBeenCalledTimes(4);
     expect(onChange).toHaveBeenLastCalledWith(library.state());
@@ -163,7 +167,88 @@ describe('createLibrary', () => {
     expect(library.state().failed).toBe(true);
     await answer();
     expect(await second).toBe(true);
-    expect(calls).toEqual(['save:a:a', 'save:b:b', 'keep']);
+    expect(calls).toEqual(['save:a:a', 'save:b:b', 'keep', 'save:a:a']);
+  });
+
+  it('writes every deck that failed again after a success, in order and as it is by then', async () => {
+    const { library, answer, calls } = setUp();
+    void library.put(deck('a', 0, 'lama'));
+    void library.put(deck('b'));
+    void library.remove('c');
+    void library.put(deck('a', 0, 'baru'));
+    for (let n = 0; n < 4; n++) await answer(false);
+    calls.length = 0;
+
+    void library.put(deck('d'));
+    for (let n = 0; n < 4; n++) await answer();
+
+    expect(calls).toEqual(['save:d:d', 'keep', 'save:a:baru', 'save:b:b', 'remove:c']);
+    expect(library.state().failed).toBe(false);
+  });
+
+  it('removes a deck that is gone by the time its failed save is tried again', async () => {
+    const { library, answer, calls } = setUp();
+    void library.put(deck('a'));
+    await answer(false);
+    void library.remove('a');
+    await answer(false);
+    calls.length = 0;
+
+    void library.put(deck('b'));
+    await answer();
+    await answer();
+
+    expect(calls).toEqual(['save:b:b', 'keep', 'remove:a']);
+    expect(library.state().failed).toBe(false);
+  });
+
+  it('tries a failed deck once per success', async () => {
+    const { library, answer, calls } = setUp();
+    void library.put(deck('a'));
+    void library.put(deck('b'));
+    await answer(false);
+    await answer(false);
+    calls.length = 0;
+
+    void library.put(deck('c'));
+    await answer(); // `c`
+    await answer(false); // `a` again
+    await answer(); // `b` again
+    await answer(); // nothing is left to answer
+    expect(calls).toEqual(['save:c:c', 'keep', 'save:a:a', 'save:b:b']);
+    expect(library.state().failed).toBe(true);
+
+    void library.put(deck('d'));
+    await answer();
+    await answer();
+    expect(calls.slice(4)).toEqual(['save:d:d', 'save:a:a']);
+    expect(library.state().failed).toBe(false);
+  });
+
+  it('writes nothing again after a write that fails', async () => {
+    const { library, answer, calls } = setUp();
+    void library.put(deck('a'));
+    void library.put(deck('b'));
+    await answer(false);
+    await answer(false);
+
+    expect(calls).toEqual(['save:a:a', 'save:b:b']);
+    expect(library.state().failed).toBe(true);
+  });
+
+  it('answers for a held deck by that deck alone', async () => {
+    const { library, answer, calls } = setUp();
+    const good = deck('a');
+    const bad = deck('b');
+    void library.put(good);
+    await answer();
+    void library.put(bad);
+    await answer(false);
+    calls.length = 0;
+
+    expect(await library.put(good)).toBe(true);
+    expect(await library.put(bad)).toBe(false);
+    expect(calls).toEqual([]);
   });
 
   it('writes in the order the changes were made, one at a time', async () => {
@@ -190,9 +275,11 @@ describe('createLibrary', () => {
 
     void library.put(deck('b'));
     await answer();
+    await answer(); // `a`, written again
     void library.put(deck('c'));
     await answer();
 
+    expect(calls).toContain('save:c:c');
     expect(calls.filter((call) => call === 'keep')).toHaveLength(1);
     expect(calls.indexOf('keep')).toBe(calls.indexOf('save:b:b') + 1);
   });

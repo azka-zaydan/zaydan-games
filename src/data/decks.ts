@@ -1,3 +1,4 @@
+import { newestFirst } from '../core/deck/order';
 import { sanitizeDeck } from '../core/deck/stored';
 import type { Deck } from '../core/deck/types';
 import { attempt, STORES } from './db';
@@ -10,7 +11,7 @@ export function loadDecks(): Promise<Deck[]> {
       return records
         .map(sanitizeDeck)
         .filter((deck) => deck !== null)
-        .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1));
+        .sort(newestFirst);
     },
     [],
     { wait: true },

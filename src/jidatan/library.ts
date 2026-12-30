@@ -1,5 +1,6 @@
 // The player's own decks in memory, and their saving. A change shows at once and is written behind it;
 // storage arrives through `DeckStore`.
+import { newestFirst } from '../core/deck/order';
 import type { Deck } from '../core/deck/types';
 
 export interface DeckStore {
@@ -11,7 +12,7 @@ export interface DeckStore {
 
 export interface LibraryState {
   readonly decks: readonly Deck[]; // own decks, newest made first
-  readonly failed: boolean; // the latest write did not reach storage
+  readonly failed: boolean; // a change to one of them, or the removal of one, is not stored
 }
 
 export interface Library {
@@ -21,11 +22,10 @@ export interface Library {
   remove(id: string): Promise<boolean>;
 }
 
-const newestFirst = (a: Deck, b: Deck) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1);
-
 export function createLibrary(store: DeckStore, onChange: (state: LibraryState) => void): Library {
   let state: LibraryState = { decks: [], failed: false };
   const removed = new Set<string>(); // ids a later load must not bring back
+  const unsaved = new Set<string>(); // ids whose latest write failed
   let writes: Promise<unknown> = Promise.resolve(); // the last write in line
   let asked = false; // to keep the storage
 
@@ -34,18 +34,34 @@ export function createLibrary(store: DeckStore, onChange: (state: LibraryState) 
     onChange(state);
   }
 
+  async function attempt(id: string, run: () => Promise<boolean>): Promise<boolean> {
+    const ok = await run().catch(() => false);
+    if (ok) unsaved.delete(id);
+    else unsaved.add(id);
+    const failed = unsaved.size > 0;
+    if (state.failed !== failed) publish({ failed });
+    return ok;
+  }
+
+  // Storage takes writes again, so what it has missed is brought up to date, each deck once.
+  async function catchUp(): Promise<void> {
+    for (const id of [...unsaved]) {
+      const held = state.decks.find((deck) => deck.id === id);
+      await attempt(id, () => (held ? store.save(held) : store.remove(id)));
+    }
+  }
+
   // One after another, so the store gets them in the order they were made.
-  function write(run: () => Promise<boolean>): Promise<boolean> {
-    const written = writes.then(async () => {
-      const ok = await run().catch(() => false);
-      if (state.failed === ok) publish({ failed: !ok });
-      if (ok && !asked) {
+  function write(id: string, run: () => Promise<boolean>): Promise<boolean> {
+    const written = writes.then(() => attempt(id, run));
+    writes = written.then((ok) => {
+      if (!ok) return;
+      if (!asked) {
         asked = true;
         void store.keep().catch(() => {});
       }
-      return ok;
+      return catchUp();
     });
-    writes = written;
     return written;
   }
 
@@ -63,19 +79,18 @@ export function createLibrary(store: DeckStore, onChange: (state: LibraryState) 
       // Nothing to write: the answer is how the writes already in line turn out.
       if (state.decks.includes(deck)) {
         await writes;
-        return !state.failed;
+        return !unsaved.has(deck.id);
       }
-      removed.delete(deck.id);
       const others = state.decks.filter((other) => other.id !== deck.id);
       publish({ decks: [...others, deck].sort(newestFirst) });
-      return write(() => store.save(deck));
+      return write(deck.id, () => store.save(deck));
     },
 
     remove(id) {
       removed.add(id);
       const others = state.decks.filter((deck) => deck.id !== id);
       if (others.length < state.decks.length) publish({ decks: others });
-      return write(() => store.remove(id));
+      return write(id, () => store.remove(id));
     },
   };
 }

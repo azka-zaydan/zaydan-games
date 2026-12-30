@@ -169,7 +169,7 @@ test('storage that is missing', async ({ page }) => {
   await openNewDeck(page);
   await newCard(page).fill('satu');
   await newCard(page).press('Enter');
-  await expect(page.getByRole('alert')).toHaveText('gagal nyimpen. cek ruang penyimpanan lu.');
+  await expect(page.getByRole('alert')).toHaveText('gagal nyimpen di perangkat ini. coba tutup tab lain, atau cek ruang penyimpanan lu.');
   await button(page, 'selesai').click();
   await button(page, 'mulai').click();
   await expectPhase(page, 'siap');

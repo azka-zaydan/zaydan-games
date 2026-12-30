@@ -20,7 +20,7 @@ import {
 
 const TODAY = 'deck 1 Jan 2026'; // the name a new deck gets, by the clock of `openSetup`
 const NO_OWN_DECK = 'belom ada. bikin sendiri, isinya terserah lu.';
-const FAILED = 'gagal nyimpen. cek ruang penyimpanan lu.';
+const FAILED = 'gagal nyimpen di perangkat ini. coba tutup tab lain, atau cek ruang penyimpanan lu.';
 
 const ownRows = (page: Page) => page.getByRole('list', { name: 'deck lu', exact: true }).getByRole('listitem');
 const nameField = (page: Page) => page.getByRole('textbox', { name: 'nama deck', exact: true });

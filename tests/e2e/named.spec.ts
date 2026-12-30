@@ -603,7 +603,7 @@ test.describe('secret cards', () => {
     await writeCards(page, 'Ani', ANI);
     await expect(page.getByRole('alert')).toHaveCount(0);
     await writeCards(page, 'Budi', BUDI);
-    await expect(page.getByRole('alert')).toHaveText('gagal nyimpen. cek ruang penyimpanan lu.');
+    await expect(page.getByRole('alert')).toHaveText('gagal nyimpen di perangkat ini. coba tutup tab lain, atau cek ruang penyimpanan lu.');
     await button(page, 'mulai').click();
     await expectPhase(page, 'siap');
     await stage(page).click();

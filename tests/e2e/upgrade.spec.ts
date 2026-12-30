@@ -69,7 +69,7 @@ test('an old database that stays open elsewhere holds up nothing', async ({ page
   await openNewDeck(page);
   await newCard(page).fill('satu');
   await newCard(page).press('Enter');
-  await expect(page.getByRole('alert')).toHaveText('gagal nyimpen. cek ruang penyimpanan lu.');
+  await expect(page.getByRole('alert')).toHaveText('gagal nyimpen di perangkat ini. coba tutup tab lain, atau cek ruang penyimpanan lu.');
   await expect(cardCount(page, 1)).toBeVisible();
   await button(page, 'selesai').click();
   await expect(ownRows(page)).toContainText('1 kartu');
