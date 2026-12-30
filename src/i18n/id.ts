@@ -180,6 +180,7 @@ export const id = {
   'wiki.limit': 'kebanyakan nyari. tunggu semenit, terus coba lagi.',
   'wiki.failed': 'gagal ngambil foto. coba lagi bentar.',
 
+  'gif.tabs': 'sumber GIF',
   'gif.query': 'cari GIF buat kartu ini',
   'gif.placeholder.klipy': 'Search KLIPY',
   'gif.placeholder.giphy': 'Search GIPHY',
@@ -197,6 +198,7 @@ export const id = {
   'gif.pick.untitled': 'pake GIF ini',
   'gif.provider.klipy': 'KLIPY',
   'gif.provider.giphy': 'GIPHY',
+  'gif.giphy.mark': 'Powered by GIPHY',
 
   'credit.line': '"{title}" oleh {author}, {license}, via Wikimedia Commons',
   'credit.line.noAuthor': '"{title}", {license}, via Wikimedia Commons',
@@ -237,6 +239,7 @@ export const id = {
   'play.flash.benar': 'BENAR',
   'play.flash.lewat': 'LEWAT',
   'play.flash.waktu-abis': 'WAKTU ABIS',
+  'play.gif.by': 'oleh {by}',
   'play.jeda.title': 'siap-siap',
   'play.jeda.tap': 'tap buat lanjut',
   'play.jeda.click': 'klik layar atau pencet enter buat lanjut',

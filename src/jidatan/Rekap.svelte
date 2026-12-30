@@ -7,6 +7,7 @@
   import { scoreboard, tally, type Outcome } from '../core/session/results';
   import { t } from '../i18n';
   import CreditLine from './CreditLine.svelte';
+  import GiphyMark from './GiphyMark.svelte';
 
   interface Props {
     session: SessionState;
@@ -55,10 +56,9 @@
   const players = $derived(session.config.players);
   const scores = $derived(scoreboard(session.results, players));
   const unseen = $derived(unseenCount(session));
-  const providers = $derived(
-    shownProviders(session)
-      .map((provider) => t(`gif.provider.${provider}`))
-      .join(` ${t('rekap.gifs.and')} `),
+  const providers = $derived(shownProviders(session));
+  const providerNames = $derived(
+    providers.map((provider) => t(`gif.provider.${provider}`)).join(` ${t('rekap.gifs.and')} `),
   );
   const offersNewCards = $derived(players.length > 0 && writesCards);
   const hasUnguessed = $derived(unguessed(session).length > 0);
@@ -150,8 +150,13 @@
     </section>
   {/if}
 
-  {#if providers !== ''}
-    <p class="mb-8 font-mono text-sm text-muted">{t('rekap.gifs', { providers })}</p>
+  {#if providers.length > 0}
+    <div class="mb-8 flex flex-wrap items-center gap-x-4 gap-y-3">
+      <p class="font-mono text-sm text-muted">{t('rekap.gifs', { providers: providerNames })}</p>
+      {#if providers.includes('giphy')}
+        <GiphyMark on="light" class="w-40" />
+      {/if}
+    </div>
   {/if}
 
   {#if keptName !== null || round !== null || failed}

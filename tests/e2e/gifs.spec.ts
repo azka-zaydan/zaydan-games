@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { type BrowserContext, type Locator, type Page, type Request, type Route, expect } from '@playwright/test';
 import { landscapeAngles } from '../../src/core/tilt/synthetic';
 import { DB_NAME, STORES } from '../../src/data/db';
+import giphyByIds from './fixtures/giphy-by-ids.json' with { type: 'json' };
+import giphySearch from './fixtures/giphy-search.json' with { type: 'json' };
 import klipyItems from './fixtures/klipy-items.json' with { type: 'json' };
 import klipySearch from './fixtures/klipy-search.json' with { type: 'json' };
 import {
@@ -33,6 +35,8 @@ const OFFLINE = 'lagi offline, GIF gak bisa dicari';
 const NONE = 'gak nemu GIF buat kata itu';
 const FIRST = { kind: 'gif', provider: 'klipy', id: '3891409803962142' }; // "Orange Cat Screaming Loudly"
 const NAMES = ['pake GIF Orange Cat Screaming Loudly', 'pake GIF Bleh Cat', 'pake GIF Happy Cat'];
+const GIPHY_FIRST = { kind: 'gif', provider: 'giphy', id: 'VkpfO6W4D7yB7vSjXy' }; // "Cat No GIF", posted by buxxi
+const GIPHY_NAMES = ['pake GIF Cat No GIF', 'pake GIF Cat GIF', 'pake GIF Cat C GIF'];
 const NAMES_AFTER = NAMES.map((name) => `${name} lagi`);
 
 /** What stands in for KLIPY. The answers can be changed during a test. */
@@ -41,6 +45,14 @@ interface Klipy {
   lookups: URL[];
   search: (route: Route, page: number) => Promise<void>;
   items: 'found' | 'nothing' | 'asked' | 'error'; // 'asked': those of the recorded results that were asked for
+}
+
+/** The same for GIPHY. */
+interface Giphy {
+  searches: URL[];
+  lookups: URL[];
+  search: (route: Route) => Promise<void>;
+  items: typeof giphyByIds; // what a lookup is answered with
 }
 
 const withCors = (contentType: string) => ({ 'access-control-allow-origin': '*', 'content-type': contentType });
@@ -72,8 +84,8 @@ function answerItems(route: Route, items: Klipy['items'], ids: string): Promise<
   return reply(route, { result: true, data: { data: asked } });
 }
 
-/** Answers for KLIPY whatever the key in the path is. Any other request that leaves the site is a stray. */
-async function answerKlipy(context: BrowserContext, home: string, klipy: Klipy, strays: string[]) {
+/** Answers for KLIPY and GIPHY whatever the key is. Any other request that leaves the site is a stray. */
+async function answerProviders(context: BrowserContext, home: string, klipy: Klipy, giphy: Giphy, strays: string[]) {
   const [preview, still, clip] = await Promise.all([file('preview.webp'), file('still.jpg'), file('clip.mp4')]);
   await context.route(
     (url) => url.protocol.startsWith('http') && url.origin !== home,
@@ -95,6 +107,21 @@ async function answerKlipy(context: BrowserContext, home: string, klipy: Klipy, 
         if (pathname.endsWith('.jpg')) return route.fulfill({ headers: withCors('image/jpeg'), body: still });
         if (pathname.endsWith('.mp4')) return route.fulfill({ headers: withCors('video/mp4'), body: clip });
       }
+      if (origin === 'https://api.giphy.com') {
+        if (pathname === '/v1/gifs/search') {
+          giphy.searches.push(url);
+          return giphy.search(route);
+        }
+        if (pathname === '/v1/gifs') {
+          giphy.lookups.push(url);
+          return reply(route, giphy.items);
+        }
+      }
+      if (/^https:\/\/media[0-4]?\.giphy\.com$/.test(origin)) {
+        if (pathname.endsWith('.webp')) return route.fulfill({ headers: withCors('image/webp'), body: preview });
+        if (pathname.endsWith('_s.gif')) return route.fulfill({ headers: withCors('image/jpeg'), body: still });
+        if (pathname.endsWith('.mp4')) return route.fulfill({ headers: withCors('video/mp4'), body: clip });
+      }
       // Without the path, which can hold a key.
       strays.push(origin);
       return route.abort();
@@ -102,10 +129,13 @@ async function answerKlipy(context: BrowserContext, home: string, klipy: Klipy, 
   );
 }
 
-const test = base.extend<{ klipy: Klipy }>({
+const test = base.extend<{ klipy: Klipy; giphy: Giphy }>({
+  giphy: async ({}, use) => {
+    await use({ searches: [], lookups: [], search: (route) => reply(route, giphySearch), items: giphyByIds });
+  },
   // For every test, so that none reaches the network by leaving it out.
   klipy: [
-    async ({ context, baseURL }, use) => {
+    async ({ context, baseURL, giphy }, use) => {
       const klipy: Klipy = {
         searches: [],
         lookups: [],
@@ -113,7 +143,7 @@ const test = base.extend<{ klipy: Klipy }>({
         items: 'found',
       };
       const strays: string[] = [];
-      await answerKlipy(context, new URL(baseURL ?? '').origin, klipy, strays);
+      await answerProviders(context, new URL(baseURL ?? '').origin, klipy, giphy, strays);
       await use(klipy);
       expect(strays).toEqual([]);
     },
@@ -128,6 +158,8 @@ const inside = (part: Locator, name: string) => part.getByRole('button', { name,
 const query = (page: Page) => page.getByRole('textbox', { name: 'cari GIF buat kartu ini', exact: true });
 const photoQuery = (page: Page) => page.getByRole('textbox', { name: 'kata pencarian', exact: true });
 const picks = (page: Page) => page.getByRole('button', { name: /^pake GIF / });
+const tab = (page: Page, name: 'KLIPY' | 'GIPHY') => page.getByRole('tab', { name, exact: true });
+const mark = (page: Page) => page.getByRole('img', { name: 'Powered by GIPHY', exact: true });
 const loading = (page: Page) => page.getByRole('status').filter({ hasText: 'lagi nyari' });
 const badge = (part: Locator) => part.getByText('GIF', { exact: true });
 
@@ -482,6 +514,145 @@ test('only one of the two searches is open', async ({ page }) => {
   await expect(photoQuery(page)).toHaveCount(0);
 });
 
+test.describe('the tabs', () => {
+  async function expectSelected(page: Page, name: 'KLIPY' | 'GIPHY') {
+    const other = name === 'KLIPY' ? 'GIPHY' : 'KLIPY';
+    await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');
+    await expect(tab(page, other)).toHaveAttribute('aria-selected', 'false');
+    // Only the selected one is reached with Tab.
+    await expect(tab(page, name)).toHaveAttribute('tabindex', '0');
+    await expect(tab(page, other)).toHaveAttribute('tabindex', '-1');
+    await expect(page.getByRole('tabpanel')).toHaveCount(1);
+    await expect(page.getByRole('tabpanel', { name, exact: true })).toBeVisible();
+    await expect(query(page)).toHaveAttribute('placeholder', `Search ${name}`);
+  }
+
+  async function findOnGiphy(page: Page) {
+    await tab(page, 'GIPHY').click();
+    await button(page, 'cari').click();
+    await expectPicks(page, GIPHY_NAMES);
+  }
+
+  test('are operated with the arrow keys, Home and End', async ({ page }) => {
+    await openSearch(page);
+    await expect(page.getByRole('tablist', { name: 'sumber GIF', exact: true }).getByRole('tab')).toHaveText(['KLIPY', 'GIPHY']);
+    await expectSelected(page, 'KLIPY');
+    await page.keyboard.press('Shift+Tab');
+    await expect(tab(page, 'KLIPY')).toBeFocused();
+    const steps = [
+      ['ArrowRight', 'GIPHY'],
+      ['ArrowRight', 'KLIPY'],
+      ['ArrowLeft', 'GIPHY'],
+      ['ArrowLeft', 'KLIPY'],
+      ['End', 'GIPHY'],
+      ['End', 'GIPHY'],
+      ['Home', 'KLIPY'],
+    ] as const;
+    for (const [key, name] of steps) {
+      await page.keyboard.press(key);
+      await expect(tab(page, name)).toBeFocused();
+      await expectSelected(page, name);
+    }
+    for (const name of ['KLIPY', 'GIPHY'] as const) {
+      const { width, height } = await boxOf(tab(page, name));
+      expect(width).toBeGreaterThanOrEqual(44);
+      expect(height).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  test('a search on GIPHY is one request, with nothing about the player in it', async ({ page, klipy, giphy }) => {
+    await openSearch(page);
+    await tab(page, 'GIPHY').click();
+    await expect(tab(page, 'GIPHY')).toBeFocused();
+    await expect(page.getByText('kata yang lu cari dikirim ke GIPHY.')).toBeVisible();
+    expect(giphy.searches).toEqual([]);
+    await button(page, 'cari').click();
+    await expectPicks(page, GIPHY_NAMES);
+    await expectDrawn(picks(page).first().locator('img'));
+    expect(giphy.searches.map(({ searchParams }) => Object.fromEntries(searchParams))).toEqual([
+      { api_key: expect.any(String), q: 'kucing', limit: '12', offset: '0', lang: 'id' },
+    ]);
+    expect(klipy.searches).toEqual([]);
+  });
+
+  test('the mark of GIPHY is on its tab only, unchanged and large enough', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openSearch(page);
+    await expect(mark(page)).toHaveCount(0);
+    await tab(page, 'GIPHY').click();
+    await expectDrawn(mark(page));
+    const natural = await mark(page).evaluate((img) => {
+      if (!(img instanceof HTMLImageElement)) throw new Error('not an image');
+      return { width: img.naturalWidth, height: img.naturalHeight };
+    });
+    const { width, height } = await boxOf(mark(page));
+    expect(width).toBeGreaterThanOrEqual(100);
+    expect(width / height).toBeCloseTo(natural.width / natural.height, 1);
+    await tab(page, 'KLIPY').click();
+    await expect(mark(page)).toHaveCount(0);
+  });
+
+  test('a GIF picked on GIPHY is stored as its ID and nothing else', async ({ page, giphy }) => {
+    await openSearch(page);
+    await findOnGiphy(page);
+    await picks(page).first().click();
+    await expect(button(page, 'cari GIF')).toBeFocused();
+    await expectDrawn(draftForm(page).locator('img'));
+    await button(page, 'tambah').click();
+    await expect(cardCount(page, 1)).toBeVisible();
+    await expect(page.getByText('kesimpen di perangkat ini')).toBeVisible();
+    expect(await readAll(page, STORES.decks)).toEqual([
+      expect.objectContaining({ cards: [{ id: expect.any(String), text: 'kucing', media: GIPHY_FIRST }] }),
+    ]);
+    expect(await readAll(page, STORES.media)).toEqual([]);
+    expect(giphy.lookups).toEqual([]);
+  });
+
+  test('each keeps what it had, and switching sends nothing', async ({ page, klipy, giphy }) => {
+    await find(page);
+    await findOnGiphy(page);
+    await query(page).fill('anjing');
+    for (let n = 0; n < 2; n++) {
+      await tab(page, 'KLIPY').click();
+      await expectPicks(page, NAMES);
+      await expect(query(page)).toHaveValue('kucing');
+      await tab(page, 'GIPHY').click();
+      await expectPicks(page, GIPHY_NAMES);
+      await expect(query(page)).toHaveValue('anjing');
+    }
+    expect(klipy.searches).toHaveLength(1);
+    expect(giphy.searches).toHaveLength(1);
+  });
+
+  test('an answer that comes after a switch waits on its own tab', async ({ page, klipy }) => {
+    await openSearch(page);
+    const release = holdSearch(klipy);
+    await button(page, 'cari').click();
+    await expect(loading(page)).toBeFocused();
+    await tab(page, 'GIPHY').click();
+    await expect(loading(page)).toHaveCount(0);
+    await expect(button(page, 'cari')).toBeEnabled();
+    const answered = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith('/gifs/search'));
+    release();
+    await (await answered).finished();
+    await expect(page.locator('img[src*="klipy"]')).toHaveCount(NAMES.length);
+    await expect(tab(page, 'GIPHY')).toBeFocused();
+    await expect(picks(page)).toHaveCount(0);
+    await tab(page, 'KLIPY').click();
+    await expectPicks(page, NAMES);
+  });
+
+  test('offline the mark of GIPHY still shows', async ({ page, context }) => {
+    await page.goto('/');
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => {}));
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+    await context.setOffline(true);
+    await openSearch(page);
+    await tab(page, 'GIPHY').click();
+    await expectDrawn(mark(page));
+  });
+});
+
 test.describe('next to a photo', () => {
   async function pickPhoto(page: Page) {
     const opening = page.waitForEvent('filechooser');
@@ -643,9 +814,16 @@ test.describe('during a round', () => {
   const gifs = klipySearch.data.data.map(describeGif);
   const [ORANGE, BLEH, HAPPY] = gifs;
   type Gif = (typeof gifs)[number];
+  const CAT_NO: Gif = {
+    media: GIPHY_FIRST,
+    video: giphySearch.data[0].images.fixed_height.mp4,
+    image: giphySearch.data[0].images.fixed_height.webp,
+    still: giphySearch.data[0].images.fixed_height_still.url,
+  };
   type Cards = Record<string, Gif | null>; // by the text of the card; null for one without media
 
   const TWO: Cards = { kucing: ORANGE, oren: BLEH };
+  const BOTH: Cards = { kucing: ORANGE, enggak: CAT_NO };
   const EIGHT: Cards = Object.fromEntries(MANY.map((item, i) => [`kartu ${i}`, describeGif(item)]));
   const PHONE = { viewport: { width: 844, height: 292 }, hasTouch: true, isMobile: true };
 
@@ -653,6 +831,9 @@ test.describe('during a round', () => {
   const place = (page: Page) => video(page).locator('..'); // what the stage shows and hides
   const image = (page: Page) => stage(page).locator('img');
   const source = (page: Page) => stage(page).getByText('KLIPY', { exact: true });
+  // Not found by its role: on the stage it is not read out.
+  const stageMark = (page: Page) => stage(page).getByAltText('Powered by GIPHY', { exact: true });
+  const poster = (page: Page) => stage(page).getByText(/^oleh /);
 
   test.beforeEach(({ klipy }) => {
     klipy.items = 'asked';
@@ -729,10 +910,10 @@ test.describe('during a round', () => {
     await expect.poll(async () => (await stateOf(video(page))).currentTime).not.toBe(currentTime);
   }
 
-  /** `picture` is left of the text with the name of the provider under it, all inside the stage. */
-  async function expectBeside(page: Page, picture: Locator) {
-    await expect(source(page)).toBeVisible();
-    const [whole, left, text, name] = await Promise.all([stage(page), picture, card(page), source(page)].map(boxOf));
+  /** `picture` is left of the text with `credit`, the name of the provider, under it, all inside the stage. */
+  async function expectBeside(page: Page, picture: Locator, credit = source(page)) {
+    await expect(credit).toBeVisible();
+    const [whole, left, text, name] = await Promise.all([stage(page), picture, card(page), credit].map(boxOf));
     const middle = whole.x + whole.width / 2;
     expect(left.x).toBeGreaterThanOrEqual(whole.x);
     expect(left.x + left.width).toBeLessThanOrEqual(middle);
@@ -827,6 +1008,57 @@ test.describe('during a round', () => {
         expect(read).toContain(text);
         expect(read).not.toContain('video');
         expect(read).not.toContain('KLIPY');
+      });
+
+      test('GIPHY has its mark and the name of the poster under a clip, KLIPY has neither', async ({ page, klipy, giphy }) => {
+        await openDeck(page, BOTH);
+        let text = await playFirst(page);
+        for (let n = 0; n < 2; n++) {
+          if (n > 0) text = await nextCard(page);
+          await expectPlaying(page, gifOf(BOTH, text));
+          if (text === 'kucing') {
+            await expectBeside(page, video(page));
+            await expect(stageMark(page)).toHaveCount(0);
+            await expect(poster(page)).toHaveCount(0);
+            continue;
+          }
+          await expectBeside(page, video(page), stageMark(page));
+          await expectDrawn(stageMark(page));
+          await expect(source(page)).toHaveCount(0);
+          await expect(poster(page)).toHaveText('oleh buxxi');
+          const [logo, by] = [await boxOf(stageMark(page)), await boxOf(poster(page))];
+          expect(logo.width).toBeGreaterThanOrEqual(100);
+          expect(logo.width / logo.height).toBeCloseTo(641 / 136, 1);
+          expect(by.x).toBeGreaterThan(logo.x + logo.width);
+          expect(await poster(page).evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+          expect(await stage(page).ariaSnapshot()).not.toMatch(/GIPHY|buxxi/);
+        }
+        await answer(page);
+        await expectTotals(page, 2, 0, 0);
+        await expect(page.getByText('GIF dari KLIPY dan GIPHY', { exact: true })).toBeVisible();
+        await expectDrawn(mark(page));
+        expect(klipy.lookups.map(({ searchParams }) => searchParams.get('ids'))).toEqual([ORANGE.media.id]);
+        expect(giphy.lookups.map(({ searchParams }) => Object.fromEntries(searchParams))).toEqual([
+          { api_key: expect.any(String), ids: CAT_NO.media.id },
+        ]);
+      });
+
+      test('a long name of a poster is cut off beside the mark, also under an image', async ({ page, giphy }) => {
+        const [item] = giphyByIds.data;
+        const user = { ...item.user, display_name: 'nama yang panjang banget '.repeat(3).slice(0, 60) };
+        giphy.items = { ...giphyByIds, data: [{ ...item, user }] };
+        await page.route('https://*.giphy.com/**/*.mp4', (route) =>
+          route.fulfill({ headers: withCors('video/mp4'), body: 'bukan video' }),
+        );
+        await openDeck(page, { enggak: CAT_NO });
+        await playFirst(page);
+        await expectDrawn(image(page).first());
+        await expect(image(page).first()).toHaveAttribute('src', CAT_NO.image);
+        await expectBeside(page, image(page).first(), stageMark(page));
+        await expectBeside(page, image(page).first(), poster(page));
+        const [logo, by] = [await boxOf(stageMark(page)), await boxOf(poster(page))];
+        expect(by.x).toBeGreaterThan(logo.x + logo.width);
+        expect(by.y + by.height).toBeLessThanOrEqual(logo.y + logo.height);
       });
 
       test('the image takes the place of a clip that does not play', async ({ page }) => {
@@ -1299,6 +1531,7 @@ test.describe('during a round', () => {
       await button(page, 'udahan').click();
       await expectTotals(page, 0, 0, 0);
       await expect(line).toHaveCount(text === 'kucing' ? 1 : 0);
+      await expect(mark(page)).toHaveCount(0);
       await button(page, 'main lagi').click();
     }
   });

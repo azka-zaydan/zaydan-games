@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { randomId } from '../core/deck/random';
-  import type { CardMedia, GifProvider } from '../core/deck/types';
+  import type { CardMedia } from '../core/deck/types';
   import type { Clip } from '../core/media/gif';
   import type { Credit } from '../core/media/types';
   import type { Candidate } from '../core/media/wiki';
@@ -32,11 +32,9 @@
   // The editor cannot be left while a picture is being prepared, so a download that hangs has to end.
   const DOWNLOAD_MS = 30_000;
 
-  const GIF_SEARCHES: readonly GifProvider[] = ['klipy']; // where GIFs can be searched for
-
   const { media, text, pictures, idPrefix, onchange, onbusy }: Props = $props();
 
-  const offersGifs = $derived(pictures.gifs?.providers.includes('klipy') ?? false);
+  const offersGifs = $derived((pictures.gifs?.providers.length ?? 0) > 0);
 
   // On an iPhone the picker offers the camera by itself.
   const camera = isAndroid();
@@ -132,7 +130,7 @@
   async function openSearch(search: Search): Promise<void> {
     searching = search;
     await tick();
-    document.getElementById(`${idPrefix}-${search}-query`)?.focus();
+    searchPanel?.querySelector('input')?.focus(); // of the first tab, when there are tabs
   }
 
   async function closeSearch(): Promise<void> {
@@ -227,7 +225,7 @@
         {idPrefix}
         {text}
         gifs={pictures.gifs}
-        providers={GIF_SEARCHES}
+        providers={pictures.gifs.providers}
         onpick={chooseGif}
         onclose={closeSearch}
       />

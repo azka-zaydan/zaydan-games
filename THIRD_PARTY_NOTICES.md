@@ -17,3 +17,7 @@ The fonts are served unmodified from the `@fontsource` packages. Development too
 ## Pictures
 
 The pictures under `public/preset-img/` come from [Wikimedia Commons](https://commons.wikimedia.org). Each is by the author and under the license listed for it in [`src/presets/photos.json`](src/presets/photos.json) and on the site's `/kredit/` page. They were resized and converted to WebP.
+
+## GIFs
+
+The GIFs that players add to their cards are served by [KLIPY](https://klipy.com) and [GIPHY](https://giphy.com) and are not part of this repository. The names and marks of KLIPY and GIPHY, including the "Powered by GIPHY" images under `public/brand/giphy/`, belong to their respective owners and are used here only to credit them. They are covered neither by the MIT License nor by the content notice. This project is not affiliated with, sponsored by or endorsed by either.

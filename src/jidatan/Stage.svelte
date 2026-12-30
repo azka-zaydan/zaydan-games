@@ -21,6 +21,7 @@
   import type { ClipOutcome, ClipPlayer } from './clip-player';
   import { onVisibility } from './devices';
   import { fitText } from './fit-text';
+  import GiphyMark from './GiphyMark.svelte';
 
   interface Props {
     play: PlayState;
@@ -85,6 +86,7 @@
   // `kilas` still has the card, and shows nothing of it.
   const onCard = $derived(phase.name === 'kartu' || phase.name === 'jawaban');
   const gif = $derived(onCard && visual?.kind === 'clip' ? visual : null);
+  const fromGiphy = $derived(gif?.clip.provider === 'giphy');
   let refused = $state(untrack(() => clipPlayer.refused)); // no video starts here any more
   let unplayable = $state<string | null>(null); // the clip that turned out not to run
   const clip = $derived(gif?.moving && !refused && gif.clip.video !== unplayable ? gif.clip.video : null);
@@ -215,8 +217,8 @@
   const TITLE_UNDER_TURN = 'font-display text-[min(12cqh,10cqw)] leading-none font-semibold';
   // Descenders reach below a line this tight; the padding keeps them inside the measured box.
   const FITTED = 'w-full pb-[0.1em] text-center font-display leading-[1.05] font-semibold text-balance';
-  // The line under a GIF, and the room for it: with the same text size, both are as high.
-  const SOURCE = `h-[1.5em] leading-[1.5] ${SMALL}`;
+  // The line under a GIF, which has `--source` for its height: with the same text size, the room for it is as high.
+  const SOURCE = `col-start-1 row-start-1 self-end font-mono leading-[1.5] text-muted ${SMALL}`;
   const PILL = `min-h-13 cursor-pointer rounded-full border px-[max(1.25rem,3cqw)] py-[1.5cqh] font-mono whitespace-nowrap ${MEDIUM}`;
 </script>
 
@@ -248,7 +250,7 @@
   ></button>
 {/snippet}
 
-<div class="stage" data-phase={phase.name} data-rotation={rotation} data-tone={tone}>
+<div class="stage" data-phase={phase.name} data-rotation={rotation} data-tone={tone} style:--source={fromGiphy ? '2.25em' : '1.5em'}>
   {#if phase.name === 'siap' || phase.name === 'jeda' || phase.name === 'jawaban'}
     {@render tapAnywhere()}
   {/if}
@@ -278,7 +280,7 @@
       {@attach borrowVideo}
       class={[
         'pointer-events-none absolute top-0 left-0 col-start-1 col-end-2 row-start-2 row-end-3',
-        'h-[calc(100%-1.5em)] w-[calc(50%-1.5cqw)] *:size-full *:object-contain',
+        'h-[calc(100%-var(--source))] w-[calc(50%-1.5cqw)] *:size-full *:object-contain',
         SMALL,
         !clipRuns && 'opacity-0',
       ]}
@@ -342,7 +344,7 @@
               draggable="false"
               class={[
                 'col-start-1 row-start-1 size-full min-h-0 min-w-0 object-contain',
-                gif !== null && ['pb-[1.5em]', SMALL],
+                gif !== null && ['pb-(--source)', SMALL],
                 !pictureLoaded && 'hidden',
               ]}
               onload={onImage}
@@ -351,9 +353,21 @@
           {/if}
           {#if gif !== null && beside}
             <!-- Not read out after every card: the recap names the provider. -->
-            <p aria-hidden="true" class={['col-start-1 row-start-1 self-end font-mono text-muted', SOURCE]}>
-              {t(`gif.provider.${gif.clip.provider}`)}
-            </p>
+            {#if fromGiphy}
+              <!-- Where the name has no room beside the mark it goes under it, and both reach up into the room of the
+                clip: a column that narrow is far higher than the clip in it. -->
+              <div
+                aria-hidden="true"
+                class={['flex min-h-(--source) min-w-0 flex-wrap items-center gap-x-[1em] gap-y-[0.5em] pt-[0.5em] text-left', SOURCE]}
+              >
+                <GiphyMark on={tone === 'paper' || tone === 'lime' ? 'light' : 'dark'} class="w-[max(8em,100px)]" />
+                {#if gif.clip.by !== ''}
+                  <p class="min-w-0 grow basis-[10ch] truncate">{t('play.gif.by', { by: gif.clip.by })}</p>
+                {/if}
+              </div>
+            {:else}
+              <p aria-hidden="true" class={['h-(--source)', SOURCE]}>{t(`gif.provider.${gif.clip.provider}`)}</p>
+            {/if}
           {/if}
           <div
             class={['row-start-1 flex min-h-0 min-w-0 flex-col items-center justify-center', beside && 'col-start-2']}
