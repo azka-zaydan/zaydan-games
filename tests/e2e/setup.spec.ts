@@ -70,7 +70,7 @@ test('choices survive a reload', async ({ page }) => {
   await deck(page, /Jalanan/).check();
   await openSettings(page);
   await page.getByRole('radio', { name: 'tanpa timer' }).check();
-  await page.getByRole('checkbox', { name: 'suara', exact: true }).uncheck();
+  await page.getByRole('checkbox', { name: 'suara' }).uncheck();
   await expect(summary(page)).toContainText(NO_TIMER_NO_SOUND);
   await expect.poll(() => stored(page, 'jidatan.settings')).toMatchObject({ secondsPerCard: null, sound: false });
   await expect.poll(() => stored(page, 'jidatan.decks')).toHaveLength(2);
@@ -256,13 +256,21 @@ test('every deck shows a few of its cards', async ({ page }) => {
   for (const preset of PRESETS) {
     const sample = deckRows(page).filter({ hasText: preset.name }).locator('[data-sample]');
     await expect(sample).toHaveCount(1);
-    await expect(sample).toHaveText(/ · dll\.$/);
-    const shown = (await sample.innerText()).replace(/ · dll\.$/, '').split(' · ');
+    // The space before each dot does not break, so no line starts with a dot.
+    const shown = (await sample.innerText()).split('\u00a0· ');
+    expect(shown.pop()).toBe('dll.');
     expect(shown.length).toBeGreaterThanOrEqual(2);
     expect(shown.length).toBeLessThanOrEqual(5);
     const texts = preset.cards.map((card) => card.text);
     for (const text of shown) expect(texts).toContain(text);
   }
+});
+
+test('a deck is named without its cards, which describe it', async ({ page }) => {
+  await page.goto('/jidatan/');
+  const jajan = deck(page, /^Jajan Mulu/);
+  await expect(jajan).toHaveAccessibleName(/^Jajan Mulu \d+ kartu \S+$/);
+  await expect(jajan).toHaveAccessibleDescription(/dll\.$/);
 });
 
 test('a click on the cards ticks the deck', async ({ page }) => {

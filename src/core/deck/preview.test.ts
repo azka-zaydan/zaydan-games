@@ -18,6 +18,10 @@ describe('previewCards', () => {
     expect(previewCards(thirtyOfLength(20), createRng(1))).toHaveLength(3);
   });
 
+  it('fills the line up to its last character', () => {
+    expect(previewCards(thirtyOfLength(16), createRng(1))).toHaveLength(4);
+  });
+
   it('always takes two, however long they are', () => {
     expect(previewCards(thirtyOfLength(40), createRng(1))).toHaveLength(2);
   });

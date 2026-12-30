@@ -41,7 +41,7 @@
 
   function sampleLine(deck: Deck): string {
     const shown = previewCards(deck.cards, createRng(seed));
-    const cards = shown.join(' · ');
+    const cards = shown.join('\u00a0· '); // the space that does not break keeps a dot off the start of a line
     return shown.length < deck.cards.length ? t('setup.sample.more', { cards }) : cards;
   }
 </script>
@@ -76,10 +76,15 @@
             value={deck.id}
             bind:group={picked}
             onchange={onpick}
+            aria-labelledby="deck-{deck.id}-name"
+            aria-describedby={sample ? `deck-${deck.id}-sample` : undefined}
             class="size-5 shrink-0 scroll-mb-40 cursor-pointer accent-cobalt"
           />
           <span class="flex min-w-0 flex-1 flex-col gap-1">
-            <span class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+            <span
+              id="deck-{deck.id}-name"
+              class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4"
+            >
               <span
                 class="font-display text-2xl leading-tight font-medium group-hover:text-cobalt group-has-checked:text-cobalt"
               >
@@ -91,7 +96,9 @@
               </span>
             </span>
             {#if sample}
-              <span data-sample class="text-sm leading-snug text-pretty text-muted">{sample}</span>
+              <span id="deck-{deck.id}-sample" data-sample class="text-sm leading-snug text-pretty text-muted">
+                {sample}
+              </span>
             {/if}
           </span>
         </label>
