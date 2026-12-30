@@ -1,6 +1,7 @@
 <script lang="ts">
   import { OWN_PREFIX, newDeck, uniqueName } from '../core/deck/edit';
   import { randomId } from '../core/deck/random';
+  import { LAST_ROUND_ID, isLastRound, keptRound, swapPick } from '../core/deck/round';
   import type { Deck } from '../core/deck/types';
   import type { Flip } from '../core/play/stage';
   import { DEFAULT_SETTINGS, type CardsEach, type Settings } from '../core/settings';
@@ -57,6 +58,7 @@
   });
   let own = $state.raw<LibraryState>(library.state());
   const decks = $derived([...own.decks, ...PRESETS]);
+  const lastRound = $derived(own.decks.find(isLastRound) ?? null);
   const pickedDecks = $derived(decks.filter((deck) => picked.includes(deck.id)));
   const pickedCards = $derived(pickedDecks.reduce((sum, deck) => sum + deck.cards.length, 0));
   // The deck the editor was opened on, and whether it was made for that.
@@ -69,6 +71,10 @@
   let entering = $state(false); // past the names, at the secret cards
   // The secret cards of the session about to start, once everyone has written theirs.
   let secretDeck: Deck | null = null;
+  // The stored round that `secretDeck` took the place of without keeping it, for when writing is called off.
+  let replaced: Deck | null = null;
+  let wrote = $state(false); // the session was started with cards its players wrote
+  let keptName = $state<string | null>(null); // what the round was saved as from the recap
 
   let nudging = $state(false);
   // Counts as seen until the stored answer is in, so that nobody waits for it.
@@ -213,15 +219,45 @@
     keepSettings();
   }
 
+  /** Saves the stored last round as a deck of its own, ticked if the round was; that deck's id. */
+  function copyLastRound(): string | null {
+    if (lastRound === null) return null;
+    const taken = own.decks.filter((deck) => !isLastRound(deck)).map((deck) => deck.name);
+    const name = uniqueName(t('round.keptName', { date: dayName(lastRound.createdAt) }), taken);
+    const kept = keptRound(lastRound, OWN_PREFIX + randomId(), name, Date.now());
+    void library.put(kept);
+    const next = swapPick(picked, LAST_ROUND_ID, kept.id);
+    if (next !== picked) pick([...next]);
+    return kept.id;
+  }
+
+  /** What "simpen" does: the round moves to its own deck, where no later round reaches it. */
+  function keepLastRound(): string | null {
+    const id = copyLastRound();
+    if (id !== null) void library.remove(LAST_ROUND_ID);
+    return id;
+  }
+
+  function keepFromRecap(): void {
+    const id = keepLastRound();
+    keptName = own.decks.find((deck) => deck.id === id)?.name ?? null;
+  }
+
   function keepSecretDeck(deck: Deck): Promise<boolean> {
+    // A ticked round was picked to be played, so it is kept before the new one overwrites it.
+    if (lastRound !== null) {
+      if (picked.includes(lastRound.id)) copyLastRound();
+      else replaced = lastRound;
+    }
     secretDeck = deck;
     return library.put(deck);
   }
 
   function cancelWriting(): void {
     runtime.close(); // also calls off a start that waits for the sensors
-    if (secretDeck !== null) void library.remove(secretDeck.id);
+    if (secretDeck !== null) void (replaced === null ? library.remove(secretDeck.id) : library.put(replaced));
     secretDeck = null;
+    replaced = null;
     entering = false;
   }
 
@@ -240,7 +276,10 @@
       // Until then the screen stays, also while the browser asks about the sensors. The recap leads back to the setup.
       naming = false;
       entering = false;
+      wrote = secretDeck !== null;
+      keptName = null;
       secretDeck = null;
+      replaced = null;
     });
     void saveLastGame('jidatan');
   }
@@ -264,7 +303,7 @@
     {players}
     cardsEach={settings.cardsEach}
     {pickedDecks}
-    ownNames={own.decks.map((deck) => deck.name)}
+    ownNames={own.decks.filter((deck) => !isLastRound(deck)).map((deck) => deck.name)}
     onwritten={keepSecretDeck}
     onstart={onceSettled(start)}
     oncancel={cancelWriting}
@@ -298,6 +337,7 @@
     onedit={(deck) => {
       editing = { deck, fresh: false };
     }}
+    onkeep={keepLastRound}
     onsettings={keepSettings}
     onstart={onceSettled(start)}
     onnext={onceSettled(() => {
@@ -308,6 +348,10 @@
   <Rekap
     session={play.session}
     writesCards={settings.cardsEach !== 0}
+    round={wrote ? lastRound : null}
+    {keptName}
+    failed={own.failed}
+    onkeep={keepFromRecap}
     onagain={(which) => void runtime.again(which)}
     onnewcards={writeAgain}
     onback={() => runtime.close()}

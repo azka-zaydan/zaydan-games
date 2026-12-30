@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import UpdateNotice from '../components/UpdateNotice.svelte';
   import { isPreset } from '../core/deck/edit';
   import { previewCards } from '../core/deck/preview';
   import { createRng, randomSeed } from '../core/deck/random';
+  import { isLastRound } from '../core/deck/round';
   import type { Deck } from '../core/deck/types';
   import type { Settings } from '../core/settings';
   import { t } from '../i18n';
@@ -20,6 +21,7 @@
     onpick: () => void; // the player changed `picked`
     oncreate: () => void;
     onedit: (deck: Deck) => void; // one of the player's own
+    onkeep: (round: Deck) => string | null; // saves the last round as a deck of its own; that deck's id
     onsettings: () => void; // the player changed `settings`
     onstart: () => void;
     onnext: () => void; // takes the place of `onstart` while the players have names
@@ -36,6 +38,7 @@
     onpick,
     oncreate,
     onedit,
+    onkeep,
     onsettings,
     onstart,
     onnext,
@@ -65,8 +68,17 @@
   // One seed for as long as the screen is open: the cards shown stay put, and the next visit shows others.
   const seed = randomSeed();
 
+  /** The button goes away with its row, so the focus moves to the same place on the deck it became. */
+  async function keep(round: Deck): Promise<void> {
+    const id = onkeep(round);
+    if (id === null) return;
+    await tick();
+    document.getElementById(`deck-${id}-edit`)?.focus();
+  }
+
   // The cards of an own deck are a secret, so only a built-in one gives any away.
   function sampleLine(deck: Deck): string | null {
+    if (isLastRound(deck)) return t('setup.round.note');
     if (!isPreset(deck)) return null;
     const shown = previewCards(deck.cards, createRng(seed));
     const cards = shown.join('\u00a0· '); // the space that does not break keeps a dot off the start of a line
@@ -138,14 +150,27 @@
       {#each ownDecks as deck (deck.id)}
         <li class="flex items-center gap-4 border-t border-hairline">
           {@render deckLabel(deck)}
-          <button
-            type="button"
-            aria-label={t('setup.edit.label', { name: deck.name })}
-            class="link-quiet min-w-11 shrink-0 scroll-mb-40 cursor-pointer justify-end"
-            onclick={() => onedit(deck)}
-          >
-            {t('setup.edit')}
-          </button>
+          <!-- The last round is never edited: the next one overwrites it. -->
+          {#if isLastRound(deck)}
+            <button
+              type="button"
+              aria-label={t('setup.round.keep.label', { name: deck.name })}
+              class="link-quiet min-w-11 shrink-0 scroll-mb-40 cursor-pointer justify-end"
+              onclick={() => keep(deck)}
+            >
+              {t('setup.round.keep')}
+            </button>
+          {:else}
+            <button
+              type="button"
+              id="deck-{deck.id}-edit"
+              aria-label={t('setup.edit.label', { name: deck.name })}
+              class="link-quiet min-w-11 shrink-0 scroll-mb-40 cursor-pointer justify-end"
+              onclick={() => onedit(deck)}
+            >
+              {t('setup.edit')}
+            </button>
+          {/if}
         </li>
       {/each}
     </ul>

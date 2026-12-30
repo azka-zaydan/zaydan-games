@@ -1,4 +1,6 @@
 import { type BrowserContext, type Page, expect } from '@playwright/test';
+import { LAST_ROUND_ID } from '../../src/core/deck/round';
+import type { Deck } from '../../src/core/deck/types';
 import { DB_NAME, STORES } from '../../src/data/db';
 import { PRESETS } from '../../src/presets';
 import {
@@ -35,6 +37,27 @@ function jajanMulu() {
   const deck = PRESETS.find((preset) => preset.name === 'Jajan Mulu');
   if (!deck) throw new Error('no such deck');
   return deck;
+}
+
+// Puts a deck straight into storage; the page must have opened its database already, and reads it on a reload.
+async function seedDeck(page: Page, deck: Deck) {
+  await page.evaluate(
+    ({ name, store, deck }) =>
+      new Promise<void>((resolve, reject) => {
+        const opening = indexedDB.open(name);
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const writing = opening.result.transaction(store, 'readwrite');
+          writing.objectStore(store).put(deck);
+          writing.onerror = () => reject(writing.error);
+          writing.oncomplete = () => {
+            opening.result.close();
+            resolve();
+          };
+        };
+      }),
+    { name: DB_NAME, store: STORES.decks, deck },
+  );
 }
 
 // The page as it starts, with its own decks and picks read from storage.
@@ -166,31 +189,57 @@ test('a refused card says why', async ({ page }) => {
 
 test('a full deck takes no more cards', async ({ page }) => {
   const cards = Array.from({ length: 300 }, (_, i) => ({ id: `c${i}`, text: `kartu ke-${i}` }));
-  const full = { id: 'deck:penuh', name: 'penuh', style: 'jelasin', createdAt: 1, updatedAt: 1, cards };
+  const full: Deck = { id: 'deck:penuh', name: 'penuh', style: 'jelasin', createdAt: 1, updatedAt: 1, cards };
   await openSetup(page);
-  await page.evaluate(
-    ({ name, store, deck }) =>
-      new Promise<void>((resolve, reject) => {
-        const opening = indexedDB.open(name);
-        opening.onerror = () => reject(opening.error);
-        opening.onsuccess = () => {
-          const writing = opening.result.transaction(store, 'readwrite');
-          writing.objectStore(store).put(deck);
-          writing.onerror = () => reject(writing.error);
-          writing.oncomplete = () => {
-            opening.result.close();
-            resolve();
-          };
-        };
-      }),
-    { name: DB_NAME, store: STORES.decks, deck: full },
-  );
+  await seedDeck(page, full);
   await reload(page);
   await button(page, 'ubah penuh').click();
   await newCard(page).fill('satu lagi');
   await newCard(page).press('Enter');
   await expect(page.getByRole('alert')).toHaveText('deck ini udah penuh, isinya 300 kartu.');
   await expect(cardCount(page, 300)).toBeVisible();
+});
+
+test('the last round can be kept from its row', async ({ page }) => {
+  const made = new Date('2026-01-01T10:00:00').getTime();
+  const cards = [
+    { id: 'a', text: 'rahasia satu', author: 'Ani' },
+    { id: 'b', text: 'rahasia dua', author: 'Budi' },
+  ];
+  const kept = 'main 1 Jan 2026';
+  await openSetup(page);
+  await seedDeck(page, {
+    id: LAST_ROUND_ID,
+    name: 'permainan terakhir',
+    style: 'jelasin',
+    createdAt: made,
+    updatedAt: made,
+    cards,
+  });
+  await reload(page);
+  const last = deckBox(page, /^permainan terakhir/);
+  await expect(last).toHaveAccessibleDescription('ketimpa kalo ada yang nulis kartu lagi.');
+  await expect(button(page, 'ubah permainan terakhir')).toHaveCount(0);
+  await last.check();
+
+  const keep = button(page, 'simpen permainan terakhir jadi deck');
+  await expect(keep).toHaveText('simpen');
+  const box = await boxOf(keep);
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  await keep.click();
+
+  await expect(button(page, `ubah ${kept}`)).toBeFocused();
+  await expect(ownRows(page)).toHaveCount(1);
+  await expect(ownRows(page)).toContainText('2 kartu');
+  await expect(deckBox(page, new RegExp(`^${kept}`))).toBeChecked();
+  await expect(deckBox(page, new RegExp(`^${kept}`))).toHaveAccessibleDescription('');
+  expect(await page.content()).not.toMatch(/rahasia (satu|dua)/);
+
+  await reload(page);
+  await expect(ownRows(page)).toHaveCount(1);
+  await expect(ownRows(page)).toContainText(kept);
+  await expect(ownRows(page)).toContainText('2 kartu');
+  await expect(deckBox(page, new RegExp(`^${kept}`))).toBeChecked();
 });
 
 test('leaving adds the card that is still being typed', async ({ page }) => {

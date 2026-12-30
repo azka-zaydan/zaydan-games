@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import type { Deck } from '../core/deck/types';
   import { unseenCount } from '../core/play/view';
   import { unguessed, type SessionState } from '../core/session/machine';
   import { scoreboard, tally, type Outcome } from '../core/session/results';
@@ -8,17 +9,29 @@
   interface Props {
     session: SessionState;
     writesCards: boolean; // players with names write cards of their own
+    round: Deck | null; // where the cards written for this session are, while another round can overwrite them
+    keptName: string | null; // the deck they were saved as
+    failed: boolean; // the latest change to an own deck was not saved
+    onkeep: () => void;
     onagain: (which: 'all' | 'unguessed') => void;
     onnewcards: () => void;
     onback: () => void;
   }
 
-  const { session, writesCards, onagain, onnewcards, onback }: Props = $props();
+  const { session, writesCards, round, keptName, failed, onagain, onnewcards, onback, onkeep }: Props = $props();
 
   let title: HTMLElement;
+  let keptLine = $state<HTMLElement>();
 
   // The stage is gone, and the focus with it.
   onMount(() => title.focus({ preventScroll: true }));
+
+  /** The button goes away with the tap, so the focus moves to the line that takes its place. */
+  async function keep(): Promise<void> {
+    onkeep();
+    await tick();
+    keptLine?.focus();
+  }
 
   const totals = $derived.by(() => {
     const { benar, lewat, waktuAbis } = tally(session.results);
@@ -109,6 +122,28 @@
       <p class="mt-4 font-mono text-sm text-muted">{t('rekap.unseen', { n: unseen })}</p>
     {/if}
   </div>
+
+  {#if keptName !== null || round !== null || failed}
+    <div class="mb-8 flex flex-col gap-3">
+      {#if keptName !== null}
+        <p bind:this={keptLine} role="status" tabindex="-1" class="leading-relaxed text-pretty wrap-anywhere">
+          {t('rekap.round.kept', { name: keptName })}
+        </p>
+      {:else if round !== null}
+        <p class="leading-relaxed text-pretty wrap-anywhere">{t('rekap.round', { name: round.name })}</p>
+        <button
+          type="button"
+          class="min-h-12 cursor-pointer self-start rounded-md border border-ink px-3 sm:px-4 font-mono text-sm hover:bg-ink hover:text-paper"
+          onclick={keep}
+        >
+          {t('rekap.round.keep')}
+        </button>
+      {/if}
+      {#if failed}
+        <p role="alert" class="text-sm leading-relaxed text-pretty">{t('setup.own.failed')}</p>
+      {/if}
+    </div>
+  {/if}
 
   <div
     class="sticky bottom-0 mt-auto flex flex-wrap items-center gap-2 border-t border-ink bg-paper pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"

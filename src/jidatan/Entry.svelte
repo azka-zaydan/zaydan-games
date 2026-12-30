@@ -1,18 +1,18 @@
 <script lang="ts">
-  import { DECK_CARDS_MAX, OWN_PREFIX, addCard, newDeck, uniqueName, type CardError } from '../core/deck/edit';
+  import { DECK_CARDS_MAX, addCard, newDeck, uniqueName, type CardError } from '../core/deck/edit';
   import { randomId } from '../core/deck/random';
+  import { LAST_ROUND_ID } from '../core/deck/round';
   import type { Deck } from '../core/deck/types';
   import { CARD_TEXT_MAX } from '../core/deck/validate';
   import { outlook } from '../core/session/outlook';
   import type { CardsEach } from '../core/settings';
   import { t } from '../i18n';
-  import { dayName } from './names';
 
   interface Props {
     players: readonly string[]; // in turn order
     cardsEach: CardsEach;
     pickedDecks: readonly Deck[]; // they play along with what is written
-    ownNames: readonly string[]; // of the player's own decks
+    ownNames: readonly string[]; // of the player's own decks, the round about to be replaced left out
     onwritten: (deck: Deck) => Promise<boolean>; // everyone has written; whether the deck was saved
     onstart: () => void;
     oncancel: () => void;
@@ -21,7 +21,7 @@
   const { players, cardsEach, pickedDecks, ownNames, onwritten, onstart, oncancel }: Props = $props();
 
   // What was written so far. It gets its name when it is complete, and is never drawn.
-  let deck = $state.raw(newDeck(OWN_PREFIX + randomId(), '', 'jelasin', Date.now()));
+  let deck = $state.raw(newDeck(LAST_ROUND_ID, '', 'jelasin', Date.now()));
   let turn = $state(0);
   let count = $state(0); // cards the player of this turn has written
   let holding = $state(false); // that player has taken the phone
@@ -63,7 +63,7 @@
   }
 
   function finish(): void {
-    const name = uniqueName(t('entry.deckName', { date: dayName(Date.now()) }), ownNames);
+    const name = uniqueName(t('round.name'), ownNames);
     deck = { ...deck, name };
     void onwritten(deck).then((saved) => {
       failed = !saved;

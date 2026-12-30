@@ -395,11 +395,15 @@ test.describe('names that load late', () => {
 test.describe('secret cards', () => {
   const ANI = ['rahasia a1', 'rahasia a2', 'rahasia a3'];
   const BUDI = ['rahasia b1', 'rahasia b2', 'rahasia b3'];
-  const WRITTEN = 'main 1 Jan 2026'; // the name of the deck, by the clock of `openSetup`
+  const CITRA = ['rahasia c1', 'rahasia c2', 'rahasia c3'];
+  const WRITTEN = 'permainan terakhir'; // the deck that holds what was written last
+  const KEPT = 'main 1 Jan 2026'; // that deck once it is kept, by the clock of `openSetup`
+  const NOTE = `kartu tulisan kalian ada di deck "${WRITTEN}". kalo ada yang nulis kartu lagi, deck itu ketimpa.`;
 
   const heading = (page: Page) => page.getByRole('heading', { level: 1 });
   const secretField = (page: Page) => page.getByRole('textbox', { name: 'kartu buat ditebak yang lain', exact: true });
   const ownRows = (page: Page) => page.getByRole('list', { name: 'deck lu', exact: true }).getByRole('listitem');
+  const ownRow = (page: Page, name: string) => ownRows(page).filter({ hasText: name });
 
   // From a fresh setup to the first hand-over screen: no deck ticked, three cards each.
   async function openEntry(page: Page) {
@@ -427,6 +431,32 @@ test.describe('secret cards', () => {
       await secretField(page).fill(text);
       await secretField(page).press('Enter');
     }
+  }
+
+  // From the last screen of the entry to the recap, without a card coming out.
+  async function playNone(page: Page) {
+    await goOn(page, 'mulai');
+    await expectPhase(page, 'siap');
+    await button(page, 'udahan').click();
+  }
+
+  // A round of Ani and Budi, played, and back on the setup.
+  async function playFirstRound(page: Page) {
+    await openEntry(page);
+    await writeCards(page, 'Ani', ANI);
+    await writeCards(page, 'Budi', BUDI);
+    await playNone(page);
+    await button(page, 'balik').click();
+  }
+
+  // From the setup to a new round with a third player, so it holds more cards than the first one.
+  async function writeSecondRound(page: Page) {
+    await goOn(page, 'lanjut');
+    await addPlayers(page, ['Citra']);
+    await goOn(page, 'lanjut');
+    await writeCards(page, 'Ani', ['lain a1', 'lain a2', 'lain a3']);
+    await writeCards(page, 'Budi', ['lain b1', 'lain b2', 'lain b3']);
+    await writeCards(page, 'Citra', CITRA);
   }
 
   // Neither in the text of the page nor in any attribute; what a field holds is checked apart from that.
@@ -480,6 +510,7 @@ test.describe('secret cards', () => {
     await expect(ownRows(page)).toContainText(WRITTEN);
     await expect(ownRows(page)).toContainText('6 kartu');
     await expect(deckBox(page, WRITTEN)).not.toBeChecked();
+    await expect(deckBox(page, WRITTEN)).toHaveAccessibleDescription('ketimpa kalo ada yang nulis kartu lagi.');
     await expectClosed(page, [...ANI, ...BUDI]);
 
     // It is an own deck like any other, also after a reload.
@@ -655,8 +686,101 @@ test.describe('secret cards', () => {
     await expect(heading(page)).toHaveText('siapa aja yang main');
     await expectNames(page, ['Ani', 'Budi']);
     await button(page, 'balik').click();
-    // Both rounds that were played are kept.
+    // The second round took the place of the first.
+    await expect(ownRows(page)).toHaveCount(1);
+  });
+
+  test('the next round replaces the written cards', async ({ page }) => {
+    await playFirstRound(page);
+    await expect(ownRows(page)).toHaveCount(1);
+    await expect(ownRow(page, WRITTEN)).toContainText('6 kartu');
+
+    await writeSecondRound(page);
+    await playNone(page);
+    await button(page, 'balik').click();
+    await expect(ownRows(page)).toHaveCount(1);
+    await expect(ownRow(page, WRITTEN)).toContainText('9 kartu');
+    await page.reload();
+    await expect(ownRows(page)).toHaveCount(1);
+    await expect(ownRow(page, WRITTEN)).toContainText('9 kartu');
+  });
+
+  test('the recap keeps the round as a deck', async ({ page }) => {
+    await openEntry(page);
+    await writeCards(page, 'Ani', ANI);
+    await writeCards(page, 'Budi', BUDI);
+    await playNone(page);
+    await expect(page.getByText(NOTE, { exact: true })).toBeVisible();
+    // No card came out, so nothing on this recap may give one away.
+    await expectClosed(page, [...ANI, ...BUDI]);
+
+    await button(page, 'simpen jadi deck').click();
+    const kept = page.getByRole('status').filter({ hasText: `kesimpen jadi deck "${KEPT}".` });
+    await expect(kept).toHaveText(`kesimpen jadi deck "${KEPT}".`);
+    await expect(kept).toBeFocused();
+    await expect(page.getByText(NOTE, { exact: true })).toHaveCount(0);
+    await expect(button(page, 'simpen jadi deck')).toHaveCount(0);
+
+    // Another turn with the same cards still says so, and starts at its heading.
+    await button(page, 'main lagi').click();
+    await button(page, 'udahan').click();
+    await expect(kept).toBeVisible();
+    await expect(heading(page)).toBeFocused();
+
+    await button(page, 'balik').click();
+    await expect(ownRows(page)).toHaveCount(1);
+    await expect(ownRow(page, KEPT)).toContainText('6 kartu');
+    await expect(button(page, `ubah ${KEPT}`)).toBeVisible();
+    await expectClosed(page, [...ANI, ...BUDI]);
+
+    // The next written round has its own note again, and the kept deck stays.
+    await writeSecondRound(page);
+    await playNone(page);
+    await expect(page.getByText(NOTE, { exact: true })).toBeVisible();
+    await expect(page.getByText(/^kesimpen jadi deck/)).toHaveCount(0);
+    await button(page, 'balik').click();
     await expect(ownRows(page)).toHaveCount(2);
+  });
+
+  test('a session without written cards says nothing of the last round', async ({ page }) => {
+    await playFirstRound(page);
+    await deckBox(page, /^permainan terakhir/).check();
+    await goOn(page, 'lanjut');
+    await cardsChoice(page, 'gak nulis').check();
+    await goOn(page, 'mulai');
+    await expectPhase(page, 'siap');
+    await button(page, 'udahan').click();
+    await expect(button(page, 'main lagi')).toBeVisible();
+    await expect(page.getByText(NOTE, { exact: true })).toHaveCount(0);
+    await expect(button(page, 'simpen jadi deck')).toHaveCount(0);
+  });
+
+  test('calling a round off brings the one before it back', async ({ page }) => {
+    await playFirstRound(page);
+    await writeSecondRound(page);
+    await expect(heading(page)).toHaveText('semua udah nulis');
+    await button(page, 'batal').click();
+    await button(page, 'balik').click();
+    await expect(ownRows(page)).toHaveCount(1);
+    await expect(ownRow(page, WRITTEN)).toContainText('6 kartu');
+    await page.reload();
+    await expect(ownRows(page)).toHaveCount(1);
+    await expect(ownRow(page, WRITTEN)).toContainText('6 kartu');
+  });
+
+  test('a ticked round is kept when the next one is written', async ({ page }) => {
+    await playFirstRound(page);
+    await deckBox(page, /^permainan terakhir/).check();
+    await writeSecondRound(page);
+    await expect(page.getByText('15 kartu siap dimainin', { exact: true })).toBeVisible();
+    await playNone(page);
+    await button(page, 'balik').click();
+    await expect(ownRows(page)).toHaveCount(2);
+    await expect(ownRow(page, KEPT)).toContainText('6 kartu');
+    await expect(deckBox(page, new RegExp(`^${KEPT}`))).toBeChecked();
+    await expect(ownRow(page, WRITTEN)).toContainText('9 kartu');
+    await expect(deckBox(page, /^permainan terakhir/)).not.toBeChecked();
+    await expectClosed(page, [...ANI, ...BUDI, ...CITRA]);
   });
 
   test('without writing there are no new cards to write', async ({ page }) => {
@@ -740,5 +864,7 @@ test.describe('secret cards', () => {
     await expectPhase(page, 'siap');
     await stage(page).click();
     expect(BUDI).toContain(await passCountdown(page));
+    await button(page, 'udahan').click();
+    await expect(page.getByRole('alert')).toHaveText('perubahan terakhir gagal kesimpen di perangkat ini.');
   });
 });

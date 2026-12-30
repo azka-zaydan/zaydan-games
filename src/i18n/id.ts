@@ -25,6 +25,9 @@ export const id = {
   'setup.edit.label': 'ubah {name}',
   'setup.cards': '{n} kartu',
   'setup.sample.more': '{cards}\u00a0· dll.',
+  'setup.round.note': 'ketimpa kalo ada yang nulis kartu lagi.',
+  'setup.round.keep': 'simpen',
+  'setup.round.keep.label': 'simpen {name} jadi deck',
   'setup.total': '{decks} deck · {cards} kartu',
   'setup.none': 'pilih deck dulu',
   'setup.none.named': 'belom ada deck. kartunya bisa dari pemain.',
@@ -105,7 +108,9 @@ export const id = {
   'entry.done.title': 'semua udah nulis',
   'entry.done.count': '{n} kartu siap dimainin',
   'entry.done.none': 'kartunya sama semua, jadi gak ada yang bisa nebak. batal, terus tulis ulang.',
-  'entry.deckName': 'main {date}',
+
+  'round.name': 'permainan terakhir',
+  'round.keptName': 'main {date}',
 
   'editor.back': 'balik',
   'editor.defaultName': 'deck {date}',
@@ -206,6 +211,9 @@ export const id = {
   'rekap.unguessed': 'yang belom ketebak aja',
   'rekap.newCards': 'isi kartu baru',
   'rekap.back': 'balik',
+  'rekap.round': 'kartu tulisan kalian ada di deck "{name}". kalo ada yang nulis kartu lagi, deck itu ketimpa.',
+  'rekap.round.keep': 'simpen jadi deck',
+  'rekap.round.kept': 'kesimpen jadi deck "{name}".',
 
   'notFound.title': 'halaman ini gak ada',
   'notFound.back': 'ke daftar game',
