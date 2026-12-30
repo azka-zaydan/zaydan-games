@@ -1,14 +1,24 @@
 // Ways to get something off this device. The browser allows them only while the tap that asked still counts, so
 // each one asks the browser before it waits for anything.
+import { isStandalone } from '../pwa/prompt';
+import { isIOS } from './platform';
+
+export type FileWay = 'share' | 'download';
+
+const REVOKE_MS = 60_000; // a browser may still be reading a file for a while after the tap
 
 export function canShareLinks(): boolean {
   return typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 }
 
 /** Called straight from a tap. 'cancelled' when the player closed the sheet. Never throws. */
-export async function shareLink(url: string): Promise<'sent' | 'cancelled' | 'failed'> {
+export function shareLink(url: string): Promise<'sent' | 'cancelled' | 'failed'> {
+  return share({ url });
+}
+
+async function share(data: ShareData): Promise<'sent' | 'cancelled' | 'failed'> {
   try {
-    await navigator.share({ url });
+    await navigator.share(data);
     return 'sent';
   } catch (error) {
     return error instanceof DOMException && error.name === 'AbortError' ? 'cancelled' : 'failed';
@@ -23,4 +33,39 @@ export async function copyText(text: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * How a file can leave this browser. The installed app on iOS cannot download, and the sheets of other systems do not
+ * take an archive.
+ */
+export function fileWays(): FileWay[] {
+  if (!isIOS()) return ['download'];
+  if (isStandalone()) return ['share'];
+  return canShareLinks() ? ['share', 'download'] : ['download'];
+}
+
+/** Each part becomes a Blob of its own, so that the browser need not hold one contiguous copy. */
+export function makeFile(name: string, parts: readonly Uint8Array[]): File {
+  // None of the parts lies in shared memory, which a Blob does not take; the type cannot tell.
+  const blobs = parts.map((part) => new Blob([part as Uint8Array<ArrayBuffer>]));
+  return new File(blobs, name, { type: 'application/zip' });
+}
+
+/** Called straight from a tap. 'cancelled' when the player closed the sheet. Never throws. */
+export function shareFile(file: File): Promise<'sent' | 'cancelled' | 'failed'> {
+  // Nothing next to the file: a title or a text would be sent as a message of its own.
+  return share({ files: [file] });
+}
+
+/** Called straight from a tap. */
+export function downloadFile(file: File): void {
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = file.name;
+  document.body.append(link); // some browsers ignore a link that is not in the page
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), REVOKE_MS);
 }

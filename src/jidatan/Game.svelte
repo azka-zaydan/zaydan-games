@@ -83,7 +83,8 @@
   const pickedCards = $derived(pickedDecks.reduce((sum, deck) => sum + deck.cards.length, 0));
   // The deck the editor was opened on, and whether it was made for that.
   let editing = $state.raw<{ deck: Deck; fresh: boolean } | null>(null);
-  const pictures = createPictures(browserMediaStore(), browserUrlMaker(), presetCredit, browserGifs());
+  const mediaStore = browserMediaStore();
+  const pictures = createPictures(mediaStore, browserUrlMaker(), presetCredit, browserGifs());
 
   // One for as long as the page is open: a phone lets a video start by itself only after a tap has played that very one.
   const video = createClipVideo();
@@ -516,6 +517,7 @@
     fresh={editing.fresh}
     failed={own.failed}
     {pictures}
+    loadMedia={mediaStore.load}
     onsave={saveDeck}
     ondiscard={(mediaId) => release([mediaId])}
     ondelete={deleteDeck}

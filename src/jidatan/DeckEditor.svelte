@@ -22,7 +22,7 @@
   import GifPoster from './GifPoster.svelte';
   import MediaCredit from './MediaCredit.svelte';
   import PhotoField from './PhotoField.svelte';
-  import type { Pictures } from './pictures';
+  import type { MediaStore, Pictures } from './pictures';
   import ProviderCredit from './ProviderCredit.svelte';
   import ShareDeck from './ShareDeck.svelte';
   import Thumbnail from './Thumbnail.svelte';
@@ -32,13 +32,14 @@
     fresh: boolean; // it was just made, and is not kept before it has a card
     failed: boolean; // the latest save did not work
     pictures: Pictures;
+    loadMedia: MediaStore['load']; // the stored pictures themselves, for a file with the deck
     onsave: (deck: Deck) => Promise<boolean>;
     ondiscard: (mediaId: string) => void; // a stored picture was picked and did not make it into the deck
     ondelete: () => void;
     onclose: () => void;
   }
 
-  const { opened, fresh, failed, pictures, onsave, ondiscard, ondelete, onclose }: Props = $props();
+  const { opened, fresh, failed, pictures, loadMedia, onsave, ondiscard, ondelete, onclose }: Props = $props();
 
   /** A card being written or changed. */
   interface Form {
@@ -530,7 +531,7 @@
   <div class="mt-8 mb-8 flex flex-wrap items-center justify-between gap-x-4 border-t border-hairline pt-2">
     {#if sharing}
       <div bind:this={shareSpot} class="w-full">
-        <ShareDeck {deck} {pictures} onclose={closeShare} />
+        <ShareDeck {deck} {pictures} {loadMedia} onclose={closeShare} />
       </div>
     {:else if deck.cards.length > 0}
       <button id="share" type="button" class={[QUIET, 'text-left']} onclick={() => (sharing = true)}>

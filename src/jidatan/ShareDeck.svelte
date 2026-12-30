@@ -1,21 +1,34 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
   import type { Deck } from '../core/deck/types';
+  import { mediaIds } from '../core/media/refs';
   import { pageAddress } from '../device/address';
   import { canDeflate } from '../device/deflate';
-  import { canShareLinks, copyText, shareLink } from '../device/hand-out';
+  import {
+    canShareLinks,
+    copyText,
+    downloadFile,
+    fileWays,
+    makeFile,
+    shareFile,
+    shareLink,
+    type FileWay,
+  } from '../device/hand-out';
   import { t } from '../i18n';
+  import { writeDeckFile, type WrittenFile } from './deck-file';
   import { browserLinks } from './devices';
-  import type { Pictures } from './pictures';
+  import { sizeName } from './names';
+  import type { MediaStore, Pictures } from './pictures';
   import { makeLink, type MadeLink } from './share';
 
   interface Props {
     deck: Deck; // stays the same while this is open: the editor closes it when the deck changes
     pictures: Pictures;
+    loadMedia: MediaStore['load'];
     onclose: () => void;
   }
 
-  const { deck, pictures, onclose }: Props = $props();
+  const { deck, pictures, loadMedia, onclose }: Props = $props();
 
   const sendable = canShareLinks();
 
@@ -23,8 +36,21 @@
   const made = $derived(link?.ok ? link : null);
   let outcome = $state<'copied' | 'copy-refused' | 'send-failed' | null>(null); // of the latest tap, when there is something to say
 
+  /** What became of "siapin file". Goes with the panel, and the file with it. */
+  type FileState =
+    | { ok: null; done: number; total: number } // it is being made
+    | { ok: true; file: File; left: number }
+    | Extract<WrittenFile, { ok: false }>;
+
+  const ways = fileWays();
+
+  let file = $state.raw<FileState | null>(null); // null until it is asked for
+  const ready = $derived(file?.ok ? file : null);
+  let fileOutcome = $state<'downloaded' | 'send-failed' | null>(null); // as `outcome`, for the file
+
   let panel: HTMLElement;
   let title: HTMLElement;
+  let fileTitle: HTMLElement;
   let field = $state<HTMLInputElement>();
 
   let gone = false; // the panel is closed
@@ -61,6 +87,42 @@
     field?.select();
   }
 
+  async function prepareFile(): Promise<void> {
+    file = { ok: null, done: 0, total: mediaIds(deck).length };
+    fileTitle.focus(); // the button that asked for it goes away
+    const made = await writeFile();
+    if (!gone) file = made;
+  }
+
+  async function writeFile(): Promise<Exclude<FileState, { ok: null }>> {
+    const written = await writeDeckFile(deck, {
+      load: async (mediaId) => {
+        if (gone) throw new Error('closed'); // so that nothing more is read for a file nobody waits for
+        return loadMedia(mediaId);
+      },
+      onProgress: (done, total) => {
+        file = { ok: null, done, total };
+      },
+    });
+    if (!written.ok) return written;
+    try {
+      return { ok: true, file: makeFile(written.name, written.parts), left: written.left };
+    } catch {
+      return { ok: false, reason: 'failed' }; // the browser has no room for it
+    }
+  }
+
+  async function handOut(way: FileWay, made: File): Promise<void> {
+    if (way === 'download') {
+      downloadFile(made);
+      fileOutcome = 'downloaded';
+      return;
+    }
+    const sent = await shareFile(made);
+    if (sent === 'failed') fileOutcome = 'send-failed';
+    else if (fileOutcome === 'send-failed') fileOutcome = null;
+  }
+
   const CLEAR_OF_BAR = 'scroll-mb-40';
   // The same, with room for the notes and the buttons under the title.
   const ROOM_FOR_PANEL = 'scroll-mb-80';
@@ -78,41 +140,88 @@
   >
     {t('share.title')}
   </h2>
-  <h3 class="mt-3 font-mono text-sm text-muted">{t('share.link.title')}</h3>
-  <p class={[LINE, 'text-muted']}>{t('share.link.note')}</p>
-  {#if made}
-    {#if made.left > 0}
-      <p class={LINE}>{t('share.link.left', { n: made.left })}</p>
-    {/if}
-    {#if made.long}
-      <p class={LINE}>{t('share.link.long', { n: made.url.length })}</p>
-    {/if}
-    <div class="mt-3 flex flex-wrap items-center gap-2">
-      {#if sendable}
-        <button type="button" class={BUTTON} onclick={() => send(made.url)}>{t('share.link.send')}</button>
+  <div role="group" aria-labelledby="share-link-title" class="mt-3">
+    <h3 id="share-link-title" class="font-mono text-sm text-muted">{t('share.link.title')}</h3>
+    <p class={[LINE, 'text-muted']}>{t('share.link.note')}</p>
+    {#if made}
+      {#if made.left > 0}
+        <p class={LINE}>{t('share.link.left', { n: made.left })}</p>
       {/if}
-      <button type="button" class={BUTTON} onclick={() => copy(made.url)}>{t('share.link.copy')}</button>
-    </div>
-    {#if outcome === 'send-failed'}
-      <p role="alert" class={LINE}>{t('share.link.sendFailed')}</p>
-    {:else if outcome === 'copy-refused'}
-      <p role="alert" class={LINE}>{t('share.link.manual')}</p>
-      <label for="share-link" class="mt-2 block font-mono text-sm text-muted">{t('share.link.field')}</label>
-      <input
-        id="share-link"
-        type="text"
-        readonly
-        bind:this={field}
-        value={made.url}
-        class={[CLEAR_OF_BAR, 'mt-2 min-h-12 w-full min-w-0 rounded-md border border-ink bg-card px-3']}
-      />
+      {#if made.long}
+        <p class={LINE}>{t('share.link.long', { n: made.url.length })}</p>
+      {/if}
+      <div class="mt-3 flex flex-wrap items-center gap-2">
+        {#if sendable}
+          <button type="button" class={BUTTON} onclick={() => send(made.url)}>{t('share.link.send')}</button>
+        {/if}
+        <button type="button" class={BUTTON} onclick={() => copy(made.url)}>{t('share.link.copy')}</button>
+      </div>
+      {#if outcome === 'send-failed'}
+        <p role="alert" class={LINE}>{t('share.link.sendFailed')}</p>
+      {:else if outcome === 'copy-refused'}
+        <p role="alert" class={LINE}>{t('share.link.manual')}</p>
+        <label for="share-link" class="mt-2 block font-mono text-sm text-muted">{t('share.link.field')}</label>
+        <input
+          id="share-link"
+          type="text"
+          readonly
+          bind:this={field}
+          value={made.url}
+          class={[CLEAR_OF_BAR, 'mt-2 min-h-12 w-full min-w-0 rounded-md border border-ink bg-card px-3']}
+        />
+      {/if}
+    {:else if link?.ok === false}
+      <p role="alert" class={LINE}>{t(link.reason === 'too-long' ? 'share.link.tooLong' : 'share.link.failed')}</p>
     {/if}
-  {:else if link?.ok === false}
-    <p role="alert" class={LINE}>{t(link.reason === 'too-long' ? 'share.link.tooLong' : 'share.link.failed')}</p>
-  {/if}
-  <!-- The live region stays in the page so that filling it gets announced. -->
-  <p role="status" class="mt-2 font-mono text-sm">
-    {link === null ? t('share.link.preparing') : outcome === 'copied' ? t('share.link.copied') : ''}
-  </p>
+    <!-- The live region stays in the page so that filling it gets announced. -->
+    <p role="status" class="mt-2 font-mono text-sm">
+      {link === null ? t('share.link.preparing') : outcome === 'copied' ? t('share.link.copied') : ''}
+    </p>
+  </div>
+  <div role="group" aria-labelledby="share-file-title" class="mt-6">
+    <h3
+      id="share-file-title"
+      bind:this={fileTitle}
+      tabindex="-1"
+      class={[ROOM_FOR_PANEL, 'font-mono text-sm text-muted']}
+    >
+      {t('share.file.title')}
+    </h3>
+    <p class={[LINE, 'text-muted']}>{t('share.file.note')}</p>
+    {#if file === null}
+      <button type="button" class={[BUTTON, 'mt-3']} onclick={prepareFile}>{t('share.file.make')}</button>
+    {:else if ready}
+      <div class="mt-3 flex flex-wrap items-center gap-2">
+        {#each ways as way (way)}
+          <button type="button" class={BUTTON} onclick={() => handOut(way, ready.file)}>
+            {t(way === 'share' ? 'share.file.send' : 'share.file.download')}
+          </button>
+        {/each}
+      </div>
+      {#if fileOutcome === 'send-failed'}
+        <p role="alert" class={LINE}>{t('share.file.sendFailed')}</p>
+      {/if}
+    {:else if file.ok === false}
+      <p role="alert" class={LINE}>{t(file.reason === 'too-big' ? 'share.file.tooBig' : 'share.file.failed')}</p>
+    {/if}
+    <div role="status" class="mt-2 font-mono text-sm wrap-anywhere">
+      {#if file?.ok === null}
+        <p>
+          {file.total > 0
+            ? t('share.file.making', { done: file.done, total: file.total })
+            : t('share.file.preparing')}
+        </p>
+      {:else if ready}
+        <p>
+          {fileOutcome === 'downloaded'
+            ? t('share.file.downloaded')
+            : t('share.file.ready', { name: ready.file.name, size: sizeName(ready.file.size) })}
+        </p>
+        {#if ready.left > 0}
+          <p class="mt-2">{t('share.file.left', { n: ready.left })}</p>
+        {/if}
+      {/if}
+    </div>
+  </div>
   <button type="button" class={QUIET} onclick={onclose}>{t('share.close')}</button>
 </div>

@@ -30,9 +30,37 @@ import {
 
 const CARDS = ['cilok', 'kuda lumping'];
 
+const IPHONE =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
+const ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36';
+
 const heading = (page: Page) => page.getByRole('heading', { name: 'bagiin deck ini', exact: true });
 const panel = (page: Page) => page.getByRole('group', { name: 'bagiin deck ini', exact: true });
+// The two ways to hand a deck out, each with a status of its own.
+const linkPart = (page: Page) => panel(page).getByRole('group', { name: 'lewat link', exact: true });
+const filePart = (page: Page) => panel(page).getByRole('group', { name: 'lewat file', exact: true });
 const linkField = (page: Page) => page.getByRole('textbox', { name: 'link deck', exact: true });
+
+function everything<T>(page: Page, store: string): Promise<T[]> {
+  return page.evaluate(
+    ({ name, store }) =>
+      new Promise<T[]>((resolve, reject) => {
+        const opening = indexedDB.open(name);
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const reading = opening.result.transaction(store).objectStore(store).getAll();
+          reading.onerror = () => reject(reading.error);
+          reading.onsuccess = () => {
+            opening.result.close();
+            resolve(reading.result);
+          };
+        };
+      }),
+    { name: DB_NAME, store },
+  );
+}
+const decksOf = (page: Page) => everything<Deck>(page, STORES.decks);
+const picturesOf = (page: Page) => everything<MediaRecord>(page, STORES.media);
 
 async function openPanel(page: Page, cards: readonly string[] = CARDS) {
   await openSetup(page);
@@ -54,7 +82,7 @@ test('copies a link that holds the deck', async ({ page, context }) => {
   await expect(button(page, 'bagiin')).toHaveCount(0);
   await expect(button(page, 'kirim link')).toHaveCount(0); // this browser has no sheet to share with
   await button(page, 'salin link').click();
-  await expect(panel(page).getByRole('status')).toHaveText('link kesalin');
+  await expect(linkPart(page).getByRole('status')).toHaveText('link kesalin');
   expectLink(page, await page.evaluate(() => navigator.clipboard.readText()));
 });
 
@@ -94,7 +122,7 @@ test.describe('with a sheet to share with', () => {
     page.evaluate((key): unknown[] => Reflect.get(window, key), name);
 
   async function expectSilence(page: Page) {
-    expect(await panel(page).getByRole('status').textContent()).toMatch(/^\s*$/);
+    expect((await panel(page).getByRole('status').allTextContents()).join('')).toMatch(/^\s*$/);
     expect(await panel(page).getByRole('alert').count()).toBe(0);
     expect(await listOf(page, 'copies')).toEqual([]);
   }
@@ -130,7 +158,7 @@ test.describe('with a sheet to share with', () => {
 
     // The line goes once the link got out in the other way.
     await button(page, 'salin link').click();
-    await expect(panel(page).getByRole('status')).toHaveText('link kesalin');
+    await expect(linkPart(page).getByRole('status')).toHaveText('link kesalin');
     await expect(panel(page).getByRole('alert')).toHaveCount(0);
     expect(await listOf(page, 'copies')).toHaveLength(1);
   });
@@ -224,7 +252,7 @@ test('says so when the browser cannot make a link', async ({ page }) => {
   await makeDeck(page, CARDS);
   await button(page, 'bagiin').click();
   await expect(panel(page).getByRole('alert')).toHaveText('gagal bikin link di browser ini. kirim sebagai file aja.');
-  await expect(panel(page).getByRole('button')).toHaveText(['tutup']);
+  await expect(panel(page).getByRole('button')).toHaveText(['siapin file', 'tutup']);
 });
 
 test('is not offered for a deck without cards', async ({ page }) => {
@@ -283,6 +311,195 @@ test('shows none of the cards', async ({ page }) => {
   for (const text of CARDS) await expect(panel(page)).not.toContainText(text);
 });
 
+test.describe('as a file', () => {
+  const READY = /^filenya siap: jidatan-deck-1-jan-2026\.zip, \d+ KB\.\s*$/;
+  const status = (page: Page) => filePart(page).getByRole('status');
+
+  /** The panel of a deck with a photo from the gallery and a card without a picture. */
+  async function openWithPhoto(page: Page) {
+    await openSetup(page);
+    await openNewDeck(page);
+    await addPhotoCard(page, 'kucing');
+    await newCard(page).fill('cilok');
+    await newCard(page).press('Enter');
+    await expect(cardCount(page, 2)).toBeVisible();
+    await expect.poll(async () => (await decksOf(page))[0]?.cards.length).toBe(2);
+    await button(page, 'bagiin').click();
+    await expect(heading(page)).toBeFocused();
+  }
+
+  /** The bytes of the only picture in storage. */
+  const storedPicture = (page: Page) =>
+    page.evaluate(
+      ({ name, store }) =>
+        new Promise<number[]>((resolve, reject) => {
+          const opening = indexedDB.open(name);
+          opening.onerror = () => reject(opening.error);
+          opening.onsuccess = () => {
+            const reading = opening.result.transaction(store).objectStore(store).getAll();
+            reading.onerror = () => reject(reading.error);
+            reading.onsuccess = () => {
+              opening.result.close();
+              resolve([...new Uint8Array(reading.result[0].bytes)]);
+            };
+          };
+        }),
+      { name: DB_NAME, store: STORES.media },
+    );
+
+  /** Writes down what is shared, and answers with the name of an error or without one. */
+  async function stubFileShare(page: Page, error: string | null = null) {
+    await page.addInitScript((name) => {
+      const shared: unknown[] = [];
+      Object.assign(window, { shared });
+      Reflect.set(navigator, 'share', async (data: ShareData) => {
+        const files = (data.files ?? []).map((file) => ({ name: file.name, type: file.type, size: file.size }));
+        shared.push({ keys: Object.keys(data), files });
+        if (name !== null) throw new DOMException('refused', name);
+      });
+    }, error);
+  }
+  const sharedFiles = (page: Page) => page.evaluate((): unknown => Reflect.get(window, 'shared'));
+
+  test('downloads the deck with its photo', async ({ page }) => {
+    await openWithPhoto(page);
+    await expect(filePart(page)).toContainText('semuanya ikut, termasuk foto dari galeri.');
+    await expect(filePart(page).getByRole('button')).toHaveText(['siapin file']);
+    await button(page, 'siapin file').click();
+    await expect(status(page)).toHaveText(READY);
+    await expect(filePart(page).getByRole('heading')).toBeFocused(); // the button that was tapped is gone
+    await expect(filePart(page).getByRole('button')).toHaveText(['unduh file']);
+    await expect(panel(page).locator('img')).toHaveCount(0);
+
+    const downloading = page.waitForEvent('download');
+    await button(page, 'unduh file').click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe('jidatan-deck-1-jan-2026.zip');
+    await expect(status(page)).toHaveText('filenya ada di folder unduhan. dari WhatsApp, kirim sebagai dokumen.');
+    await expect(button(page, 'unduh file')).toBeFocused();
+
+    const file = await readFile(await download.path());
+    expect(file.subarray(0, 4)).toEqual(Buffer.from('PK\x03\x04', 'latin1'));
+    const end = file.subarray(-22);
+    expect(end.subarray(0, 4)).toEqual(Buffer.from('PK\x05\x06', 'latin1'));
+    expect(end.readUInt16LE(10)).toBe(2); // the deck and its photo
+    expect(file.includes(Buffer.from(await storedPicture(page)))).toBe(true);
+  });
+
+  test('leaves out a photo that is gone from storage, and says so', async ({ page }) => {
+    await openWithPhoto(page);
+    await page.evaluate(
+      ({ name, store }) =>
+        new Promise<void>((resolve, reject) => {
+          const opening = indexedDB.open(name);
+          opening.onerror = () => reject(opening.error);
+          opening.onsuccess = () => {
+            const clearing = opening.result.transaction(store, 'readwrite');
+            clearing.objectStore(store).clear();
+            clearing.onerror = () => reject(clearing.error);
+            clearing.oncomplete = () => {
+              opening.result.close();
+              resolve();
+            };
+          };
+        }),
+      { name: DB_NAME, store: STORES.media },
+    );
+    await button(page, 'siapin file').click();
+    await expect(status(page).getByText('1 foto gak ikut karena gak kebaca.', { exact: true })).toBeVisible();
+    await expect(status(page).getByText(READY)).toBeVisible();
+    await expect(button(page, 'unduh file')).toBeVisible();
+  });
+
+  test('tells how far it is, and drops the file when the panel is closed', async ({ page, context }) => {
+    await openWithPhoto(page);
+    const release = await holdStore(context, STORES.media);
+    await button(page, 'siapin file').click();
+    await expect(status(page)).toHaveText('nyiapin file, foto 0 dari 1');
+    await expect(filePart(page).getByRole('button')).toHaveCount(0);
+    await button(page, 'tutup').click();
+    await expect(button(page, 'bagiin')).toBeFocused();
+    await release();
+    await button(page, 'bagiin').click();
+    await expect(button(page, 'siapin file')).toBeVisible();
+    await expect(status(page)).toHaveText('');
+  });
+
+  test('says when a file cannot be made', async ({ page }) => {
+    await page.addInitScript(() => {
+      Reflect.set(window, 'File', function () {
+        throw new RangeError('no memory');
+      });
+    });
+    await openPanel(page);
+    await button(page, 'siapin file').click();
+    await expect(filePart(page).getByRole('alert')).toHaveText('gagal bikin file.');
+    await expect(filePart(page).getByRole('button')).toHaveCount(0);
+    await expect(status(page)).toHaveText('');
+  });
+
+  test.describe('on an iPhone', () => {
+    test.use({ userAgent: IPHONE });
+
+    test('sends the file and nothing else', async ({ page }) => {
+      await stubFileShare(page);
+      await openWithPhoto(page);
+      await button(page, 'siapin file').click();
+      await expect(filePart(page).getByRole('button')).toHaveText(['kirim file', 'unduh file']);
+      await button(page, 'kirim file').click();
+      const file = { name: 'jidatan-deck-1-jan-2026.zip', type: 'application/zip', size: expect.any(Number) };
+      await expect.poll(() => sharedFiles(page)).toEqual([{ keys: ['files'], files: [file] }]);
+      await expect(panel(page).getByRole('alert')).toHaveCount(0);
+      await expect(status(page)).toHaveText(READY);
+    });
+
+    test('only sends in the installed app', async ({ page }) => {
+      await stubFileShare(page);
+      await page.addInitScript(() => Reflect.set(navigator, 'standalone', true));
+      await openPanel(page);
+      await button(page, 'siapin file').click();
+      await expect(filePart(page).getByRole('button')).toHaveText(['kirim file']);
+    });
+
+    test('says when the sheet does not work, and the buttons stay', async ({ page }) => {
+      await stubFileShare(page, 'NotAllowedError');
+      await openPanel(page);
+      await button(page, 'siapin file').click();
+      await button(page, 'kirim file').click();
+      await expect(filePart(page).getByRole('alert')).toHaveText('gagal ngirim dari sini.');
+      await expect(filePart(page).getByRole('button')).toHaveText(['kirim file', 'unduh file']);
+      await expect(button(page, 'kirim file')).toBeFocused();
+
+      // The line goes once the file got out in the other way.
+      const downloading = page.waitForEvent('download');
+      await button(page, 'unduh file').click();
+      await downloading;
+      await expect(filePart(page).getByRole('alert')).toHaveCount(0);
+    });
+
+    test('says nothing when the sheet is closed', async ({ page }) => {
+      await stubFileShare(page, 'AbortError');
+      await openPanel(page);
+      await button(page, 'siapin file').click();
+      await button(page, 'kirim file').click();
+      await expect.poll(() => sharedFiles(page)).toHaveLength(1);
+      await expect(status(page)).toHaveText(READY);
+      await expect(panel(page).getByRole('alert')).toHaveCount(0);
+    });
+  });
+
+  test.describe('on Android', () => {
+    test.use({ userAgent: ANDROID });
+
+    test('only downloads, also with a sheet to share with', async ({ page }) => {
+      await stubFileShare(page);
+      await openPanel(page);
+      await button(page, 'siapin file').click();
+      await expect(filePart(page).getByRole('button')).toHaveText(['unduh file']);
+    });
+  });
+});
+
 test.describe('taking a deck in', () => {
   const NAME = 'jajan pasar';
   const BROKEN = 'linknya rusak atau kepotong. minta dikirim ulang, atau minta file-nya.';
@@ -312,7 +529,7 @@ test.describe('taking a deck in', () => {
     const sender = await context.newPage();
     await openPanel(sender);
     await button(sender, 'salin link').click();
-    await expect(panel(sender).getByRole('status')).toHaveText('link kesalin');
+    await expect(linkPart(sender).getByRole('status')).toHaveText('link kesalin');
     const link = await sender.evaluate(() => navigator.clipboard.readText());
     await context.close();
     return link;
@@ -337,27 +554,6 @@ test.describe('taking a deck in', () => {
     await box(page).fill(text);
     await button(page, 'buka').click();
   }
-
-  function everything<T>(page: Page, store: string): Promise<T[]> {
-    return page.evaluate(
-      ({ name, store }) =>
-        new Promise<T[]>((resolve, reject) => {
-          const opening = indexedDB.open(name);
-          opening.onerror = () => reject(opening.error);
-          opening.onsuccess = () => {
-            const reading = opening.result.transaction(store).objectStore(store).getAll();
-            reading.onerror = () => reject(reading.error);
-            reading.onsuccess = () => {
-              opening.result.close();
-              resolve(reading.result);
-            };
-          };
-        }),
-      { name: DB_NAME, store },
-    );
-  }
-  const decksOf = (page: Page) => everything<Deck>(page, STORES.decks);
-  const picturesOf = (page: Page) => everything<MediaRecord>(page, STORES.media);
 
   async function expectNothingStored(page: Page) {
     await expect.poll(() => picturesOf(page)).toEqual([]);
@@ -692,10 +888,7 @@ test.describe('taking a deck in', () => {
   const SAFARI = /^deck ini bakal kesimpen di Safari\./;
 
   test.describe('on an iPhone', () => {
-    test.use({
-      userAgent:
-        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
-    });
+    test.use({ userAgent: IPHONE });
 
     test('says that Safari keeps the deck to itself, and copies the link for the app', async ({ page, context }) => {
       await context.grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -728,7 +921,7 @@ test.describe('taking a deck in', () => {
   });
 
   test.describe('on Android', () => {
-    test.use({ userAgent: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36' });
+    test.use({ userAgent: ANDROID });
 
     test('says nothing about Safari', async ({ page }) => {
       await openLink(page, await fragmentOf(PLAIN));
