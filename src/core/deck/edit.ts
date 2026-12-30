@@ -1,0 +1,81 @@
+import type { Card, Deck, PlayStyle } from './types';
+import { checkCardText, checkDeckName, isBlank, normalizeText, textKey } from './validate';
+
+export const DECK_CARDS_MAX = 300;
+export const PRESET_PREFIX = 'preset:';
+export const OWN_PREFIX = 'deck:';
+
+export function isPreset(deck: Deck): boolean {
+  return deck.id.startsWith(PRESET_PREFIX);
+}
+
+export type CardError = 'empty' | 'too-long' | 'duplicate' | 'full';
+export type NameError = 'empty' | 'too-long';
+export type DeckEdit<E> = { ok: true; deck: Deck } | { ok: false; reason: E };
+
+export function newDeck(id: string, name: string, style: PlayStyle, now: number): Deck {
+  return { id, name, style, createdAt: now, updatedAt: now, cards: [] };
+}
+
+export function addCard(
+  deck: Deck,
+  card: { id: string; text: string; author?: string },
+  now: number,
+): DeckEdit<CardError> {
+  if (deck.cards.length >= DECK_CARDS_MAX) return { ok: false, reason: 'full' };
+  const checked = checkCardText(card.text);
+  if (!checked.ok) return checked;
+  const author = normalizeText(card.author ?? '');
+  const added: Card = { id: card.id, text: checked.text, ...(isBlank(author) ? {} : { author }) };
+  if (isDuplicate(deck.cards, added)) return { ok: false, reason: 'duplicate' };
+  return { ok: true, deck: { ...deck, cards: [...deck.cards, added], updatedAt: now } };
+}
+
+export function changeCard(deck: Deck, cardId: string, text: string, now: number): DeckEdit<CardError> {
+  const card = deck.cards.find((c) => c.id === cardId);
+  if (!card) return { ok: true, deck };
+  const checked = checkCardText(text);
+  if (!checked.ok) return checked;
+  if (checked.text === card.text) return { ok: true, deck };
+  const changed: Card = { ...card, text: checked.text };
+  const others = deck.cards.filter((c) => c !== card);
+  if (isDuplicate(others, changed)) return { ok: false, reason: 'duplicate' };
+  return { ok: true, deck: { ...deck, cards: deck.cards.map((c) => (c === card ? changed : c)), updatedAt: now } };
+}
+
+export function removeCard(deck: Deck, cardId: string, now: number): Deck {
+  const cards = deck.cards.filter((c) => c.id !== cardId);
+  return cards.length === deck.cards.length ? deck : { ...deck, cards, updatedAt: now };
+}
+
+export function renameDeck(deck: Deck, name: string, now: number): DeckEdit<NameError> {
+  const checked = checkDeckName(name);
+  if (!checked.ok) return checked;
+  if (checked.text === deck.name) return { ok: true, deck };
+  return { ok: true, deck: { ...deck, name: checked.text, updatedAt: now } };
+}
+
+export function restyleDeck(deck: Deck, style: PlayStyle, now: number): Deck {
+  return style === deck.style ? deck : { ...deck, style, updatedAt: now };
+}
+
+/** Fills `deck` with the cards and the play style of `source`, each card under a new id and without an author. */
+export function copyCards(deck: Deck, source: Deck, newId: () => string, now: number): Deck {
+  if (deck.cards.length === 0 && source.cards.length === 0 && deck.style === source.style) return deck;
+  const cards = source.cards.map(({ text, media }): Card => ({ id: newId(), text, ...(media ? { media } : {}) }));
+  return { ...deck, style: source.style, cards, updatedAt: now };
+}
+
+/** `name`, or `name (2)`, `name (3)`... when taken; names are compared by `textKey`. */
+export function uniqueName(name: string, taken: readonly string[]): string {
+  const keys = new Set(taken.map(textKey));
+  let candidate = name;
+  for (let n = 2; keys.has(textKey(candidate)); n++) candidate = `${name} (${n})`;
+  return candidate;
+}
+
+/** The same text by the same author; two authors may each write it. */
+function isDuplicate(cards: readonly Card[], card: Card): boolean {
+  const key = textKey(card.text);
+  return cards.some((c) => c.author === card.author && textKey(c.text) === key);
+}

@@ -27,3 +27,8 @@ export function shuffle<T>(items: readonly T[], rng: Rng): T[] {
   }
   return result;
 }
+
+/** A new unique id (crypto.randomUUID). */
+export function randomId(): string {
+  return crypto.randomUUID();
+}
