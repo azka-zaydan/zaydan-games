@@ -1,6 +1,6 @@
 import { type CDPSession, type Page, expect } from '@playwright/test';
 import { landscapeAngles } from '../../src/core/tilt/synthetic';
-import { button, expectPhase, expectTotals, pickAndStart, readCard, test as base } from './play-support';
+import { expectTotals, pickAndStart, readCard, test as base } from './play-support';
 
 // These run in real time: a countdown takes 3 seconds and starts after the pose is held for 0.6.
 const COUNTDOWN = { timeout: 10_000 };
@@ -135,10 +135,7 @@ test('a nod and a tilt back', async ({ page, phone }) => {
   await phone.hold(-55, 300);
   await expect.poll(() => flashesShown(page)).toEqual(['BENAR']);
 
-  await phone.hold(LOWERED, 0);
-  await button(page, 'kartu berikutnya').click();
-  await expectPhase(page, 'siap');
-  await phone.hold(ON_FOREHEAD, 0);
+  await phone.ramp(-55, ON_FOREHEAD, 300);
   const b = await waitForCard(page);
   expect(b).not.toBe(a);
 
@@ -151,13 +148,31 @@ test('a nod and a tilt back', async ({ page, phone }) => {
   await phone.hold(ON_FOREHEAD, 2000);
   expect(await waitForCard(page)).not.toBe(b);
   expect(await phasesShown(page)).toEqual([
-    ...['siap', 'hitung', 'kartu', 'kilas', 'jawaban'],
-    ...['siap', 'hitung', 'kartu', 'kilas', 'jeda', 'kartu'],
+    ...['siap', 'hitung', 'kartu'],
+    ...['kilas', 'jeda', 'kartu'],
+    ...['kilas', 'jeda', 'kartu'],
   ]);
 
   await page.keyboard.press('Escape');
   await expectTotals(page, 1, 1, 0);
   expect((await shown(page)).filter(({ text }) => text.includes('sensor gak kebaca'))).toEqual([]);
+});
+
+test('a nod that swings back too far answers one card', async ({ page, phone }) => {
+  await pickAndStart(page);
+  await phone.hold(ON_FOREHEAD, 0);
+  const first = await waitForCard(page);
+
+  await phone.hold(ON_FOREHEAD, 400);
+  await phone.ramp(ON_FOREHEAD, -55, 200);
+  await phone.hold(-55, 300);
+  await phone.ramp(-55, 45, 300);
+  await phone.hold(45, 200);
+  await phone.ramp(45, ON_FOREHEAD, 200);
+  await phone.hold(ON_FOREHEAD, 2500);
+  expect(await waitForCard(page)).not.toBe(first);
+  expect(await flashesShown(page)).toEqual(['BENAR']);
+  expect(await phasesShown(page)).toEqual(['siap', 'hitung', 'kartu', 'kilas', 'jeda', 'kartu']);
 });
 
 test('a small nod does nothing', async ({ page, phone }) => {

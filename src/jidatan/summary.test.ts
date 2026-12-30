@@ -13,10 +13,15 @@ describe('settingsSummary', () => {
         ...DEFAULT_SETTINGS,
         secondsPerCard: null,
         jeda: false,
-        nonstop: true,
+        jawaban: true,
         sensitivity: 'mati',
         sound: false,
       }),
-    ).toBe('tanpa timer · tanpa jeda · nonstop · tilt mati · suara mati');
+    ).toBe('tanpa timer · tanpa jeda · liat jawaban · tilt mati · suara mati');
+  });
+
+  it('names the answer screen only when it is on', () => {
+    expect(settingsSummary({ ...DEFAULT_SETTINGS, jawaban: true })).toContain('liat jawaban');
+    expect(settingsSummary(DEFAULT_SETTINGS)).not.toContain('liat jawaban');
   });
 });

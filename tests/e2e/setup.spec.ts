@@ -1,15 +1,14 @@
 import { type Page, expect } from '@playwright/test';
 import {
   FRAMES,
-  JEDA,
-  KILAS,
+  answerSwitch,
   button,
   card,
   expectPhase,
+  openSettings,
   openSetup,
   passCountdown,
   pickAndStart,
-  readCard,
   stage,
   test,
 } from './play-support';
@@ -17,16 +16,10 @@ import {
 const DEFAULTS = '60 detik · tilt normal';
 const NO_TIMER_NO_SOUND = 'tanpa timer · tilt normal · suara mati';
 
-const panel = (page: Page) => page.locator('details');
 const summary = (page: Page) => page.locator('summary');
 const deck = (page: Page, name: RegExp) => page.getByRole('checkbox', { name });
 const tickedDecks = (page: Page) => page.getByRole('list', { name: 'deck' }).getByRole('checkbox', { checked: true });
 const continueLink = (page: Page) => page.getByRole('link', { name: 'lanjut main: Jidatan', exact: true });
-
-async function openSettings(page: Page) {
-  await summary(page).click();
-  await expect(panel(page)).toHaveAttribute('open');
-}
 
 // What the page has stored under a key. The page must have opened its database already.
 function stored(page: Page, key: string): Promise<unknown> {
@@ -101,20 +94,20 @@ test('no timer, no bar', async ({ page }) => {
   await expect(card(page)).toHaveText(shown);
 });
 
-test('nonstop skips the answer', async ({ page }) => {
-  await openSetup(page);
+test('liat jawaban dulu is off until it is switched on, and is remembered', async ({ page }) => {
+  await page.goto('/jidatan/');
+  await expect(summary(page)).toContainText(DEFAULTS);
+  await expect(summary(page)).not.toContainText('liat jawaban');
   await openSettings(page);
-  await page.getByRole('checkbox', { name: 'nonstop' }).check();
-  await pickAndStart(page);
-  await stage(page).click();
-  const first = await passCountdown(page);
-  await button(page, 'benar').click();
-  await expect(page.getByText('BENAR', { exact: true })).toBeVisible();
-  await page.clock.runFor(KILAS);
-  await expect(page.getByText('siap-siap')).toBeVisible();
-  await expect(button(page, 'kartu berikutnya')).toHaveCount(0);
-  await page.clock.runFor(JEDA);
-  expect(await readCard(page)).not.toBe(first);
+  await expect(answerSwitch(page)).not.toBeChecked();
+  await answerSwitch(page).check();
+  await expect(summary(page)).toContainText('60 detik · liat jawaban · tilt normal');
+  await expect.poll(() => stored(page, 'jidatan.settings')).toMatchObject({ jawaban: true });
+
+  await page.reload();
+  await expect(summary(page)).toContainText('60 detik · liat jawaban · tilt normal');
+  await openSettings(page);
+  await expect(answerSwitch(page)).toBeChecked();
 });
 
 test('tilt off says so', async ({ page }) => {
@@ -242,4 +235,14 @@ test('junk in storage', async ({ page }) => {
   await expect(summary(page)).toContainText(DEFAULTS);
   await expect(tickedDecks(page)).toHaveCount(0);
   await expect(button(page, 'mulai')).toBeDisabled();
+});
+
+test('settings from before load cleanly', async ({ page }) => {
+  await page.goto('/jidatan/');
+  await expect(button(page, 'mulai')).toBeVisible();
+  await store(page, { 'jidatan.settings': { nonstop: true, secondsPerCard: 30 } });
+  await page.reload();
+  await expect(summary(page)).toContainText('30 detik · tilt normal');
+  await openSettings(page);
+  await expect(answerSwitch(page)).not.toBeChecked();
 });

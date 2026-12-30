@@ -1,13 +1,16 @@
 import { type Locator, type Page, expect } from '@playwright/test';
 import {
   KILAS,
+  boxOf,
   button,
   card,
+  centreOf,
   denySensors,
   expectPhase,
   passCountdown,
   stage,
   startSession,
+  startSessionWithAnswers,
   test,
 } from './play-support';
 
@@ -32,12 +35,6 @@ async function expectNoScroll(page: Page) {
     return { x: scrollWidth - clientWidth, y: scrollHeight - clientHeight };
   });
   expect(overflow).toEqual({ x: 0, y: 0 });
-}
-
-async function boxOf(target: Locator) {
-  const box = await target.boundingBox();
-  if (box === null) throw new Error(`not on screen: ${target}`);
-  return box;
 }
 
 async function expectNoOverlap(targets: Locator[]) {
@@ -122,6 +119,46 @@ test('the card text always fits its box', async ({ page }) => {
   expect(await overflowOfParent(card(page))).toBe(0);
   await expectInViewport(page, card(page));
   expect(short).toBeGreaterThan(long);
+});
+
+test('a card and its answer fit the screen', async ({ page }) => {
+  await startSessionWithAnswers(page);
+  await stage(page).click();
+  await passCountdown(page);
+  await expectInViewport(page, card(page), ...answerButtons(page));
+  expect(await overflowOfParent(card(page))).toBe(0);
+  await expectNoScroll(page);
+
+  await button(page, 'benar').click();
+  await page.clock.runFor(KILAS);
+  await expectPhase(page, 'jawaban');
+  const parts = [
+    card(page),
+    button(page, 'udahan'),
+    page.getByText('tap layar buat kartu berikutnya', { exact: true }),
+  ];
+  await expectInViewport(page, ...parts);
+  await expectNoOverlap(parts);
+  expect(await overflowOfParent(card(page))).toBe(0);
+  await expectNoScroll(page);
+
+  await page.touchscreen.tap(...(await centreOf(card(page))));
+  await expectPhase(page, 'siap');
+});
+
+test('the cover fits the screen', async ({ page }) => {
+  await startOnCard(page);
+  await button(page, 'benar').click();
+  await page.clock.runFor(KILAS);
+  await expectPhase(page, 'jeda');
+  const parts = [
+    page.getByText('siap-siap', { exact: true }),
+    page.getByText('tap buat lanjut', { exact: true }),
+    button(page, 'udahan'),
+  ];
+  await expectInViewport(page, ...parts);
+  await expectNoOverlap(parts);
+  await expectNoScroll(page);
 });
 
 const SILENT_NOTE = 'sensor gak kebaca, pake tombol aja';
@@ -215,20 +252,6 @@ test.describe('landscape', () => {
       expect(await overflowOfParent(line), await line.innerText()).toBe(0);
     }
     await expectInViewport(page, page.getByText(/^jelasin: /), button(page, 'udahan'));
-    await expectNoScroll(page);
-  });
-
-  test('a card and its answer fit the screen', async ({ page }) => {
-    await startOnCard(page);
-    await expectInViewport(page, card(page), ...answerButtons(page));
-    expect(await overflowOfParent(card(page))).toBe(0);
-    await expectNoScroll(page);
-
-    await button(page, 'benar').click();
-    await page.clock.runFor(KILAS);
-    await expectPhase(page, 'jawaban');
-    await expectInViewport(page, card(page), button(page, 'udahan'), button(page, 'kartu berikutnya'));
-    expect(await overflowOfParent(card(page))).toBe(0);
     await expectNoScroll(page);
   });
 

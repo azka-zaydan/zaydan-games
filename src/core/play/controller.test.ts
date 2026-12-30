@@ -19,7 +19,7 @@ import {
 const pile = [card('a'), card('b'), card('c')];
 const opts = (over: Partial<PlayOptions> = {}): PlayOptions => ({
   pile,
-  config: { secondsPerCard: 60, jeda: true, nonstop: false, players: [] },
+  config: { secondsPerCard: 60, jeda: true, jawaban: false, players: [] },
   thresholds: THRESHOLDS.normal,
   tiltMeans: 'nunduk-benar',
   now: 0,
@@ -252,7 +252,7 @@ it('named: three players hand the phone on to the recap, and nobody meets their 
     card('n1'),
   ];
   const players = ['Budi', 'Sari', 'Tono'];
-  const config = { secondsPerCard: 60, jeda: true, nonstop: false, players } as const;
+  const config = { secondsPerCard: 60, jeda: true, jawaban: false, players } as const;
   let run = begin({ pile: written, config });
   let now = 0;
   let tilt = 10;
@@ -328,11 +328,11 @@ it('named: three players hand the phone on to the recap, and nobody meets their 
 
 describe('whole sessions', () => {
   it('a whole session by tilt (47.5 Hz, neutral 9.9)', () => {
-    let run = firstCard();
+    let run = firstCard({ config: { secondsPerCard: 60, jeda: true, jawaban: true, players: [] } });
     expect(current(run)).toBe('a');
     expect(Math.abs(run.state.tilt.neutral - 9.9)).toBeLessThan(0.5);
 
-    // nod: correct, so the answer is shown
+    // nod: correct, so the answer is shown, as asked for
     run = drive(run, swing(4100, 9.9, -88.1));
     expect(phase(run).name).toBe('jawaban');
     run = send(run, lanjut(5400));
@@ -357,6 +357,18 @@ describe('whole sessions', () => {
     for (const cue of ['benar', 'lewat', 'waktu-abis']) expect(run.cues.filter((c) => c === cue)).toHaveLength(1);
     const timeout = run.cues.indexOf('waktu-abis');
     expect(run.cues.slice(timeout - 10, timeout)).toEqual(Array(10).fill('tick'));
+  });
+
+  it('a nod goes on to the next card and neutral follows the forehead', () => {
+    let run = drive(begin(), keys([0, 10], [4000, 10]));
+    expect(Math.abs(run.state.tilt.neutral - 10)).toBeLessThan(0.5);
+    run = drive(run, keys([4000, 10], [4180, -45], [4380, -45]));
+    expect(outcomes(run)).toEqual(['benar']);
+    run = drive(run, keys([4380, -45], [4680, 2], [8000, 2]));
+    expect(run.phases).toEqual(['siap', 'hitung', 'kartu', 'kilas', 'jeda', 'kartu']);
+    expect(current(run)).toBe('b');
+    expect(outcomes(run)).toEqual(['benar']);
+    expect(Math.abs(run.state.tilt.neutral - 2)).toBeLessThan(1);
   });
 
   it('the same through gravity readings with the inverted sign (57.2 Hz, neutral 8.9)', () => {
@@ -395,7 +407,7 @@ describe('whole sessions', () => {
   });
 
   it('with the cover off, a tilt back that swings into a nod does not answer the next card', () => {
-    let run = firstCard({ config: { secondsPerCard: 60, jeda: false, nonstop: false, players: [] } });
+    let run = firstCard({ config: { secondsPerCard: 60, jeda: false, jawaban: false, players: [] } });
     run = drive(run, keys([4000, 9.9], [4180, 50], [4400, 50]));
     expect(outcomes(run)).toEqual(['lewat']);
     const flash = phase(run);
@@ -472,13 +484,13 @@ describe('whole sessions', () => {
     expect(Math.abs(endsAt(run) - (33000 + (first - 20000)))).toBeLessThan(150);
   });
 
-  it('`optionsFrom` maps settings', () => {
+  it('`optionsFrom` maps settings, `jawaban` too', () => {
     const players = ['Budi', 'Sari'];
     const from = (over: Partial<typeof DEFAULT_SETTINGS>) =>
       optionsFrom({ ...DEFAULT_SETTINGS, ...over }, pile, players, 7);
     expect(from({})).toEqual({
       pile,
-      config: { secondsPerCard: 60, jeda: true, nonstop: false, players: [] },
+      config: { secondsPerCard: 60, jeda: true, jawaban: false, players: [] },
       thresholds: THRESHOLDS.normal,
       tiltMeans: 'nunduk-benar',
       now: 7,
@@ -487,10 +499,10 @@ describe('whole sessions', () => {
     expect(from({ sensitivity: 'kalem' }).thresholds).toEqual(THRESHOLDS.kalem);
     expect(from({ sensitivity: 'mati' }).thresholds).toBeNull();
     expect(from({ tiltMeans: 'dongak-benar' }).tiltMeans).toBe('dongak-benar');
-    expect(from({ secondsPerCard: 120, jeda: false, nonstop: true }).config).toEqual({
+    expect(from({ secondsPerCard: 120, jeda: false, jawaban: true }).config).toEqual({
       secondsPerCard: 120,
       jeda: false,
-      nonstop: true,
+      jawaban: true,
       players: [],
     });
     expect(from({ secondsPerCard: null }).config.secondsPerCard).toBeNull();

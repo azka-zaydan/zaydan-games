@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, sanitizeSettings } from './settings';
 
 it('has the documented defaults', () => {
-  expect(DEFAULT_SETTINGS).toEqual({ secondsPerCard: 60, jeda: true, nonstop: false, named: false, sensitivity: 'normal', tiltMeans: 'nunduk-benar', fullscreen: true, sound: true, vibrate: true });
+  expect(DEFAULT_SETTINGS).toEqual({ secondsPerCard: 60, jeda: true, jawaban: false, named: false, sensitivity: 'normal', tiltMeans: 'nunduk-benar', fullscreen: true, sound: true, vibrate: true });
 });
 it('returns defaults for anything that is not an object', () => {
   for (const v of [undefined, null, 5, 'x', [], true]) expect(sanitizeSettings(v)).toEqual(DEFAULT_SETTINGS);
@@ -25,8 +25,20 @@ it('keeps every allowed time per card and sensitivity', () => {
   }
 });
 it('reads every field, also from an object without a prototype', () => {
-  const stored = { secondsPerCard: 30, jeda: false, nonstop: true, named: true, sensitivity: 'sensitif', tiltMeans: 'dongak-benar', fullscreen: false, sound: false, vibrate: false };
+  const stored = { secondsPerCard: 30, jeda: false, jawaban: true, named: true, sensitivity: 'sensitif', tiltMeans: 'dongak-benar', fullscreen: false, sound: false, vibrate: false };
   expect(sanitizeSettings(Object.assign(Object.create(null), stored))).toStrictEqual(stored);
+});
+it('leaves the answer screen off by default', () => {
+  expect(DEFAULT_SETTINGS.jawaban).toBe(false);
+});
+it('drops a stored nonstop, which says nothing about the answer screen', () => {
+  const settings = sanitizeSettings({ nonstop: true });
+  expect(settings.jawaban).toBe(false);
+  expect(settings).not.toHaveProperty('nonstop');
+});
+it('reads jawaban only from a boolean', () => {
+  expect(sanitizeSettings({ jawaban: true }).jawaban).toBe(true);
+  expect(sanitizeSettings({ jawaban: 'yes' }).jawaban).toBe(false);
 });
 it('never hands out the shared default object', () => {
   expect(sanitizeSettings({})).not.toBe(DEFAULT_SETTINGS);

@@ -8,7 +8,7 @@ export type InputSource = 'tilt' | 'button' | 'key';
 export interface SessionConfig {
   secondsPerCard: SecondsPerCard;
   jeda: boolean;
-  nonstop: boolean;
+  jawaban: boolean; // stop on the answer after benar and waktu abis
   players: readonly string[];
 }
 
@@ -210,13 +210,13 @@ function inJeda(state: SessionState, phase: PhaseOf<'jeda'>, event: PhaseEvent):
     case 'lanjut':
       return only(showCard(state, now));
     case 'tick':
-      if (phase.endsAt !== null && now >= phase.endsAt) return only(showCard(state, now));
-      return only(checkJedaPose(state, phase, now));
+      if (phase.endsAt !== null && now >= phase.endsAt) return endJeda(state, phase, now);
+      return checkJedaPose(state, phase, now);
     case 'sense':
       if (!state.sense.sensor && phase.wait !== 'time' && phase.endsAt === null) {
         return only({ ...state, phase: { ...phase, wait: 'time', endsAt: now + JEDA_NO_SENSOR_MS } });
       }
-      return only(checkJedaPose(state, phase, now));
+      return checkJedaPose(state, phase, now);
     case 'hidden':
       return only(toSiap(state, now, POSE_FORGOTTEN));
     case 'benar':
@@ -285,7 +285,7 @@ function resolve(state: SessionState, outcome: Outcome, via: InputSource | 'time
 function afterFlash(state: SessionState, flash: PhaseOf<'kilas'>, now: number, pageHidden: boolean): SessionState {
   const { config } = state;
   const isNamed = config.players.length > 0;
-  if (flash.outcome !== 'lewat' && (!config.nonstop || isNamed)) return enter(state, { name: 'jawaban' });
+  if (flash.outcome !== 'lewat' && (config.jawaban || isNamed)) return enter(state, { name: 'jawaban' });
   // Without named players an empty pile leaves no turn to pass to, so this ends the session.
   if (drawFor(state.pile, currentPlayer(state)) === null) return passTurn(state, now);
   if (pageHidden) return toSiap(state, now, { ...POSE_FORGOTTEN, current: null });
@@ -320,19 +320,25 @@ function startJeda(state: SessionState, via: InputSource | 'timer', now: number)
   }
 }
 
-function checkJedaPose(state: SessionState, phase: PhaseOf<'jeda'>, now: number): SessionState {
+// What the cover waited for has happened. A phone that is back on the forehead is measured again, since
+// neutral drifts over a long turn; time that merely passed says nothing about where the phone is.
+function endJeda(state: SessionState, phase: PhaseOf<'jeda'>, now: number): StepResult {
+  return { state: showCard(state, now), effects: phase.wait === 'time' ? [] : [{ type: 'calibrate' }] };
+}
+
+function checkJedaPose(state: SessionState, phase: PhaseOf<'jeda'>, now: number): StepResult {
   switch (phase.wait) {
     case 'pose':
-      return poseHeld(state, phase.since, now) ? showCard(state, now) : state;
+      return poseHeld(state, phase.since, now) ? endJeda(state, phase, now) : only(state);
     case 'neutral': {
       // Without a sensor nothing can restart the time, so what is left of it runs out.
-      if (!state.sense.sensor) return state;
+      if (!state.sense.sensor) return only(state);
       // Away from neutral the friends may not be the ones who see the screen, so the time starts over.
       const endsAt = state.sense.nearNeutral ? (phase.endsAt ?? now + JEDA_AFTER_NEUTRAL_MS) : null;
-      return endsAt === phase.endsAt ? state : { ...state, phase: { ...phase, endsAt } };
+      return only(endsAt === phase.endsAt ? state : { ...state, phase: { ...phase, endsAt } });
     }
     case 'time':
-      return state;
+      return only(state);
     default:
       return unhandled(phase.wait);
   }

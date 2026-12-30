@@ -13,7 +13,7 @@
   let { settings = $bindable(), onchange }: Props = $props();
 
   type ChoiceKey = 'secondsPerCard' | 'sensitivity' | 'tiltMeans';
-  type SwitchKey = 'jeda' | 'nonstop' | 'fullscreen' | 'sound' | 'vibrate';
+  type SwitchKey = 'jeda' | 'jawaban' | 'fullscreen' | 'sound' | 'vibrate';
 
   const SECONDS: readonly SecondsPerCard[] = [30, 60, 90, 120, null];
   const SENSITIVITIES: readonly TiltSetting[] = ['sensitif', 'normal', 'kalem', 'mati'];
@@ -107,7 +107,7 @@
   </div>
 
   {@render toggle('jeda', t('settings.jeda.help'))}
-  {@render toggle('nonstop', t('settings.nonstop.help'))}
+  {@render toggle('jawaban', t('settings.jawaban.help'))}
 
   <div class="border-t border-hairline py-4">
     <fieldset class="min-w-0" aria-describedby="sensitivity-help">

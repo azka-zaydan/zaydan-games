@@ -3,7 +3,7 @@ import { createSession, step, type SessionConfig, type SessionEvent, type Sessio
 import { card } from '../test-support';
 import { answerHint, countdown, SENSOR_WAIT_MS, sensorNote, timerFraction, unseenCount } from './view';
 
-const base: SessionConfig = { secondsPerCard: 60, jeda: true, nonstop: false, players: [] };
+const base: SessionConfig = { secondsPerCard: 60, jeda: true, jawaban: false, players: [] };
 const pile = [card('a'), card('b'), card('c')];
 
 const lanjut = (now: number): SessionEvent => ({ type: 'lanjut', now });

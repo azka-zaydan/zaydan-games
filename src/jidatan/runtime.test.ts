@@ -390,7 +390,7 @@ describe('again', () => {
 
   it('deals only the cards nobody guessed', async () => {
     const { runtime, session, phase, pileKeys, run, toCard } = setUp();
-    await runtime.start([deck('a', 'b', 'c')], settings());
+    await runtime.start([deck('a', 'b', 'c')], settings({ jawaban: true }));
     const dealt = pileKeys();
     toCard();
     const guessed = session().current?.key;
@@ -408,7 +408,7 @@ describe('again', () => {
 
   it('refuses when all were guessed', async () => {
     const { runtime, calls, phase, run, toCard } = setUp();
-    await runtime.start([deck('a')], settings());
+    await runtime.start([deck('a')], settings({ jawaban: true }));
     toCard();
     runtime.act('benar', 'button');
     run(800);

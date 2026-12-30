@@ -67,6 +67,10 @@
   const cardText = $derived(session.current?.text ?? '');
   const flashWord = $derived(phase.name === 'kilas' ? t(`play.flash.${phase.outcome}`) : '');
   const hasMore = $derived(hasNext(session));
+  const answerLine = $derived.by(() => {
+    if (mouseOnly) return hasMore ? 'play.jawaban.click' : 'play.jawaban.click.last';
+    return hasMore ? 'play.jawaban.tap' : 'play.jawaban.tap.last';
+  });
   const lastOutcome = $derived(session.results.at(-1)?.outcome);
 
   $effect(() =>
@@ -133,7 +137,7 @@
 {/snippet}
 
 <div class="stage" data-phase={phase.name} data-rotation={rotation} data-tone={tone}>
-  {#if phase.name === 'siap' || phase.name === 'jeda'}
+  {#if phase.name === 'siap' || phase.name === 'jeda' || phase.name === 'jawaban'}
     {@render tapAnywhere()}
   {/if}
   {#if timeLeft !== null}
@@ -187,14 +191,16 @@
         <p {@attach fitText(flashWord)} class={FITTED}>{flashWord}</p>
       {:else if phase.name === 'jeda'}
         <p class={TITLE}>{t('play.jeda.title')}</p>
-        <p id="tap" class={['mt-[5cqh] font-mono', SMALL]}>{t('play.jeda.tap')}</p>
+        <p id="tap" class={['mt-[5cqh] font-mono', SMALL]}>
+          {t(mouseOnly ? 'play.jeda.click' : 'play.jeda.tap')}
+        </p>
       {:else}
         <!-- `kartu` and `jawaban` -->
         <p data-card {@attach fitText(cardText)} class={FITTED}>{cardText}</p>
       {/if}
     </div>
 
-    <div class="col-start-1 row-start-3 flex items-center justify-between *:[button]:pointer-events-auto">
+    <div class="col-start-1 row-start-3 flex items-center justify-between gap-4 *:[button]:pointer-events-auto">
       {#if phase.name === 'siap' && rotation !== 'none'}
         <button
           type="button"
@@ -228,14 +234,7 @@
         {#if hasMore}
           {@render udahan()}
         {/if}
-        <button
-          type="button"
-          class={[PILL, 'ml-auto border-cobalt bg-cobalt font-bold text-paper']}
-          onmousedown={keepFocus}
-          onclick={() => onact('lanjut', 'button')}
-        >
-          {t(hasMore ? 'play.next' : 'play.toRekap')}
-        </button>
+        <p id="tap" class={['ml-auto text-right font-mono text-cobalt', SMALL]}>{t(answerLine)}</p>
       {/if}
     </div>
   </div>

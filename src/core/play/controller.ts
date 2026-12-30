@@ -50,10 +50,10 @@ export function optionsFrom(
   players: readonly string[],
   now: number,
 ): PlayOptions {
-  const { secondsPerCard, jeda, nonstop, named, sensitivity, tiltMeans } = settings;
+  const { secondsPerCard, jeda, jawaban, named, sensitivity, tiltMeans } = settings;
   return {
     pile,
-    config: { secondsPerCard, jeda, nonstop, players: named ? players : [] },
+    config: { secondsPerCard, jeda, jawaban, players: named ? players : [] },
     thresholds: sensitivity === 'mati' ? null : THRESHOLDS[sensitivity],
     tiltMeans,
     now,

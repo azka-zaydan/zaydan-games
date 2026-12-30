@@ -7,7 +7,7 @@ export type TiltSetting = Sensitivity | 'mati'; // 'mati': tilt never resolves a
 export interface Settings {
   secondsPerCard: SecondsPerCard;
   jeda: boolean;
-  nonstop: boolean;
+  jawaban: boolean;
   named: boolean;
   sensitivity: TiltSetting;
   tiltMeans: TiltMeans;
@@ -19,7 +19,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   secondsPerCard: 60,
   jeda: true,
-  nonstop: false,
+  jawaban: false,
   named: false,
   sensitivity: 'normal',
   tiltMeans: 'nunduk-benar',
@@ -39,7 +39,7 @@ const flag = oneOf(true, false);
 const ALLOWED: { [K in keyof Settings]: Guard<Settings[K]> } = {
   secondsPerCard: oneOf<SecondsPerCard>(30, 60, 90, 120, null),
   jeda: flag,
-  nonstop: flag,
+  jawaban: flag,
   named: flag,
   sensitivity: oneOf<TiltSetting>('sensitif', 'normal', 'kalem', 'mati'),
   tiltMeans: oneOf<TiltMeans>('nunduk-benar', 'dongak-benar'),

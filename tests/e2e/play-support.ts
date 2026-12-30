@@ -1,4 +1,4 @@
-import { type Page, expect, test as base } from '@playwright/test';
+import { type Locator, type Page, expect, test as base } from '@playwright/test';
 
 // Every test fails on an uncaught error or anything logged as one.
 export const test = base.extend<{ errors: string[] }>({
@@ -39,6 +39,21 @@ export async function startSession(page: Page) {
   await pickAndStart(page);
 }
 
+export async function openSettings(page: Page) {
+  await page.locator('summary').click();
+  await expect(page.locator('details')).toHaveAttribute('open');
+}
+
+export const answerSwitch = (page: Page) => page.getByRole('checkbox', { name: 'liat jawaban dulu', exact: true });
+
+// Like `startSession`, with a stop on the answer after benar and waktu abis.
+export async function startSessionWithAnswers(page: Page) {
+  await openSetup(page);
+  await openSettings(page);
+  await answerSwitch(page).check();
+  await pickAndStart(page);
+}
+
 // Call before the page is opened.
 export async function denySensors(page: Page) {
   await page.addInitScript(() => {
@@ -66,10 +81,29 @@ export async function passCountdown(page: Page): Promise<string> {
   return readCard(page);
 }
 
+// Without a sensor the cover lasts a fixed time.
+export async function passCover(page: Page): Promise<string> {
+  await expectPhase(page, 'jeda');
+  await page.clock.runFor(JEDA);
+  return readCard(page);
+}
+
 export async function readCard(page: Page): Promise<string> {
   await expectPhase(page, 'kartu');
   await expect(card(page)).not.toBeEmpty();
   return card(page).innerText();
+}
+
+export async function boxOf(target: Locator) {
+  const box = await target.boundingBox();
+  if (box === null) throw new Error(`not on screen: ${target}`);
+  return box;
+}
+
+// For text that lets the pointer through to what lies under it, which `click` and `tap` wait out.
+export async function centreOf(target: Locator): Promise<[x: number, y: number]> {
+  const box = await boxOf(target);
+  return [box.x + box.width / 2, box.y + box.height / 2];
 }
 
 const total = (page: Page, outcome: string) => page.locator(`[data-total="${outcome}"] dd`);

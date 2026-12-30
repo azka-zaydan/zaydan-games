@@ -1,19 +1,21 @@
 import { type Page, expect } from '@playwright/test';
 import {
   FRAMES,
-  JEDA,
   KILAS,
   button,
   card,
+  centreOf,
   denySensors,
   expectPhase,
   expectTotals,
   openSetup,
   passCountdown,
+  passCover,
   pickAndStart,
   readCard,
   stage,
   startSession,
+  startSessionWithAnswers,
   test,
 } from './play-support';
 
@@ -33,21 +35,18 @@ test('a session with the buttons', async ({ page }) => {
   await button(page, 'benar').click();
   await expect(page.getByText('BENAR', { exact: true })).toBeVisible();
   await page.clock.runFor(KILAS);
-  await expectPhase(page, 'jawaban');
-  await expect(card(page)).toHaveText(a);
-  await expect(page.getByText('ketebak', { exact: true })).toBeVisible();
-
-  await button(page, 'kartu berikutnya').click();
-  await stage(page).click();
-  const b = await passCountdown(page);
+  await expect(page.getByText('siap-siap')).toBeVisible();
+  await expect(card(page)).toHaveCount(0);
+  await expect(button(page, 'kartu berikutnya')).toHaveCount(0);
+  const b = await passCover(page);
   expect(b).not.toBe(a);
+  await expect(button(page, 'kartu berikutnya')).toHaveCount(0);
 
   await button(page, 'lewat').click();
   await expect(page.getByText('LEWAT', { exact: true })).toBeVisible();
   await page.clock.runFor(KILAS);
   await expect(page.getByText('siap-siap')).toBeVisible();
-  await page.clock.runFor(JEDA);
-  expect(await readCard(page)).not.toBe(b);
+  expect(await passCover(page)).not.toBe(b);
 
   await button(page, 'udahan').click();
   await expectTotals(page, 1, 1, 0);
@@ -75,15 +74,14 @@ test('a session with the keyboard', async ({ page }) => {
   // The button that was clicked is gone, and the keys work without a focused element.
   await expect(page.locator('body')).toBeFocused();
   await page.keyboard.press('Space');
-  await passCountdown(page);
+  const first = await passCountdown(page);
   await page.keyboard.press('ArrowDown');
   await expect(page.getByText('BENAR', { exact: true })).toBeVisible();
   await page.clock.runFor(KILAS);
-  await expectPhase(page, 'jawaban');
-  await page.keyboard.press('Enter');
-  await expectPhase(page, 'siap');
-  await page.keyboard.press('Space');
-  await passCountdown(page);
+  await expectPhase(page, 'jeda');
+  await expect(button(page, 'kartu berikutnya')).toHaveCount(0);
+  expect(await passCover(page)).not.toBe(first);
+  await expect(button(page, 'kartu berikutnya')).toHaveCount(0);
   await page.keyboard.press('ArrowUp');
   await expect(page.getByText('LEWAT', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -160,9 +158,57 @@ test('time runs out', async ({ page }) => {
   await page.clock.runFor(60_000);
   await expect(page.getByText('WAKTU ABIS', { exact: true })).toBeVisible();
   await page.clock.runFor(KILAS);
+  await expect(page.getByText('siap-siap')).toBeVisible();
+  expect(await passCover(page)).not.toBe(a);
+});
+
+test('liat jawaban dulu stops on the answer and a tap anywhere goes on', async ({ page }) => {
+  await startSessionWithAnswers(page);
+
+  const answerNextCard = async () => {
+    await stage(page).click();
+    const shown = await passCountdown(page);
+    await button(page, 'benar').click();
+    await page.clock.runFor(KILAS);
+    await expectPhase(page, 'jawaban');
+    await expect(card(page)).toHaveText(shown);
+    await expect(page.getByText('ketebak', { exact: true })).toBeVisible();
+    await expect(page.getByText('klik layar atau pencet spasi buat kartu berikutnya', { exact: true })).toBeVisible();
+  };
+
+  await answerNextCard();
+  await page.mouse.click(...(await centreOf(card(page))));
+  await expectPhase(page, 'siap');
+  await answerNextCard();
+  await page.keyboard.press('Space');
+  await expectPhase(page, 'siap');
+});
+
+test('liat jawaban dulu stops on the answer after the time ran out', async ({ page }) => {
+  await startSessionWithAnswers(page);
+  await stage(page).click();
+  const shown = await passCountdown(page);
+  await page.clock.runFor(60_000);
+  await expect(page.getByText('WAKTU ABIS', { exact: true })).toBeVisible();
+  await page.clock.runFor(KILAS);
   await expectPhase(page, 'jawaban');
-  await expect(card(page)).toHaveText(a);
+  await expect(card(page)).toHaveText(shown);
   await expect(page.getByText('waktu abis', { exact: true })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expectPhase(page, 'siap');
+});
+
+test('the cover says click on a laptop', async ({ page }) => {
+  await startSession(page);
+  await stage(page).click();
+  const first = await passCountdown(page);
+  await button(page, 'benar').click();
+  await page.clock.runFor(KILAS);
+  await expectPhase(page, 'jeda');
+  await expect(page.getByText('klik layar atau pencet spasi buat lanjut', { exact: true })).toBeVisible();
+  // The clock stands still, so only the key can end the cover.
+  await page.keyboard.press('Space');
+  expect(await readCard(page)).not.toBe(first);
 });
 
 test('a held key counts once', async ({ page }) => {

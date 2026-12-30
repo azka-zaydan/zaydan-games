@@ -22,7 +22,7 @@ afterEach(() => {
 const custom: Settings = {
   ...DEFAULT_SETTINGS,
   secondsPerCard: null,
-  nonstop: true,
+  jawaban: true,
   sensitivity: 'mati',
   tiltMeans: 'dongak-benar',
   sound: false,
