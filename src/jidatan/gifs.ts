@@ -1,6 +1,7 @@
 // Asks KLIPY and GIPHY for GIFs, and remembers what they answered for as long as the page is open. The network,
 // the keys and the browser arrive through `GifDeps`.
 import type { GifProvider } from '../core/deck/types';
+import { isBlank, normalizeText } from '../core/deck/validate';
 import {
   GIF_LOOKUP_MAX,
   GIF_PROVIDERS,
@@ -26,7 +27,7 @@ export interface GifDeps {
 }
 
 export interface Gifs {
-  /** One request, unless this provider, query and page were answered before. */
+  /** One request, unless this provider, query and page were answered before. A blank query finds nothing, without one. */
   search(provider: GifProvider, query: string, page: number): Promise<GifSearch>;
   /** Remembers a clip the player picked, so that showing it costs no request. */
   keep(clip: Clip): void;
@@ -112,7 +113,8 @@ export function createGifs(deps: GifDeps): Gifs {
   }
 
   return {
-    search(provider, query, page) {
+    async search(provider, query, page) {
+      if (isBlank(normalizeText(query))) return { ok: true, clips: [], more: false };
       const url = gifSearchUrl(provider, deps.keys[provider], query, page);
       const asked = searches.get(url);
       if (asked) return asked;

@@ -71,9 +71,25 @@ export function browserUrlMaker(): UrlMaker {
   };
 }
 
+const GIF_REQUEST_MS = 10_000;
+
+/** Gives the request up when its whole answer is not in by then. */
+async function fetchInTime(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  // Not `AbortSignal.timeout`, which older browsers do not have.
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(), GIF_REQUEST_MS);
+  try {
+    const response = await fetch(input, { ...init, signal: limit.signal });
+    // The body is read here, since it can stall as well after the status is in.
+    return new Response(await response.blob(), response);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function browserGifs(): Gifs {
   return createGifs({
-    fetch: (input, init) => fetch(input, init),
+    fetch: fetchInTime,
     online: () => navigator.onLine,
     keys: {
       klipy: import.meta.env.PUBLIC_KLIPY_KEY ?? '',

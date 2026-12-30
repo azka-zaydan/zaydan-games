@@ -58,7 +58,8 @@ export function gifKey(ref: GifRef): string {
 }
 
 export function isGifMediaUrl(provider: GifProvider, url: unknown): url is string {
-  if (typeof url !== 'string') return false;
+  // `URL` also takes `https:host/x`, which a page would read as an address of its own.
+  if (typeof url !== 'string' || !url.startsWith('https://')) return false;
   try {
     const { protocol, username, password, port, hostname } = new URL(url);
     return protocol === 'https:' && !username && !password && !port && MEDIA_HOSTS[provider].includes(hostname);
@@ -130,8 +131,13 @@ function readPage(provider: GifProvider, reply: unknown): { items: unknown[]; mo
   }
   if (objectOf(reply.meta).status !== 200) return null;
   const { offset, count, total_count: total } = objectOf(reply.pagination);
+  // An empty page is the last one, whatever the total says.
   const more =
-    typeof offset === 'number' && typeof count === 'number' && typeof total === 'number' && offset + count < total;
+    typeof offset === 'number' &&
+    typeof count === 'number' &&
+    typeof total === 'number' &&
+    count > 0 &&
+    offset + count < total;
   return { items: listOf(reply.data), more };
 }
 

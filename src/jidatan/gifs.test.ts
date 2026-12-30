@@ -83,11 +83,16 @@ const throwing = (): Response => {
   throw new TypeError('Failed to fetch');
 };
 
+const givenUp = (): Response => {
+  throw new DOMException('The operation was aborted.', 'AbortError');
+};
+
 const failures: [string, () => Response, string][] = [
   ['a 429', () => json({}, 429), 'limit'],
   ['a 500', () => json({}, 500), 'failed'],
   ['a good reply with a status of 500', () => json(klipySearch, 500), 'failed'],
   ['a request that fails', throwing, 'failed'],
+  ['a request that is given up', givenUp, 'failed'],
   ['a reply that is not JSON', () => new Response('<!doctype html>'), 'failed'],
   ['a failure reported with a status of 200', () => json({ result: false }), 'failed'],
 ];
@@ -157,6 +162,14 @@ describe('search', () => {
     expect(await gifs.search('klipy', 'x', 1)).toStrictEqual({ ok: false, reason: 'failed' });
     expect(calls).toEqual([]);
     expect((await gifs.search('giphy', 'x', 1)).ok).toBe(true);
+  });
+
+  it('finds nothing for a blank query, without a request', async () => {
+    const { gifs, calls } = setUp();
+    for (const blank of ['', ' \n ', '\u200B', ' \u200D ']) {
+      expect(await gifs.search('klipy', blank, 1)).toStrictEqual({ ok: true, clips: [], more: false });
+    }
+    expect(calls).toEqual([]);
   });
 
   it('remembers every clip it found by its ID', async () => {

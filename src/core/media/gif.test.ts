@@ -165,6 +165,13 @@ describe('media addresses', () => {
     ['giphy', 'https://static.klipy.com/x.mp4'],
     ['giphy', 'https://media5.giphy.com/x.mp4'],
     ['giphy', 'https://giphy.com/x.mp4'],
+    // A page reads these as addresses of its own.
+    ['klipy', 'https:static.klipy.com/x.mp4'],
+    ['klipy', 'https:/static.klipy.com/x.mp4'],
+    ['klipy', 'https:\\static.klipy.com/x.mp4'],
+    ['giphy', 'https:media.giphy.com/x.mp4'],
+    ['giphy', 'https:/media.giphy.com/x.mp4'],
+    ['giphy', 'https:\\media.giphy.com/x.mp4'],
     ['klipy', '/x.mp4'],
     ['klipy', ''],
     ['klipy', null],
@@ -350,5 +357,9 @@ describe('GIPHY items', () => {
     expect(more({ offset: 0, count: 12, total_count: 13 })).toBe(true);
     expect(more({ offset: 12, count: 1, total_count: 13 })).toBe(false);
     for (const junk of [undefined, {}, { offset: '0', count: '1', total_count: 9 }]) expect(more(junk)).toBe(false);
+  });
+  it('says there is no more after an empty page, whatever the total', () => {
+    const reply = giphyReply([], { offset: 12, count: 0, total_count: 500 });
+    expect(parseGifSearch('giphy', reply)).toEqual({ clips: [], more: false });
   });
 });
