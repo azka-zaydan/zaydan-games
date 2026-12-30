@@ -5,6 +5,7 @@ import {
   HOLD_MS,
   LOCK_MS,
   REARM_DEG,
+  REARM_HOLD_MS,
   THRESHOLDS,
   TRIGGER_START,
   stepTrigger,
@@ -35,7 +36,7 @@ it('exposes the tuned constants', () => {
     normal: { down: -35, up: 30 },
     kalem: { down: -45, up: 38 },
   });
-  expect([HOLD_MS, LOCK_MS, REARM_DEG]).toEqual([80, 800, 15]);
+  expect([HOLD_MS, LOCK_MS, REARM_DEG, REARM_HOLD_MS]).toEqual([80, 800, 15, 300]);
   expect(TRIGGER_START).toEqual({ name: 'waiting' });
 });
 
@@ -98,8 +99,9 @@ it('includes the boundary of the re-arm band, the hold and the lock', () => {
   const step = (state: TriggerState, t: number, rel: number) => stepTrigger(state, t, rel, THRESHOLDS.normal);
   expect(step(TRIGGER_START, 0, -15).state).toEqual(ARMED);
   const fired = step({ name: 'holding', direction: 'down', since: 100 }, 180, -40);
-  expect(fired).toEqual({ state: { name: 'locked', until: 980 }, fired: 'down' });
-  expect(step(fired.state, 980, 15).state).toEqual(ARMED);
+  expect(fired).toEqual({ state: { name: 'locked', until: 980, nearSince: null }, fired: 'down' });
+  const resting = step(fired.state, 680, 15).state;
+  expect(step(resting, 980, 15).state).toEqual(ARMED);
 });
 it('drops back to armed when the hold is abandoned', () => {
   const holding: TriggerState = { name: 'holding', direction: 'up', since: 0 };
@@ -112,15 +114,51 @@ it('returns the same state object when nothing changes', () => {
     [TRIGGER_START, -16],
     [ARMED, 0],
     [{ name: 'holding', direction: 'down', since: 0 }, -40],
-    [{ name: 'locked', until: 800 }, 0],
-    [{ name: 'locked', until: 10 }, 40],
-    [{ name: 'locked', until: 10 }, 20],
+    [{ name: 'locked', until: 800, nearSince: 0 }, 0],
+    [{ name: 'locked', until: 10, nearSince: null }, 40],
+    [{ name: 'locked', until: 10, nearSince: null }, 20],
   ];
   for (const [state, rel] of cases) {
     const step = stepTrigger(state, 20, rel, THRESHOLDS.normal);
     expect(step.state).toBe(state);
     expect(step.fired).toBeNull();
   }
+});
+
+// A nod that fires at t = 80, so the lock runs until 880, then what the trigger sees next.
+const afterNod = (...pairs: [t: number, rel: number][]) => keys([0, -50], [80, -50], ...pairs);
+const NOD_FIRE = { t: 80, direction: 'down' };
+const stateAfter = (samples: readonly TiltKey[]) =>
+  samples.reduce<TriggerState>((state, { t, tilt }) => stepTrigger(state, t, tilt, THRESHOLDS.normal).state, ARMED);
+
+it('stays locked while the tilt only passes through neutral', () => {
+  const samples = afterNod([900, 0], [1000, 40], [1100, 40]);
+  expect(fold(samples, THRESHOLDS.normal, ARMED)).toEqual([NOD_FIRE]);
+  expect(stateAfter(samples)).toEqual({ name: 'locked', until: 880, nearSince: null });
+});
+it('arms after 300 ms near neutral and not before', () => {
+  const samples = afterNod([1000, 0], [1100, 5], [1299, 0]);
+  expect(stateAfter(samples)).toEqual({ name: 'locked', until: 880, nearSince: 1000 });
+  expect(stateAfter([...samples, ...keys([1300, 0])])).toEqual(ARMED);
+});
+it('time near neutral during the lock counts', () => {
+  const samples = afterNod([500, 0], [700, 0], [879, 0]);
+  expect(stateAfter(samples)).toEqual({ name: 'locked', until: 880, nearSince: 500 });
+  expect(stateAfter([...samples, ...keys([880, 0])])).toEqual(ARMED);
+});
+it('leaving neutral starts the wait over', () => {
+  const samples = afterNod([1000, 0], [1200, 0], [1250, 20], [1300, 0], [1599, 0]);
+  expect(stateAfter(samples)).toEqual({ name: 'locked', until: 880, nearSince: 1300 });
+  expect(stateAfter([...samples, ...keys([1600, 0])])).toEqual(ARMED);
+});
+it('a held tilt fires once however long it is held', () => {
+  const held = Array.from({ length: 30 }, (_, i) => ({ t: (i + 1) * 100, tilt: -50 }));
+  expect(fold([...afterNod(), ...held], THRESHOLDS.normal, ARMED)).toEqual([NOD_FIRE]);
+});
+it('returns the same state when nothing changed', () => {
+  const state = stateAfter(afterNod([1000, 0]));
+  expect(state).toEqual({ name: 'locked', until: 880, nearSince: 1000 });
+  expect(stepTrigger(state, 1100, 0, THRESHOLDS.normal).state).toBe(state);
 });
 
 it('ramps linearly and ends exactly on the last key', () => {

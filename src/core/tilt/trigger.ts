@@ -14,6 +14,7 @@ export const THRESHOLDS: Record<Sensitivity, Thresholds> = {
 export const HOLD_MS = 80;
 export const LOCK_MS = 800;
 export const REARM_DEG = 15;
+export const REARM_HOLD_MS = 300; // near neutral this long, without a break, before a tilt can fire again
 
 export type TiltDirection = 'down' | 'up';
 
@@ -21,7 +22,7 @@ export type TriggerState =
   | { name: 'waiting' }
   | { name: 'armed' }
   | { name: 'holding'; direction: TiltDirection; since: number }
-  | { name: 'locked'; until: number };
+  | { name: 'locked'; until: number; nearSince: number | null };
 
 export const TRIGGER_START: TriggerState = { name: 'waiting' };
 
@@ -52,8 +53,13 @@ export function stepTrigger(state: TriggerState, t: number, rel: number, thresho
       if (!direction) return to({ name: 'armed' });
       if (direction !== state.direction) return to({ name: 'holding', direction, since: t });
       if (t - state.since < HOLD_MS) return stay;
-      return { state: { name: 'locked', until: t + LOCK_MS }, fired: direction };
-    case 'locked':
-      return t >= state.until && near ? to({ name: 'armed' }) : stay;
+      return { state: { name: 'locked', until: t + LOCK_MS, nearSince: null }, fired: direction };
+    case 'locked': {
+      // A head swinging back only passes through neutral, so it has to stay there.
+      const nearSince = near ? (state.nearSince ?? t) : null;
+      const rested = nearSince !== null && t - nearSince >= REARM_HOLD_MS;
+      if (t >= state.until && rested) return to({ name: 'armed' });
+      return nearSince === state.nearSince ? stay : to({ ...state, nearSince });
+    }
   }
 }

@@ -394,6 +394,24 @@ describe('whole sessions', () => {
     expect(outcomes(run)).toEqual([]);
   });
 
+  it('with the cover off, a tilt back that swings into a nod does not answer the next card', () => {
+    let run = firstCard({ config: { secondsPerCard: 60, jeda: false, nonstop: false, players: [] } });
+    run = drive(run, keys([4000, 9.9], [4180, 50], [4400, 50]));
+    expect(outcomes(run)).toEqual(['lewat']);
+    const flash = phase(run);
+    if (flash.name !== 'kilas') throw new Error(`no flash in ${flash.name}`);
+    const fired = flash.endsAt - KILAS_MS;
+
+    // still tilted back when the flash is over and the next card is up
+    run = drive(run, keys([4400, 50], [fired + 900, 50]));
+    expect([phase(run).name, current(run)]).toEqual(['kartu', 'b']);
+
+    // the head comes back and swings on into a nod
+    run = drive(run, keys([fired + 900, 50], [fired + 1100, -50], [fired + 1400, -50]));
+    expect(outcomes(run)).toEqual(['lewat']);
+    expect([phase(run).name, current(run)]).toEqual(['kartu', 'b']);
+  });
+
   it('a nod during the countdown is not counted and does not disturb the first card', () => {
     let run = send(begin(), lanjut(0));
     run = drive(run, keys([0, 9.9], [400, 9.9], [600, -88.1], [900, -88.1], [1200, 9.9]));
