@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { OWN_PREFIX, addCard, newDeck, uniqueName, type CardError } from '../core/deck/edit';
+  import { DECK_CARDS_MAX, OWN_PREFIX, addCard, newDeck, uniqueName, type CardError } from '../core/deck/edit';
   import { randomId } from '../core/deck/random';
   import type { Deck } from '../core/deck/types';
   import { CARD_TEXT_MAX } from '../core/deck/validate';
@@ -71,7 +71,15 @@
   }
 
   function errorText(reason: CardError): string {
-    return reason === 'duplicate' ? t('entry.error.own') : t(`editor.error.${reason}`, { max: CARD_TEXT_MAX });
+    switch (reason) {
+      case 'duplicate':
+        return t('entry.error.own');
+      case 'full':
+        return t('editor.error.full', { max: DECK_CARDS_MAX });
+      case 'empty':
+      case 'too-long':
+        return t(`editor.error.${reason}`, { max: CARD_TEXT_MAX });
+    }
   }
 
   const TITLE =

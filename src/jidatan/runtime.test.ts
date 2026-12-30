@@ -433,6 +433,18 @@ describe('named players', () => {
     expect(currentPlayer(session())).toBe('Budi');
   });
 
+  it('is not touched by a later change to the list it was given', async () => {
+    const { runtime, session } = setUp();
+    const given = [...players];
+    await runtime.start([deck('a', 'b')], settings({ named: true }), given);
+    given.reverse();
+    given.push('Tono');
+    expect(session().config.players).toEqual(players);
+    runtime.act('udahan', 'button');
+    expect(await runtime.again('all')).toBe(true);
+    expect(session().config.players).toEqual(players);
+  });
+
   it('leaves the players out when names are off', async () => {
     const { runtime, session } = setUp();
     await runtime.start([deck('a', 'b')], settings({ named: false }), players);

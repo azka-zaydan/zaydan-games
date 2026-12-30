@@ -58,6 +58,7 @@
   let own = $state.raw<LibraryState>(library.state());
   const decks = $derived([...own.decks, ...PRESETS]);
   const pickedDecks = $derived(decks.filter((deck) => picked.includes(deck.id)));
+  const pickedCards = $derived(pickedDecks.reduce((sum, deck) => sum + deck.cards.length, 0));
   // The deck the editor was opened on, and whether it was made for that.
   let editing = $state.raw<{ deck: Deck; fresh: boolean } | null>(null);
 
@@ -65,9 +66,9 @@
   let players = $state.raw<readonly string[]>([]);
   let playersChanged = false; // the player has added or removed a name
   let naming = $state(false); // on the way from the setup to a session with names
-  let writing = $state(false); // past the names, at the secret cards
+  let entering = $state(false); // past the names, at the secret cards
   // The secret cards of the session about to start, once everyone has written theirs.
-  let written: Deck | null = null;
+  let secretDeck: Deck | null = null;
 
   let nudging = $state(false);
   // Counts as seen until the stored answer is in, so that nobody waits for it.
@@ -77,7 +78,7 @@
     if (play === null) {
       if (nudging) return 'nudge';
       if (editing !== null) return 'editor';
-      if (writing) return 'entry';
+      if (entering) return 'entry';
       return naming ? 'players' : 'setup';
     }
     return play.session.phase.name === 'rekap' ? 'rekap' : 'stage';
@@ -212,34 +213,34 @@
     keepSettings();
   }
 
-  function keepWritten(deck: Deck): Promise<boolean> {
-    written = deck;
+  function keepSecretDeck(deck: Deck): Promise<boolean> {
+    secretDeck = deck;
     return library.put(deck);
   }
 
   function cancelWriting(): void {
     runtime.close(); // also calls off a start that waits for the sensors
-    if (written !== null) void library.remove(written.id);
-    written = null;
-    writing = false;
+    if (secretDeck !== null) void library.remove(secretDeck.id);
+    secretDeck = null;
+    entering = false;
   }
 
   /** From the recap to a fresh round of secret cards; giving that up leads to the names. */
   function writeAgain(): void {
     naming = true;
-    writing = true;
+    entering = true;
     runtime.close();
   }
 
   // Must reach the runtime inside the tap itself: browsers only unlock sensors and sound there.
   function start(): void {
-    const session = written === null ? pickedDecks : [...pickedDecks, written];
+    const session = secretDeck === null ? pickedDecks : [...pickedDecks, secretDeck];
     void runtime.start(session, $state.snapshot(settings), players).then((started) => {
       if (!started) return;
       // Until then the screen stays, also while the browser asks about the sensors. The recap leads back to the setup.
       naming = false;
-      writing = false;
-      written = null;
+      entering = false;
+      secretDeck = null;
     });
     void saveLastGame('jidatan');
   }
@@ -249,7 +250,7 @@
   <p class="page-gutter pt-12">{t('jidatan.loading')}</p>
 {:else if screen === 'nudge'}
   <InstallNudge oncontinue={leaveNudge} />
-{:else if play === null && editing !== null}
+{:else if screen === 'editor' && editing !== null}
   <DeckEditor
     opened={editing.deck}
     fresh={editing.fresh}
@@ -264,20 +265,20 @@
     cardsEach={settings.cardsEach}
     {pickedDecks}
     ownNames={own.decks.map((deck) => deck.name)}
-    onwritten={keepWritten}
+    onwritten={keepSecretDeck}
     onstart={onceSettled(start)}
     oncancel={cancelWriting}
   />
 {:else if screen === 'players'}
   <Players
     {players}
-    hasCards={pickedDecks.some((deck) => deck.cards.length > 0)}
+    hasCards={pickedCards > 0}
     cardsEach={settings.cardsEach}
     onchange={changePlayers}
     oncardsEach={changeCardsEach}
     onstart={onceSettled(start)}
     onwrite={onceSettled(() => {
-      writing = true;
+      entering = true;
     })}
     onback={() => {
       naming = false;
@@ -288,6 +289,8 @@
     {decks}
     failed={own.failed}
     bind:picked
+    pickedDecks={pickedDecks.length}
+    {pickedCards}
     bind:settings
     {returning}
     onpick={savePicks}
@@ -304,7 +307,7 @@
 {:else if screen === 'rekap'}
   <Rekap
     session={play.session}
-    writing={settings.cardsEach !== 0}
+    writesCards={settings.cardsEach !== 0}
     onagain={(which) => void runtime.again(which)}
     onnewcards={writeAgain}
     onback={() => runtime.close()}

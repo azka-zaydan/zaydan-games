@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { definePreset } from '../../presets/define';
 import { deepFreeze } from '../test-support';
 import {
   DECK_CARDS_MAX,
@@ -21,6 +20,8 @@ import type { Card, Deck } from './types';
 import { DECK_NAME_MAX, textLength } from './validate';
 
 const deckOf = (...cards: Card[]): Deck => deepFreeze({ ...newDeck('deck:a', 'Main', 'jelasin', 10), cards });
+const preset = (...cards: Card[]): Deck =>
+  deepFreeze({ ...newDeck(`${PRESET_PREFIX}a`, 'A', 'peragain', 0), cards });
 const full = () => deckOf(...Array.from({ length: DECK_CARDS_MAX }, (_, i) => ({ id: `${i}`, text: `kartu ${i}` })));
 
 function done<E>(edit: DeckEdit<E>): Deck {
@@ -42,14 +43,14 @@ describe('newDeck', () => {
   });
   it('tells a preset from an own deck by the id prefix', () => {
     expect([PRESET_PREFIX, OWN_PREFIX]).toEqual(['preset:', 'deck:']);
-    expect(isPreset(definePreset('a', 'A', 'jelasin', []))).toBe(true);
+    expect(isPreset(preset())).toBe(true);
     expect(isPreset(deckOf())).toBe(false);
   });
 });
 
 describe('every edit that changes something', () => {
   const deck = deckOf({ id: '1', text: 'satu' });
-  const source = definePreset('a', 'A', 'peragain', ['dua']);
+  const source = preset({ id: 'p1', text: 'dua' });
   it.each<[string, () => Deck]>([
     ['addCard', () => done(addCard(deck, { id: '2', text: 'dua' }, 20))],
     ['changeCard', () => done(changeCard(deck, '1', 'dua', 20))],
@@ -80,7 +81,7 @@ describe('an edit that changes nothing', () => {
   });
   it('returns the same deck for copyCards of nothing into an empty deck of that style', () => {
     const empty = deckOf();
-    expect(copyCards(empty, definePreset('a', 'A', 'jelasin', []), () => 'n', 20)).toBe(empty);
+    expect(copyCards(empty, { ...preset(), style: 'jelasin' }, () => 'n', 20)).toBe(empty);
   });
 });
 
@@ -176,7 +177,7 @@ describe('copyCards', () => {
     return () => `n${++n}`;
   };
   it('takes the cards and style of a preset under new ids, keeping the deck id and name', () => {
-    const source = deepFreeze(definePreset('a', 'A', 'peragain', ['satu', 'dua', 'tiga']));
+    const source = preset({ id: 'p1', text: 'satu' }, { id: 'p2', text: 'dua' }, { id: 'p3', text: 'tiga' });
     expect(copyCards(deckOf({ id: '1', text: 'lama' }), source, newIds(), 20)).toEqual({
       id: 'deck:a',
       name: 'Main',

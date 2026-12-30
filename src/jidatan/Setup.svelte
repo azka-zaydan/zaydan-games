@@ -13,6 +13,8 @@
     decks: readonly Deck[]; // the player's own and the built-in ones
     failed: boolean; // the latest change to an own deck was not saved
     picked: string[]; // deck ids
+    pickedDecks: number; // how many decks are picked
+    pickedCards: number; // and how many cards they hold together
     settings: Settings;
     returning: boolean; // the player comes back from another screen
     onpick: () => void; // the player changed `picked`
@@ -27,6 +29,8 @@
     decks,
     failed,
     picked = $bindable(),
+    pickedDecks,
+    pickedCards,
     settings = $bindable(),
     returning,
     onpick,
@@ -52,11 +56,9 @@
 
   const ownDecks = $derived(decks.filter((deck) => !isPreset(deck)));
   const presets = $derived(decks.filter(isPreset));
-  const pickedDecks = $derived(decks.filter((deck) => picked.includes(deck.id)));
-  const cardCount = $derived(pickedDecks.reduce((sum, deck) => sum + deck.cards.length, 0));
 
   const status = $derived.by(() => {
-    if (pickedDecks.length > 0) return t('setup.total', { decks: pickedDecks.length, cards: cardCount });
+    if (pickedDecks > 0) return t('setup.total', { decks: pickedDecks, cards: pickedCards });
     return t(settings.named ? 'setup.none.named' : 'setup.none');
   });
 
@@ -178,7 +180,7 @@
       <p role="status" class="min-w-0 font-mono text-sm text-pretty">{status}</p>
       <button
         type="button"
-        disabled={!settings.named && cardCount === 0}
+        disabled={!settings.named && pickedCards === 0}
         class="min-h-12 shrink-0 cursor-pointer rounded-md bg-cobalt px-8 font-mono font-bold text-paper hover:bg-ink disabled:cursor-default disabled:bg-hairline disabled:text-muted"
         onclick={settings.named ? onnext : onstart}
       >

@@ -169,8 +169,9 @@ export function createRuntime(devices: Devices, onChange: (snapshot: Snapshot) =
     async start(decks, settings, players) {
       const pile = buildPile(decks, createRng(devices.seed()));
       if (pile.length === 0) return false;
-      dealt = { decks, settings, players };
-      return launch(pile, settings, players);
+      // A copy, because the same players are used again for as long as sessions follow each other.
+      dealt = { decks, settings, players: [...players] };
+      return launch(pile, settings, dealt.players);
     },
 
     async again(which) {

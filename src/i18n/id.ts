@@ -73,6 +73,7 @@ export const id = {
   'players.add': 'nama pemain',
   'players.add.button': 'tambah',
   'players.remove': 'hapus {name}',
+  'players.remove.button': 'hapus',
   'players.order': 'urutan main ngikutin daftar ini.',
   'players.count': '{n} pemain',
   'players.need': 'minimal 2 pemain',

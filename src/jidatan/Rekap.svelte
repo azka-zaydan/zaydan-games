@@ -7,13 +7,13 @@
 
   interface Props {
     session: SessionState;
-    writing: boolean; // players with names write cards of their own
+    writesCards: boolean; // players with names write cards of their own
     onagain: (which: 'all' | 'unguessed') => void;
     onnewcards: () => void;
     onback: () => void;
   }
 
-  const { session, writing, onagain, onnewcards, onback }: Props = $props();
+  const { session, writesCards, onagain, onnewcards, onback }: Props = $props();
 
   let title: HTMLElement;
 
@@ -31,6 +31,7 @@
   const players = $derived(session.config.players);
   const scores = $derived(scoreboard(session.results, players));
   const unseen = $derived(unseenCount(session));
+  const offersNewCards = $derived(players.length > 0 && writesCards);
   const hasUnguessed = $derived(unguessed(session).length > 0);
 </script>
 
@@ -95,7 +96,7 @@
             {#if player === null}
               {@render outcomeWord(outcome)}
             {:else}
-              <span class="flex max-w-1/2 shrink-0 flex-col items-end gap-x-4 sm:flex-row sm:items-baseline">
+              <span class="flex max-w-2/5 shrink-0 flex-col items-end gap-x-4 sm:max-w-1/2 sm:flex-row sm:items-baseline">
                 <span class="text-right font-mono text-sm wrap-anywhere text-muted">{player}</span>
                 {@render outcomeWord(outcome)}
               </span>
@@ -114,11 +115,24 @@
   >
     <button
       type="button"
-      class="min-h-12 cursor-pointer rounded-md bg-cobalt px-4 font-mono text-sm font-bold text-paper hover:bg-ink max-sm:basis-full"
+      class={[
+        'min-h-12 cursor-pointer rounded-md bg-cobalt px-4 font-mono text-sm font-bold text-paper hover:bg-ink',
+        // Alone on its row on a phone, unless there are new cards to write: then two rows hold all four buttons.
+        offersNewCards ? 'max-sm:grow' : 'max-sm:basis-full',
+      ]}
       onclick={() => onagain('all')}
     >
       {t('rekap.again')}
     </button>
+    {#if offersNewCards}
+      <button
+        type="button"
+        class="min-h-12 cursor-pointer rounded-md border border-ink px-3 sm:px-4 font-mono text-sm hover:bg-ink hover:text-paper"
+        onclick={onnewcards}
+      >
+        {t('rekap.newCards')}
+      </button>
+    {/if}
     {#if hasUnguessed}
       <button
         type="button"
@@ -126,15 +140,6 @@
         onclick={() => onagain('unguessed')}
       >
         {t('rekap.unguessed')}
-      </button>
-    {/if}
-    {#if players.length > 0 && writing}
-      <button
-        type="button"
-        class="min-h-12 cursor-pointer rounded-md border border-ink px-3 sm:px-4 font-mono text-sm hover:bg-ink hover:text-paper"
-        onclick={onnewcards}
-      >
-        {t('rekap.newCards')}
       </button>
     {/if}
     <button

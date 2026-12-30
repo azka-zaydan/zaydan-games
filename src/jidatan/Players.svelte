@@ -20,8 +20,8 @@
 
   const CARDS_EACH: readonly CardsEach[] = [0, 3, 4, 5];
 
-  const writing = $derived(cardsEach > 0);
-  const playable = $derived(writing || hasCards);
+  const writesCards = $derived(cardsEach > 0);
+  const playable = $derived(writesCards || hasCards);
 
   let draft = $state('');
   let draftError = $state<PlayerError | null>(null);
@@ -73,7 +73,7 @@
       draftInput.focus();
       return;
     }
-    if (writing) onwrite();
+    if (writesCards) onwrite();
     else onstart();
   }
 
@@ -144,7 +144,7 @@
               class={['link-quiet min-w-11 shrink-0 cursor-pointer justify-end', CLEAR_OF_BAR]}
               onclick={() => void remove(name)}
             >
-              {t('editor.card.remove')}
+              {t('players.remove.button')}
             </button>
           </li>
         {/each}
@@ -187,7 +187,7 @@
       class="min-h-12 shrink-0 cursor-pointer rounded-md bg-cobalt px-8 font-mono font-bold text-paper hover:bg-ink disabled:cursor-default disabled:bg-hairline disabled:text-muted"
       onclick={goOn}
     >
-      {t(writing ? 'setup.next' : 'setup.start')}
+      {t(writesCards ? 'setup.next' : 'setup.start')}
     </button>
   </div>
 </main>

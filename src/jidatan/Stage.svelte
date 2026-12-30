@@ -76,8 +76,8 @@
   const flashWord = $derived(phase.name === 'kilas' ? t(`play.flash.${phase.outcome}`) : '');
   const player = $derived(currentPlayer(session));
   const turnText = $derived(player === null ? '' : t('play.siap.turn', { name: player }));
-  // The line about the turn takes some of the room between the others.
-  const siapGap = $derived(player === null ? 'mt-[4cqh]' : 'mt-[2cqh]');
+  // The line about the turn and the long note about denied sensors leave little room between the others.
+  const siapGap = $derived(player !== null && note === 'denied' ? 'mt-[2cqh]' : 'mt-[4cqh]');
   const hasMore = $derived(hasNext(session));
   const next = $derived(nextPlayer(session));
   const lastOutcome = $derived(session.results.at(-1)?.outcome);

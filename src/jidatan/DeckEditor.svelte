@@ -32,7 +32,7 @@
 
   let deck = $state.raw(untrack(() => opened));
   let kept = untrack(() => !fresh);
-  let written = $state(false); // a save of this visit has come to an end
+  let saveSettled = $state(false); // a save of this visit has come to an end
 
   let name = $state(untrack(() => opened.name));
   let nameError = $state<NameError | null>(null);
@@ -64,7 +64,7 @@
     if (!kept && next.cards.length === 0) return;
     kept = true;
     void onsave(next).then(() => {
-      written = true;
+      saveSettled = true;
     });
   }
 
@@ -179,9 +179,9 @@
   }
 
   // Keeps a focused control clear of the bar at the bottom.
-  const CLEAR_OF_BAR = 'scroll-mb-28';
+  const CLEAR_OF_BAR = 'scroll-mb-40';
   // The same, with room for the buttons and a reason under the field.
-  const ROOM_FOR_ROW = 'scroll-mb-52';
+  const ROOM_FOR_ROW = 'scroll-mb-64';
   const LABEL = 'font-mono text-sm text-muted';
   const FIELD = 'min-h-12 w-full min-w-0 rounded-md border border-ink bg-card px-3 placeholder:text-muted';
   const BUTTON = `${CLEAR_OF_BAR} min-h-12 shrink-0 cursor-pointer rounded-md border border-ink px-4 font-mono text-sm hover:bg-ink hover:text-paper`;
@@ -396,8 +396,8 @@
   >
     <div class="min-w-0 font-mono text-sm text-pretty">
       <!-- The live region stays in the page so that filling it gets announced. -->
-      <p role="status">{written && !failed ? t('editor.saved') : ''}</p>
-      {#if written && failed}
+      <p role="status">{saveSettled && !failed ? t('editor.saved') : ''}</p>
+      {#if saveSettled && failed}
         <p role="alert">{t('editor.failed')}</p>
       {/if}
     </div>

@@ -15,9 +15,9 @@ export function addPlayer(players: readonly string[], raw: string): PlayersEdit 
   return { ok: true, players: [...players, check.text] };
 }
 
-export function removePlayer(players: readonly string[], name: string): string[] {
+export function removePlayer(players: readonly string[], name: string): readonly string[] {
   // Nothing to remove gives the very same array, so a caller can tell that nothing changed.
-  return players.includes(name) ? players.filter((player) => player !== name) : (players as string[]);
+  return players.includes(name) ? players.filter((player) => player !== name) : players;
 }
 
 export function enoughPlayers(players: readonly string[]): boolean {

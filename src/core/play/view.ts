@@ -50,7 +50,8 @@ export function answerHint(input: {
   return finePointer ? 'keys' : 'buttons';
 }
 
-// Who holds the phone after the card that was just answered, or null without named players or when nobody is next.
+// Who holds the phone after a card that ends the turn, which is what the answer screen follows. A card passed with
+// lewat does not: the same player goes on. Null without named players and when nobody is next.
 export function nextPlayer(session: SessionState): string | null {
   const { pile, config, turn } = session;
   const next = nextTurn(pile, config.players, turn + 1);
