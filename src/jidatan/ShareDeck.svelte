@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
   import type { Deck } from '../core/deck/types';
+  import { pageAddress } from '../device/address';
   import { canDeflate } from '../device/deflate';
   import { canShareLinks, copyText, shareLink } from '../device/hand-out';
   import { t } from '../i18n';
-  import { browserLinks, pageAddress } from './devices';
+  import { browserLinks } from './devices';
   import type { Pictures } from './pictures';
   import { makeLink, type MadeLink } from './share';
 
@@ -20,14 +21,13 @@
 
   let link = $state.raw<MadeLink | null>(null); // null while it is being made
   const made = $derived(link?.ok ? link : null);
-  let copied = $state<boolean | null>(null); // how the latest copy went
-  let sending = false; // the browser's own sheet is open, and takes no second request
+  let outcome = $state<'copied' | 'copy-refused' | 'send-failed' | null>(null); // of the latest tap, when there is something to say
 
   let panel: HTMLElement;
   let title: HTMLElement;
   let field = $state<HTMLInputElement>();
 
-  let gone = false; // the panel is closed, and nothing is copied for it any more
+  let gone = false; // the panel is closed
   onDestroy(() => {
     gone = true;
   });
@@ -43,17 +43,15 @@
   }
 
   async function send(url: string): Promise<void> {
-    if (sending) return;
-    sending = true;
-    const outcome = await shareLink(url);
-    sending = false;
-    // The player still wants the link out, so it is copied instead, which says how that went.
-    if (outcome === 'failed' && !gone) await copy(url);
+    // Not held back while an earlier sheet is open: some browsers never tell that it was closed.
+    const sent = await shareLink(url);
+    if (sent === 'failed') outcome = 'send-failed';
+    else if (outcome === 'send-failed') outcome = null;
   }
 
   async function copy(url: string): Promise<void> {
-    copied = await copyText(url);
-    if (copied) return;
+    outcome = (await copyText(url)) ? 'copied' : 'copy-refused';
+    if (outcome === 'copied') return;
     await tick();
     if (gone) return;
     // Someone who went on elsewhere meanwhile stays there. Not every browser focuses a tapped button.
@@ -95,7 +93,9 @@
       {/if}
       <button type="button" class={BUTTON} onclick={() => copy(made.url)}>{t('share.link.copy')}</button>
     </div>
-    {#if copied === false}
+    {#if outcome === 'send-failed'}
+      <p role="alert" class={LINE}>{t('share.link.sendFailed')}</p>
+    {:else if outcome === 'copy-refused'}
       <p role="alert" class={LINE}>{t('share.link.manual')}</p>
       <label for="share-link" class="mt-2 block font-mono text-sm text-muted">{t('share.link.field')}</label>
       <input
@@ -112,7 +112,7 @@
   {/if}
   <!-- The live region stays in the page so that filling it gets announced. -->
   <p role="status" class="mt-2 font-mono text-sm">
-    {link === null ? t('share.link.preparing') : copied ? t('share.link.copied') : ''}
+    {link === null ? t('share.link.preparing') : outcome === 'copied' ? t('share.link.copied') : ''}
   </p>
   <button type="button" class={QUIET} onclick={onclose}>{t('share.close')}</button>
 </div>

@@ -84,11 +84,6 @@ export function browserLinks(credit: LinkDeps['credit']): LinkDeps {
   return { deflate: deflateRaw, inflate: inflateRaw, credit };
 }
 
-/** The address of this page, without query and fragment. */
-export function pageAddress(): string {
-  return location.origin + location.pathname;
-}
-
 const GIF_REQUEST_MS = 10_000; // how long a provider has to answer
 
 export function browserGifs(): Gifs {

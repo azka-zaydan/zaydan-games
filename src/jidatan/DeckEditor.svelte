@@ -78,6 +78,7 @@
   let draftInput: HTMLInputElement;
   let draftPhoto: PhotoField;
   let shareSpot = $state<HTMLElement>(); // around the share panel
+  let tappedShare = false; // the latest tap went to the share panel
 
   // Stored pictures that were picked and are not in the deck. Not reactive, so that it is up to date in `onDestroy`.
   const loose = new Set<string>();
@@ -156,12 +157,25 @@
     if (!saveName()) name = deck.name;
   }
 
+  function inShare(target: EventTarget | null): boolean {
+    return target instanceof Node && (shareSpot?.contains(target) ?? false);
+  }
+
   function leaveName(event: FocusEvent): void {
-    const next = event.relatedTarget;
-    const toPanel = next instanceof Node && (shareSpot?.contains(next) ?? false);
+    // Not every browser focuses a tapped button. Then the field is left for nothing, and only the tap tells where to.
+    const toShare = event.relatedTarget === null ? tappedShare : inShare(event.relatedTarget);
     settleName();
     // A new name closes the panel, and with it goes the button that was about to get the focus.
-    if (toPanel && !sharing) void focusOn('share');
+    if (toShare && !sharing) void focusOn('share');
+  }
+
+  /** For a tap in the share panel that left the focus in the name: the link there is of the deck with its old name. */
+  function holdStaleTap(event: MouseEvent): void {
+    if (!inShare(event.target) || name === deck.name) return;
+    settleName();
+    if (sharing) return; // the new name was refused
+    event.stopPropagation();
+    void focusOn('share');
   }
 
   /** Whether the typed card is in the deck now. */
@@ -281,6 +295,11 @@
   const BUTTON = `${CLEAR_OF_BAR} min-h-12 shrink-0 cursor-pointer rounded-md border border-ink px-4 font-mono text-sm enabled:hover:bg-ink enabled:hover:text-paper disabled:cursor-default disabled:border-hairline disabled:text-muted`;
   const QUIET = `${CLEAR_OF_BAR} min-h-11 min-w-11 shrink-0 cursor-pointer font-mono text-sm text-cobalt underline decoration-1 underline-offset-4 hover:text-ink disabled:cursor-default disabled:text-muted disabled:no-underline`;
 </script>
+
+<svelte:window
+  onpointerdowncapture={(event) => (tappedShare = inShare(event.target))}
+  onclickcapture={holdStaleTap}
+/>
 
 {#snippet errorLine(id: string, text: string)}
   <p {id} role="alert" class="mt-2 text-sm leading-relaxed text-pretty">{text}</p>

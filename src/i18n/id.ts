@@ -185,6 +185,7 @@ export const id = {
   'share.link.tooLong': 'deck ini kepanjangan buat jadi link. kirim sebagai file aja.',
   'share.link.failed': 'gagal bikin link di browser ini. kirim sebagai file aja.',
   'share.link.send': 'kirim link',
+  'share.link.sendFailed': 'gagal ngirim dari sini. pake "salin link" aja.',
   'share.link.copy': 'salin link',
   'share.link.copied': 'link kesalin',
   'share.link.manual': 'gak bisa nyalin otomatis. salin sendiri dari kotak ini.',

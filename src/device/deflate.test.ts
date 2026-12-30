@@ -32,25 +32,21 @@ describe('inflateRaw', () => {
   it('gives null for more than the maximum', async () => {
     expect(await inflateRaw(await deflateRaw(TEXT), TEXT.length - 1)).toBeNull();
   });
-  it('stops reading once the maximum is passed', async () => {
-    const cancelled = vi.fn();
-    let given = 0;
-    vi.stubGlobal(
-      'DecompressionStream',
-      class {
-        writable = new WritableStream();
-        readable = new ReadableStream({
-          pull(controller) {
-            given += 1;
-            controller.enqueue(new Uint8Array(10));
-          },
-          cancel: cancelled,
-        });
-      },
-    );
-    expect(await inflateRaw(TEXT, 25)).toBeNull();
-    expect(cancelled).toHaveBeenCalledTimes(1);
-    expect(given).toBeLessThan(6);
+  it('refuses a megabyte that travels as a kilobyte', async () => {
+    const deflated = await deflateRaw(new Uint8Array(1024 * 1024));
+    expect(deflated.length).toBeLessThan(2048);
+    expect(await inflateRaw(deflated, 1000)).toBeNull();
+  });
+  it('gives the browser small parts, and no more of them once the maximum is passed', async () => {
+    // Bytes that do not get smaller, so that there are many parts. Node takes in some 128 KB ahead of what is read.
+    let state = 1;
+    const noise = Uint8Array.from({ length: 1024 * 1024 }, () => (state = (state * 48271) % 2147483647) >> 8);
+    const deflated = await deflateRaw(noise);
+    const parts = vi.spyOn(deflated, 'slice');
+    expect(await inflateRaw(deflated, 1000)).toBeNull();
+    const given = parts.mock.results.map(({ value }) => (value instanceof Uint8Array ? value.length : 0));
+    expect(Math.max(...given)).toBe(512);
+    expect(given.length * 512).toBeLessThan(deflated.length / 4);
   });
   it('gives null for what is not a whole stream', async () => {
     const deflated = await deflateRaw(TEXT);

@@ -1,4 +1,5 @@
 import { type BrowserContext, type Locator, type Page, expect, test as base } from '@playwright/test';
+import sharp from 'sharp';
 
 const PROVIDER = /(^|\.)(klipy|giphy)\.com$/;
 
@@ -282,4 +283,25 @@ export async function makeDeck(page: Page, cards: readonly string[]) {
   }
   await expect(cardCount(page, cards.length)).toBeVisible();
   await expect(page.getByText('kesimpen di perangkat ini')).toBeVisible();
+}
+
+// Adds a card with a photo from the gallery, in an editor that is open.
+export async function addPhotoCard(page: Page, text: string) {
+  const draft = page.getByRole('group', { name: 'kartu baru', exact: true });
+  const buffer = await sharp({ create: { width: 60, height: 40, channels: 3, background: '#0a7' } }).jpeg().toBuffer();
+  const opening = page.waitForEvent('filechooser');
+  await draft.getByRole('button', { name: 'foto dari galeri', exact: true }).click();
+  await (await opening).setFiles({ name: 'foto.jpg', mimeType: 'image/jpeg', buffer });
+  await expect(draft.locator('img')).toHaveCount(1);
+  await newCard(page).fill(text);
+  await newCard(page).press('Enter');
+  await expect(newCard(page)).toHaveValue('');
+}
+
+// Texts without a pattern that compression could use, the same ones on every run.
+export function noise(count: number, length: number): string[] {
+  const letters = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  let state = 1;
+  const next = () => letters[(state = (state * 48271) % 2147483647) % letters.length];
+  return Array.from({ length: count }, () => Array.from({ length }, next).join(''));
 }

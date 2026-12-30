@@ -4,6 +4,7 @@ import {
   CREDITED,
   JEDA,
   KILAS,
+  addPhotoCard,
   addPlayers,
   boxOf,
   button,
@@ -16,6 +17,7 @@ import {
   goOn,
   makeDeck,
   newCard,
+  noise,
   openNewDeck,
   openPlayers,
   openSetup,
@@ -427,9 +429,12 @@ test('the share panel fits the screen with everything it can say', async ({ page
     navigator.clipboard.writeText = () => Promise.reject(new DOMException('refused', 'NotAllowedError'));
   });
   await openSetup(page);
-  await makeDeck(page, wideTexts(2, 60));
+  await makeDeck(page, noise(40, 50));
+  await addPhotoCard(page, 'kucing');
   await expectScreenFits(page);
   await button(page, 'bagiin').click();
+  await expect(page.getByText(/^1 foto dari galeri gak ikut di link\./)).toBeVisible();
+  await expect(page.getByText(/^linknya panjang \(\d{4} karakter\)\./)).toBeVisible();
   await button(page, 'salin link').click();
   await expect(page.getByRole('textbox', { name: 'link deck', exact: true })).toBeVisible();
   await expect(button(page, 'kirim link')).toBeVisible();
