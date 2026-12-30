@@ -310,7 +310,7 @@ test('an answer that names the next player fits the screen', async ({ page }) =>
 });
 
 // Every target a finger goes for; a radio button is tapped by its label.
-const TARGETS = 'main :is(button, a, select, label:has(input), input:not([type=radio], [type=checkbox]))';
+const TARGETS = 'main :is(button, a, select, label:has(input), input:not([type=radio], [type=checkbox], [hidden]))';
 const MIN_TARGET = 44; // px
 
 const bottomBar = (page: Page) => page.locator('main > .sticky');

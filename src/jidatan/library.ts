@@ -3,8 +3,13 @@
 import { newestFirst } from '../core/deck/order';
 import type { Deck } from '../core/deck/types';
 
+export interface StoredDecks {
+  decks: Deck[];
+  complete: boolean; // no stored deck is missing from `decks`
+}
+
 export interface DeckStore {
-  load(): Promise<Deck[]>;
+  load(): Promise<StoredDecks>;
   save(deck: Deck): Promise<boolean>;
   remove(id: string): Promise<boolean>;
   keep(): Promise<boolean>;
@@ -17,7 +22,8 @@ export interface LibraryState {
 
 export interface Library {
   state(): LibraryState;
-  load(): Promise<void>;
+  /** Adds the stored decks. Resolves whether that was all of them: false when storage failed or one could not be read. */
+  load(): Promise<boolean>;
   put(deck: Deck): Promise<boolean>; // add or replace by id
   remove(id: string): Promise<boolean>;
 }
@@ -69,10 +75,11 @@ export function createLibrary(store: DeckStore, onChange: (state: LibraryState) 
     state: () => state,
 
     async load() {
-      const stored = await store.load().catch((): Deck[] => []);
+      const { decks, complete } = await store.load().catch((): StoredDecks => ({ decks: [], complete: false }));
       const held = new Set(state.decks.map((deck) => deck.id));
-      const added = stored.filter((deck) => !held.has(deck.id) && !removed.has(deck.id));
+      const added = decks.filter((deck) => !held.has(deck.id) && !removed.has(deck.id));
       if (added.length > 0) publish({ decks: [...state.decks, ...added].sort(newestFirst) });
+      return complete;
     },
 
     async put(deck) {

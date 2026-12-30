@@ -38,22 +38,29 @@ function putRaw(record: unknown): Promise<boolean> {
   }, false);
 }
 
+/** The decks of a load that is expected to be complete. */
+async function loadAll(): Promise<Deck[]> {
+  const stored = await decks.loadDecks();
+  expect(stored.complete).toBe(true);
+  return stored.decks;
+}
+
 describe('decks', () => {
   it('gives a saved deck back', async () => {
     const deck = make('deck:a', 1);
     expect(await decks.saveDeck(deck)).toBe(true);
-    expect(await decks.loadDecks()).toEqual([deck]);
+    expect(await loadAll()).toEqual([deck]);
   });
 
   it('lists the newest made first, ties by id', async () => {
     for (const deck of [make('deck:c', 1), make('deck:b', 2), make('deck:a', 1)]) await decks.saveDeck(deck);
-    expect((await decks.loadDecks()).map((deck) => deck.id)).toEqual(['deck:b', 'deck:a', 'deck:c']);
+    expect((await loadAll()).map((deck) => deck.id)).toEqual(['deck:b', 'deck:a', 'deck:c']);
   });
 
   it('replaces a deck saved again under the same id', async () => {
     await decks.saveDeck(make('deck:a', 1));
     await decks.saveDeck(make('deck:a', 1, 'buah'));
-    expect(await decks.loadDecks()).toEqual([make('deck:a', 1, 'buah')]);
+    expect(await loadAll()).toEqual([make('deck:a', 1, 'buah')]);
   });
 
   it('refuses what is not a deck, without touching storage', async () => {
@@ -66,7 +73,7 @@ describe('decks', () => {
     const deck = make('deck:a', 1);
     const proxied = new Proxy({ ...deck, cards: new Proxy(deck.cards, {}) }, {});
     expect(await decks.saveDeck(proxied)).toBe(true);
-    const [loaded] = await decks.loadDecks();
+    const [loaded] = await loadAll();
     expect(Object.getPrototypeOf(loaded)).toBe(Object.prototype);
     expect(loaded).toEqual(deck);
   });
@@ -74,20 +81,36 @@ describe('decks', () => {
   it('leaves a junk record out of the list', async () => {
     await decks.saveDeck(make('deck:a', 1));
     expect(await putRaw({ id: 'deck:x', name: '' })).toBe(true);
-    expect((await decks.loadDecks()).map((deck) => deck.id)).toEqual(['deck:a']);
+    const stored = await decks.loadDecks();
+    expect(stored.decks.map((deck) => deck.id)).toEqual(['deck:a']);
+    expect(stored.complete).toBe(false);
+  });
+
+  it('calls an empty storage complete', async () => {
+    expect(await decks.loadDecks()).toEqual({ decks: [], complete: true });
+  });
+
+  it('does not call a load complete when the database fails to open', async () => {
+    await decks.saveDeck(make('deck:a', 1));
+    vi.resetModules();
+    decks = await import('./decks');
+    vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+      throw new Error('broken');
+    });
+    expect(await decks.loadDecks()).toEqual({ decks: [], complete: false });
   });
 
   it('deletes a deck, and deleting it again succeeds', async () => {
     await decks.saveDeck(make('deck:a', 1));
     await decks.saveDeck(make('deck:b', 2));
     expect(await decks.deleteDeck('deck:a')).toBe(true);
-    expect((await decks.loadDecks()).map((deck) => deck.id)).toEqual(['deck:b']);
+    expect((await loadAll()).map((deck) => deck.id)).toEqual(['deck:b']);
     expect(await decks.deleteDeck('deck:a')).toBe(true);
   });
 
   it('falls back without storage', async () => {
     vi.stubGlobal('indexedDB', undefined);
-    expect(await decks.loadDecks()).toEqual([]);
+    expect(await decks.loadDecks()).toEqual({ decks: [], complete: false });
     expect(await decks.saveDeck(make('deck:a', 1))).toBe(false);
     expect(await decks.deleteDeck('deck:a')).toBe(false);
   });

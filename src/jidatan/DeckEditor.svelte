@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick, untrack } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import {
     DECK_CARDS_MAX,
     addCard,
@@ -8,25 +8,41 @@
     removeCard,
     renameDeck,
     restyleDeck,
+    setCardMedia,
     type CardError,
     type NameError,
   } from '../core/deck/edit';
   import { randomId } from '../core/deck/random';
-  import type { Card, Deck, PlayStyle } from '../core/deck/types';
+  import type { Card, CardMedia, Deck, PlayStyle } from '../core/deck/types';
   import { CARD_TEXT_MAX, DECK_NAME_MAX, isBlank, normalizeText } from '../core/deck/validate';
+  import { isStored, mediaIds } from '../core/media/refs';
   import { t } from '../i18n';
   import { PRESETS } from '../presets';
+  import PhotoField from './PhotoField.svelte';
+  import type { Pictures } from './pictures';
+  import Thumbnail from './Thumbnail.svelte';
 
   interface Props {
     opened: Deck; // the deck as it is when the editor opens
     fresh: boolean; // it was just made, and is not kept before it has a card
     failed: boolean; // the latest save did not work
+    pictures: Pictures;
     onsave: (deck: Deck) => Promise<boolean>;
+    ondiscard: (mediaId: string) => void; // a stored picture was picked and did not make it into the deck
     ondelete: () => void;
     onclose: () => void;
   }
 
-  const { opened, fresh, failed, onsave, ondelete, onclose }: Props = $props();
+  const { opened, fresh, failed, pictures, onsave, ondiscard, ondelete, onclose }: Props = $props();
+
+  /** A card being written or changed. */
+  interface Form {
+    id: string; // of the card, also before it is in the deck
+    text: string;
+    media: CardMedia | undefined;
+    error: CardError | null;
+    saved: boolean; // what it holds went into the deck
+  }
 
   const STYLES: readonly PlayStyle[] = ['jelasin', 'peragain'];
 
@@ -36,10 +52,9 @@
 
   let name = $state(untrack(() => opened.name));
   let nameError = $state<NameError | null>(null);
-  let draft = $state('');
-  let draftError = $state<CardError | null>(null);
+  let draft = $state(newDraft());
   let peeking = $state(false);
-  let row = $state<{ id: string; text: string; error: CardError | null } | null>(null); // the card being changed
+  let row = $state<Form | null>(null); // the card being changed
   let presetId = $state(PRESETS[0]?.id);
   let deleting = $state(false);
 
@@ -48,9 +63,23 @@
   let title: HTMLElement;
   let nameInput: HTMLInputElement;
   let draftInput: HTMLInputElement;
+  let draftPhoto: PhotoField;
+
+  // Stored pictures that were picked and are not in the deck. Not reactive, so that it is up to date in `onDestroy`.
+  const loose = new Set<string>();
+  let gone = false; // the editor is off the screen
 
   // The button that led here is gone, and the focus with it.
   onMount(() => title.focus({ preventScroll: true }));
+
+  onDestroy(() => {
+    gone = true;
+    for (const id of loose) ondiscard(id);
+  });
+
+  function newDraft(): Form {
+    return { id: randomId(), text: '', media: undefined, error: null, saved: false };
+  }
 
   /** For a control that is only drawn after the change being made. */
   async function focusOn(id: string): Promise<void> {
@@ -61,6 +90,7 @@
   function change(next: Deck): void {
     if (next === deck) return;
     deck = next;
+    for (const id of mediaIds(next)) loose.delete(id);
     if (!kept && next.cards.length === 0) return;
     kept = true;
     void onsave(next).then(() => {
@@ -81,6 +111,28 @@
     return renamed.ok;
   }
 
+  /** Lets go of a picture that is on no form any more, unless it is in the deck. */
+  function drop(media: CardMedia | null | undefined): void {
+    if (media && isStored(media) && loose.delete(media.mediaId)) ondiscard(media.mediaId);
+  }
+
+  /** Takes in what is picked for `form`, also when that form is done by the time the picture is ready. */
+  function pickFor(form: Form): (media: CardMedia | null) => void {
+    return (media) => {
+      if (media && isStored(media)) loose.add(media.mediaId);
+      // The card it was saved to may be open again.
+      const target = form.saved && row?.id === form.id ? row : form;
+      if (!gone && (target === draft || target === row)) {
+        const before = target.media;
+        target.media = media ?? undefined;
+        drop(before);
+        return;
+      }
+      if (!gone && form.saved) change(setCardMedia(deck, form.id, media, Date.now()));
+      drop(media);
+    };
+  }
+
   /** Saves the name, or puts the old one back next to the reason why not. */
   function settleName(): void {
     if (!saveName()) name = deck.name;
@@ -88,11 +140,14 @@
 
   /** Whether the typed card is in the deck now. */
   function addDraft(): boolean {
-    const added = addCard(deck, { id: randomId(), text: draft }, Date.now());
-    draftError = added.ok ? null : added.reason;
+    const { id, text, media } = $state.snapshot(draft);
+    const added = addCard(deck, { id, text, media }, Date.now());
+    draft.error = added.ok ? null : added.reason;
     if (added.ok) {
       change(added.deck);
-      draft = '';
+      draft.saved = true;
+      draft = newDraft();
+      draftPhoto.clearError();
     }
     return added.ok;
   }
@@ -104,28 +159,38 @@
 
   function togglePeek(): void {
     peeking = !peeking;
-    row = null;
+    showForm(null);
+  }
+
+  /** Puts the form of another card, or none, in the place of the one that is open. */
+  function showForm(next: Form | null): void {
+    const left = row;
+    row = next;
+    drop(left?.media);
   }
 
   function editRow(card: Card): void {
-    row = { id: card.id, text: card.text, error: null };
+    showForm({ id: card.id, text: card.text, media: card.media, error: null, saved: false });
     void focusOn('row-text');
   }
 
   function closeRow(id: string): void {
-    row = null;
+    showForm(null);
     void focusOn(`edit-${id}`);
   }
 
   function saveRow(): void {
     if (row === null) return;
-    const changed = changeCard(deck, row.id, row.text, Date.now());
+    const { id, text, media } = $state.snapshot(row);
+    const now = Date.now();
+    const changed = changeCard(deck, id, text, now);
     if (!changed.ok) {
       row.error = changed.reason;
       return;
     }
-    change(changed.deck);
-    closeRow(row.id);
+    change(setCardMedia(changed.deck, id, media ?? null, now));
+    row.saved = true;
+    closeRow(id);
   }
 
   function remove(card: Card): void {
@@ -167,7 +232,7 @@
       nameInput.focus();
       return;
     }
-    if (!isBlank(normalizeText(draft)) && !addDraft()) {
+    if (!isBlank(normalizeText(draft.text)) && !addDraft()) {
       draftInput.focus();
       return;
     }
@@ -180,8 +245,8 @@
 
   // Keeps a focused control clear of the bar at the bottom.
   const CLEAR_OF_BAR = 'scroll-mb-40';
-  // The same, with room for the buttons and a reason under the field.
-  const ROOM_FOR_ROW = 'scroll-mb-64';
+  // The same, with room for the picture, the buttons and a reason under the field.
+  const ROOM_FOR_ROW = 'scroll-mb-80';
   const LABEL = 'font-mono text-sm text-muted';
   const FIELD = 'min-h-12 w-full min-w-0 rounded-md border border-ink bg-card px-3 placeholder:text-muted';
   const BUTTON = `${CLEAR_OF_BAR} min-h-12 shrink-0 cursor-pointer rounded-md border border-ink px-4 font-mono text-sm hover:bg-ink hover:text-paper`;
@@ -271,17 +336,24 @@
         autocomplete="off"
         placeholder={t('editor.add.placeholder')}
         bind:this={draftInput}
-        bind:value={draft}
-        oninput={() => (draftError = null)}
-        aria-invalid={draftError !== null}
-        aria-describedby={draftError === null ? undefined : 'draft-error'}
+        bind:value={draft.text}
+        oninput={() => (draft.error = null)}
+        aria-invalid={draft.error !== null}
+        aria-describedby={draft.error === null ? undefined : 'draft-error'}
         class={[FIELD, CLEAR_OF_BAR]}
       />
       <button type="submit" class={BUTTON}>{t('editor.add.button')}</button>
     </div>
-    {#if draftError !== null}
-      {@render errorLine('draft-error', cardErrorText(draftError))}
+    {#if draft.error !== null}
+      {@render errorLine('draft-error', cardErrorText(draft.error))}
     {/if}
+    <PhotoField
+      bind:this={draftPhoto}
+      media={draft.media}
+      {pictures}
+      idPrefix="draft"
+      onchange={pickFor(draft)}
+    />
   </form>
 
   <section class="mt-8">
@@ -322,6 +394,7 @@
                 {#if row.error !== null}
                   {@render errorLine('row-error', cardErrorText(row.error))}
                 {/if}
+                <PhotoField media={row.media} {pictures} idPrefix="row" onchange={pickFor(row)} />
                 <div class="mt-2 flex items-center gap-4">
                   <button type="submit" class={BUTTON}>{t('editor.card.save')}</button>
                   <button type="button" class={QUIET} onclick={() => closeRow(card.id)}>
@@ -331,7 +404,12 @@
               </form>
             {:else}
               <div class="flex items-center justify-between gap-4">
-                <span class="min-w-0 font-display text-xl leading-snug font-medium wrap-anywhere">{card.text}</span>
+                <span class="flex min-w-0 items-center gap-3">
+                  <!-- No space in between: without a picture it would be left in front of the text. -->
+                  <Thumbnail media={card.media} {pictures} /><span
+                    class="min-w-0 font-display text-xl leading-snug font-medium wrap-anywhere">{card.text}</span
+                  >
+                </span>
                 <span class="flex shrink-0 gap-2">
                   <button
                     id="edit-{card.id}"

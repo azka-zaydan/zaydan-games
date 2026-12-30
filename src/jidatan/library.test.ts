@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Deck } from '../core/deck/types';
-import { createLibrary, type DeckStore, type LibraryState } from './library';
+import { createLibrary, type DeckStore, type LibraryState, type StoredDecks } from './library';
 
 const deck = (id: string, createdAt = 0, name = id): Deck => ({
   id,
@@ -16,7 +16,7 @@ function fakeStore() {
   const calls: string[] = [];
   const writes: ((ok: boolean) => void)[] = [];
   const rejects: (() => void)[] = [];
-  let loaded: (decks: Deck[]) => void = () => {};
+  let loaded: (stored: StoredDecks) => void = () => {};
 
   function write(call: string): Promise<boolean> {
     calls.push(call);
@@ -58,7 +58,11 @@ function fakeStore() {
       await settle();
     },
     async stored(...decks: Deck[]) {
-      loaded(decks);
+      loaded({ decks, complete: true });
+      await settle();
+    },
+    async storedInPart(...decks: Deck[]) {
+      loaded({ decks, complete: false });
       await settle();
     },
     settle,
@@ -357,6 +361,19 @@ describe('createLibrary', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
+  it('says whether the load brought everything that is stored', async () => {
+    const whole = setUp();
+    const loading = whole.library.load();
+    await whole.stored(deck('a'));
+    expect(await loading).toBe(true);
+
+    const part = setUp();
+    const loadingPart = part.library.load();
+    await part.storedInPart(deck('a'));
+    expect(await loadingPart).toBe(false);
+    expect(part.ids()).toEqual(['a']);
+  });
+
   it('survives a load that rejects', async () => {
     const onChange = vi.fn<(state: LibraryState) => void>();
     const library = createLibrary(
@@ -364,7 +381,7 @@ describe('createLibrary', () => {
       onChange,
     );
 
-    await expect(library.load()).resolves.toBeUndefined();
+    await expect(library.load()).resolves.toBe(false);
     expect(library.state()).toEqual({ decks: [], failed: false });
     expect(onChange).not.toHaveBeenCalled();
   });

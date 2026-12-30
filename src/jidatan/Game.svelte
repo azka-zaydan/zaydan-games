@@ -3,6 +3,7 @@
   import { randomId } from '../core/deck/random';
   import { LAST_ROUND_ID, isLastRound, keptRound, swapPick } from '../core/deck/round';
   import type { Deck } from '../core/deck/types';
+  import { mediaIds } from '../core/media/refs';
   import type { Flip } from '../core/play/stage';
   import { DEFAULT_SETTINGS, type CardsEach, type Settings } from '../core/settings';
   import {
@@ -28,11 +29,12 @@
     type InstallOffer,
   } from '../pwa/prompt';
   import DeckEditor from './DeckEditor.svelte';
-  import { browserDeckStore, browserDevices } from './devices';
+  import { browserDeckStore, browserDevices, browserMediaStore, browserUrlMaker } from './devices';
   import Entry from './Entry.svelte';
   import InstallNudge from './InstallNudge.svelte';
   import { createLibrary, type LibraryState } from './library';
   import { dayName } from './names';
+  import { createPictures } from './pictures';
   import Players from './Players.svelte';
   import Rekap from './Rekap.svelte';
   import { createRuntime, type Snapshot } from './runtime';
@@ -72,6 +74,7 @@
   const pickedCards = $derived(pickedDecks.reduce((sum, deck) => sum + deck.cards.length, 0));
   // The deck the editor was opened on, and whether it was made for that.
   let editing = $state.raw<{ deck: Deck; fresh: boolean } | null>(null);
+  const pictures = createPictures(browserMediaStore(), browserUrlMaker());
 
   // Handed to the runtime as it is, so it is not made deeply reactive.
   let players = $state.raw<readonly string[]>([]);
@@ -110,6 +113,12 @@
   });
 
   $effect(() => () => runtime.close());
+  $effect(() => () => pictures.close());
+
+  // The thumbnails go with the editor, and nothing else needs their URLs.
+  $effect(() => {
+    if (editing !== null) return () => pictures.close();
+  });
 
   $effect(() => {
     const read = () => {
@@ -132,7 +141,11 @@
       storedPicks = ids;
       applyStoredPicks();
     });
-    const decksLoad = library.load().then(applyStoredPicks);
+    const decksLoad = library.load().then((complete) => {
+      applyStoredPicks();
+      // A deck that is stored but not here may still use its pictures.
+      if (complete) void pictures.sweep(library.state().decks, Date.now());
+    });
     const nudgeLoad = loadNudgeSeen().then((seen) => {
       nudgeSeen = seen;
     });
@@ -241,9 +254,30 @@
     if (editing === null) return;
     const { id } = editing.deck;
     // A deck that never had a card was never kept.
-    if (own.decks.some((deck) => deck.id === id)) void library.remove(id);
+    const held = own.decks.find((deck) => deck.id === id);
+    if (held) {
+      void library.remove(id).then((removed) => {
+        if (removed) release(mediaIds(held));
+      });
+    }
     unpick(id);
     editing = null;
+  }
+
+  async function saveDeck(changed: Deck): Promise<boolean> {
+    const before = library.state().decks.find((deck) => deck.id === changed.id);
+    const saved = await library.put(changed);
+    // Only what this change took out: a later one may not be stored, and storage then still has its pictures in use.
+    if (saved && before) {
+      const still = mediaIds(changed);
+      release(mediaIds(before).filter((id) => !still.includes(id)));
+    }
+    return saved;
+  }
+
+  /** Removes stored pictures, except those an own deck points at by now. */
+  function release(ids: readonly string[]): void {
+    void pictures.release(ids, library.state().decks);
   }
 
   function changePlayers(next: readonly string[]): void {
@@ -361,7 +395,9 @@
     opened={editing.deck}
     fresh={editing.fresh}
     failed={own.failed}
-    onsave={(changed) => library.put(changed)}
+    {pictures}
+    onsave={saveDeck}
+    ondiscard={(mediaId) => release([mediaId])}
     ondelete={deleteDeck}
     onclose={closeEditor}
   />

@@ -3,17 +3,20 @@ import { sanitizeDeck } from '../core/deck/stored';
 import type { Deck } from '../core/deck/types';
 import { attempt, STORES } from './db';
 
-/** Own decks, newest made first. Resolves [] when storage fails. Waits for a database that opens late. */
-export function loadDecks(): Promise<Deck[]> {
-  return attempt<Deck[]>(
+interface Loaded {
+  decks: Deck[]; // newest made first
+  complete: boolean; // storage answered, and every record in it is in `decks`
+}
+
+/** Own decks. None, and not complete, when storage fails. Waits for a database that opens late. */
+export function loadDecks(): Promise<Loaded> {
+  return attempt<Loaded>(
     async (db) => {
       const records: unknown[] = await db.getAll(STORES.decks);
-      return records
-        .map(sanitizeDeck)
-        .filter((deck) => deck !== null)
-        .sort(newestFirst);
+      const decks = records.map(sanitizeDeck).filter((deck) => deck !== null);
+      return { decks: decks.sort(newestFirst), complete: decks.length === records.length };
     },
-    [],
+    { decks: [], complete: false },
     { wait: true },
   );
 }

@@ -149,7 +149,7 @@ describe('when an open does not answer', () => {
 
     holder.close();
     expect(await settings).toEqual({ sound: false });
-    expect(await own).toEqual([]);
+    expect(await own).toEqual({ decks: [], complete: true });
   });
 
   /** Holds back the answer to every open made from here on. */
@@ -182,7 +182,7 @@ describe('when an open does not answer', () => {
     await vi.advanceTimersByTimeAsync(db.OPEN_LIMIT_MS);
     expect(settled).not.toHaveBeenCalled();
     release();
-    expect(await own).toEqual([deck]);
+    expect(await own).toEqual({ decks: [deck], complete: true });
   });
 
   it('gives a late read its fallback when the open fails after all', async () => {
@@ -201,7 +201,7 @@ describe('when an open does not answer', () => {
     await vi.advanceTimersByTimeAsync(db.OPEN_LIMIT_MS);
     expect(settled).not.toHaveBeenCalled();
     release();
-    expect(await own).toEqual([]);
+    expect(await own).toEqual({ decks: [], complete: false });
   });
 
   it('uses the same request when it succeeds late', async () => {
