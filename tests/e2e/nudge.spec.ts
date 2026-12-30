@@ -1,0 +1,136 @@
+import { type Page, expect } from '@playwright/test';
+import { FRAMES, button, holdStore, newCard, openSetup, stored, test } from './play-support';
+
+const OTHER = 'deck disimpen di perangkat ini. browser bisa ngapus data situs kalo penyimpanan lagi sempit. kalo dipasang, lebih awet.';
+const IOS =
+  'deck disimpen di HP ini. kalo mainnya dari browser, Safari bisa ngapus datanya abis seminggu gak dibuka. kalo dari ikon di Home Screen, aman.';
+const IOS_HOW = 'caranya: pencet tombol Share, terus pilih Add to Home Screen.';
+const SEPARATE = 'browser sama aplikasi yang dipasang nyimpennya misah. deck yang dibikin di sini gak ikut pindah.';
+
+const message = (page: Page) => page.getByRole('heading', { level: 1, name: 'pasang dulu, biar deck lu awet', exact: true });
+
+async function expectEditor(page: Page) {
+  await expect(newCard(page)).toBeVisible();
+  await expect(message(page)).toHaveCount(0);
+}
+
+test('the first bikin deck in a tab explains installing, once', async ({ page }) => {
+  await openSetup(page);
+  await button(page, 'bikin deck').click();
+  await expect(message(page)).toBeFocused();
+  await expect(page.getByText(OTHER, { exact: true })).toBeVisible();
+  await expect(page.getByText(SEPARATE, { exact: true })).toBeVisible();
+  await expect(page.getByText(IOS_HOW)).toHaveCount(0);
+  await expect(page.getByRole('button')).toHaveText(['lanjut di sini aja']);
+  await expect(newCard(page)).toHaveCount(0);
+  await button(page, 'lanjut di sini aja').click();
+  await expectEditor(page);
+
+  await button(page, 'balik').click();
+  await button(page, 'bikin deck').click();
+  await expectEditor(page);
+
+  await page.reload();
+  await button(page, 'bikin deck').click();
+  await expectEditor(page);
+});
+
+test('a reload in the middle of the message does not bring it back', async ({ page }) => {
+  await openSetup(page);
+  await button(page, 'bikin deck').click();
+  await expect(message(page)).toBeVisible();
+  await expect.poll(() => stored(page, 'hub.installNudge')).toBe(true);
+  await page.reload();
+  await button(page, 'bikin deck').click();
+  await expectEditor(page);
+});
+
+// The browser's offer to install, which counts how often it is shown and is answered by `answerOffer`.
+async function offerInstall(page: Page) {
+  await page.evaluate(() => {
+    Reflect.set(window, 'prompts', 0);
+    const offer = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+      prompt: () => {
+        Reflect.set(window, 'prompts', Reflect.get(window, 'prompts') + 1);
+        return Promise.resolve();
+      },
+      userChoice: new Promise((resolve) => {
+        Reflect.set(window, 'answer', () => resolve({ outcome: 'dismissed' }));
+      }),
+    });
+    window.dispatchEvent(offer);
+  });
+}
+
+const prompts = (page: Page) => page.evaluate(() => Reflect.get(window, 'prompts'));
+const answerOffer = (page: Page) => page.evaluate(() => Reflect.get(window, 'answer')());
+
+test("pasang shows the browser's own offer", async ({ page }) => {
+  await openSetup(page);
+  await offerInstall(page);
+  await button(page, 'bikin deck').click();
+  await expect(button(page, 'lanjut di sini aja')).toBeVisible();
+  expect(await prompts(page)).toBe(0);
+  await button(page, 'pasang').click();
+  expect(await prompts(page)).toBe(1);
+  await expect(message(page)).toBeVisible();
+  await answerOffer(page);
+  await expectEditor(page);
+  expect(await prompts(page)).toBe(1);
+});
+
+test('an answer that comes after lanjut leaves the editor alone', async ({ page }) => {
+  await openSetup(page);
+  await offerInstall(page);
+  await button(page, 'bikin deck').click();
+  await button(page, 'pasang').click();
+  await button(page, 'lanjut di sini aja').click();
+  await newCard(page).fill('satu');
+  await newCard(page).press('Enter');
+  await button(page, 'selesai').click();
+  await answerOffer(page);
+  await page.clock.runFor(FRAMES);
+  await expect(button(page, 'bikin deck')).toBeVisible();
+  await expect(newCard(page)).toHaveCount(0);
+});
+
+test('the installed app never shows it', async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = window.matchMedia.bind(window);
+    window.matchMedia = (query) => {
+      const list = real(query);
+      if (query === '(display-mode: standalone)') Object.defineProperty(list, 'matches', { value: true });
+      return list;
+    };
+  });
+  await openSetup(page);
+  await button(page, 'bikin deck').click();
+  await expectEditor(page);
+});
+
+test('bikin deck does not wait for a slow answer', async ({ page, context }) => {
+  await page.goto('/jidatan/');
+  await expect(button(page, 'bikin deck')).toBeVisible();
+  const release = await holdStore(context, 'kv');
+  await page.reload();
+  await button(page, 'bikin deck').click();
+  await expectEditor(page);
+  await release();
+});
+
+test.describe('on an iPhone', () => {
+  test.use({
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+  });
+
+  test('an iPhone gets the Safari text', async ({ page }) => {
+    await openSetup(page);
+    await button(page, 'bikin deck').click();
+    await expect(page.getByText(IOS, { exact: true })).toBeVisible();
+    await expect(page.getByText(SEPARATE, { exact: true })).toBeVisible();
+    await expect(page.getByText(IOS_HOW, { exact: true })).toBeVisible();
+    await expect(page.getByText(OTHER)).toHaveCount(0);
+    await expect(button(page, 'pasang')).toHaveCount(0);
+  });
+});

@@ -97,6 +97,16 @@ export const id = {
   'editor.failed': 'gagal nyimpen. cek ruang penyimpanan lu.',
   'editor.done': 'selesai',
 
+  'nudge.title': 'pasang dulu, biar deck lu awet',
+  'nudge.ios':
+    'deck disimpen di HP ini. kalo mainnya dari browser, Safari bisa ngapus datanya abis seminggu gak dibuka. kalo dari ikon di Home Screen, aman.',
+  'nudge.ios.how': 'caranya: pencet tombol Share, terus pilih Add to Home Screen.',
+  'nudge.other':
+    'deck disimpen di perangkat ini. browser bisa ngapus data situs kalo penyimpanan lagi sempit. kalo dipasang, lebih awet.',
+  'nudge.separate': 'browser sama aplikasi yang dipasang nyimpennya misah. deck yang dibikin di sini gak ikut pindah.',
+  'nudge.install': 'pasang',
+  'nudge.continue': 'lanjut di sini aja',
+
   'play.siap.title': 'taro di jidat',
   'play.siap.tap': 'atau tap layar buat mulai',
   'play.siap.click': 'atau klik layar, atau pencet enter',

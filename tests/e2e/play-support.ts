@@ -1,4 +1,6 @@
 import { type BrowserContext, type Locator, type Page, expect, test as base } from '@playwright/test';
+import { DB_NAME, DB_VERSION, STORES } from '../../src/data/db';
+import { KEYS } from '../../src/data/prefs';
 
 // Every test fails on an uncaught error or anything logged as one.
 export const test = base.extend<{ errors: string[] }>({
@@ -159,6 +161,26 @@ export async function holdStore(context: BrowserContext, name: string): Promise<
     name,
   );
   return () => holder.evaluate(() => void Reflect.set(window, 'released', true));
+}
+
+// Call before the page is opened: the message about installing then counts as shown.
+export async function skipNudge(page: Page) {
+  await page.addInitScript(
+    ({ name, version, stores, key }) => {
+      // Asked for before the page asks, so on a first visit this is what makes the database.
+      const opening = indexedDB.open(name, version);
+      opening.onupgradeneeded = () => {
+        opening.result.createObjectStore(stores.kv);
+        opening.result.createObjectStore(stores.decks, { keyPath: 'id' });
+        opening.result.createObjectStore(stores.media, { keyPath: 'id' });
+      };
+      opening.onsuccess = () => {
+        opening.result.transaction(stores.kv, 'readwrite').objectStore(stores.kv).put(true, key);
+        opening.result.close();
+      };
+    },
+    { name: DB_NAME, version: DB_VERSION, stores: STORES, key: KEYS.nudge },
+  );
 }
 
 export const deckBox = (page: Page, name: string | RegExp) => page.getByRole('checkbox', { name });

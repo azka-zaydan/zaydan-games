@@ -10,6 +10,7 @@ import {
   newCard,
   openSetup,
   passCountdown,
+  skipNudge,
   stage,
   stored,
   test,
@@ -35,6 +36,8 @@ async function reload(page: Page) {
   await page.reload();
   await expect(button(page, 'bikin deck')).toBeVisible();
 }
+
+test.beforeEach(({ page }) => skipNudge(page));
 
 test('a new deck is made, saved and played', async ({ page }) => {
   const cards = ['nasi uduk', 'pak rt', 'odong-odong'];

@@ -4,11 +4,21 @@
   import type { Deck } from '../core/deck/types';
   import type { Flip } from '../core/play/stage';
   import { DEFAULT_SETTINGS, type Settings } from '../core/settings';
-  import { loadDeckIds, loadSettings, saveDeckIds, saveLastGame, saveSettings } from '../data/prefs';
+  import {
+    loadDeckIds,
+    loadNudgeSeen,
+    loadSettings,
+    saveDeckIds,
+    saveLastGame,
+    saveNudgeSeen,
+    saveSettings,
+  } from '../data/prefs';
   import { t } from '../i18n';
   import { PRESETS } from '../presets';
+  import { isStandalone } from '../pwa/prompt';
   import DeckEditor from './DeckEditor.svelte';
   import { browserDeckStore, browserDevices } from './devices';
+  import InstallNudge from './InstallNudge.svelte';
   import { createLibrary, type LibraryState } from './library';
   import { dayName } from './names';
   import Rekap from './Rekap.svelte';
@@ -40,8 +50,15 @@
   // The deck the editor was opened on, and whether it was made for that.
   let editing = $state.raw<{ deck: Deck; fresh: boolean } | null>(null);
 
+  let nudging = $state(false);
+  // Counts as seen until the stored answer is in, so that nobody waits for it.
+  let nudgeSeen = true;
+
   const screen = $derived.by(() => {
-    if (play === null) return editing === null ? 'setup' : 'editor';
+    if (play === null) {
+      if (nudging) return 'nudge';
+      return editing === null ? 'setup' : 'editor';
+    }
     return play.session.phase.name === 'rekap' ? 'rekap' : 'stage';
   });
 
@@ -51,7 +68,11 @@
     const giveUp = setTimeout(() => {
       loaded = true;
     }, LOAD_MS);
-    void Promise.all([loadSettings(), loadDeckIds(), library.load()]).then(([storedSettings, storedIds]) => {
+    // Unlike the others this answer is still of use when it is late.
+    const nudgeLoad = loadNudgeSeen().then((seen) => {
+      nudgeSeen = seen;
+    });
+    void Promise.all([loadSettings(), loadDeckIds(), library.load(), nudgeLoad]).then(([storedSettings, storedIds]) => {
       // Too late: the player may have changed something by now. Late decks are still listed, by the library.
       if (loaded) return;
       settings = storedSettings;
@@ -81,6 +102,23 @@
   }
 
   function createDeck(): void {
+    if (nudgeSeen || isStandalone()) {
+      openNewDeck();
+      return;
+    }
+    nudgeSeen = true;
+    void saveNudgeSeen();
+    nudging = true;
+  }
+
+  function leaveNudge(): void {
+    // The answer to the install question may come after the player went on without it.
+    if (!nudging) return;
+    nudging = false;
+    openNewDeck();
+  }
+
+  function openNewDeck(): void {
     const now = Date.now();
     const name = uniqueName(
       t('editor.defaultName', { date: dayName(now) }),
@@ -116,6 +154,8 @@
 
 {#if !loaded}
   <p class="page-gutter pt-12">{t('jidatan.loading')}</p>
+{:else if screen === 'nudge'}
+  <InstallNudge oncontinue={leaveNudge} />
 {:else if play === null && editing !== null}
   <DeckEditor
     opened={editing.deck}
