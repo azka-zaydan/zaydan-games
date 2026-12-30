@@ -1,8 +1,10 @@
 // The pictures on cards: kept in storage, and shown through URLs that are made once and revoked with the
 // picture. Storage arrives through `MediaStore`, and everything the browser does with a URL through `UrlMaker`.
 import type { CardMedia, Deck } from '../core/deck/types';
+import type { Clip, GifRef } from '../core/media/gif';
 import { isStored, presetUrl, unreferenced } from '../core/media/refs';
 import type { Credit, MediaRecord } from '../core/media/types';
+import type { Gifs } from './gifs';
 
 /** A picture no deck points at is kept this long: it may belong to a card that is not saved yet. */
 export const SWEEP_AGE_MS = 24 * 60 * 60 * 1000;
@@ -24,12 +26,18 @@ export interface UrlMaker {
 export interface Pictures {
   /** Stores a picture. Resolves false when storage refuses it. */
   add(record: MediaRecord): Promise<boolean>;
-  /** A URL to show the card's picture with, or null when it has none, its bytes are gone or its credit is missing from `builtIn`. Made once per picture. */
+  /** A URL to show the card's picture with, or null when it has none, its bytes are gone or its credit is missing from `builtIn`. Made once per picture. For a GIF, the still of its clip. */
   url(media: CardMedia | undefined): Promise<string | null>;
   /** The credit of a picture, if it has one: a stored picture's own, a built-in picture's through `builtIn`. */
   credit(media: CardMedia | undefined): Promise<Credit | null>;
-  /** Starts making these pictures ready: stored ones are read and given a URL, built-in ones are preloaded. Returns at once, never throws. */
+  /** Starts making these pictures ready: stored ones are read and given a URL, built-in ones are preloaded, GIFs are looked up together. Returns at once, never throws. */
   warm(media: readonly (CardMedia | undefined)[]): void;
+  /** The clip of a GIF card; null for any other media, without `gifs`, or when it cannot be found. */
+  clip(media: CardMedia | undefined): Promise<Clip | null>;
+  /** Preloads the clips of these cards, for the ones about to come up. */
+  ahead(media: readonly (CardMedia | undefined)[]): void;
+  /** The service behind GIF cards, for the search; null without one. */
+  readonly gifs: Gifs | null;
   /** Removes those of `ids` that none of `decks` points at, and revokes their URLs. */
   release(ids: readonly string[], decks: readonly Deck[]): Promise<void>;
   /** Removes stored pictures that none of `decks` points at and that are older than SWEEP_AGE_MS. */
@@ -53,11 +61,21 @@ async function quietly<T>(run: () => Promise<T>, fallback: T): Promise<T> {
   }
 }
 
+function gifsAmong(media: readonly (CardMedia | undefined)[]): GifRef[] {
+  return media.filter((one) => one?.kind === 'gif');
+}
+
 /**
  * `builtIn` gives the credit of a built-in picture by its file; without it built-in pictures have none.
  * One it has no credit for is not shown: a copied card can point at a file that was replaced since.
+ * `gifs` finds the clips of GIF cards; without it they have no picture.
  */
-export function createPictures(store: MediaStore, urls: UrlMaker, builtIn?: (file: string) => Credit | null): Pictures {
+export function createPictures(
+  store: MediaStore,
+  urls: UrlMaker,
+  builtIn?: (file: string) => Credit | null,
+  gifs?: Gifs,
+): Pictures {
   const reads = new Map<string, Promise<Shown | null>>(); // stored pictures read or being read, by id
   const made = new Map<string, string>(); // the URLs to revoke, by id
   const preloaded = new Set<string>(); // built-in files already asked for
@@ -110,12 +128,17 @@ export function createPictures(store: MediaStore, urls: UrlMaker, builtIn?: (fil
     }
   }
 
+  async function clip(media: CardMedia | undefined): Promise<Clip | null> {
+    return media?.kind === 'gif' && gifs ? gifs.find(media) : null;
+  }
+
   return {
     add: (record) => quietly(() => store.save(record), false),
 
     async url(media) {
       if (!media) return null;
       if (isStored(media)) return (await read(media.mediaId))?.url ?? null;
+      if (media.kind === 'gif') return (await clip(media))?.still ?? null;
       return media.kind === 'preset' && isShowable(media.file) ? presetUrl(media.file) : null;
     },
 
@@ -131,7 +154,13 @@ export function createPictures(store: MediaStore, urls: UrlMaker, builtIn?: (fil
         if (isStored(one)) void read(one.mediaId);
         else if (one.kind === 'preset') preload(one.file);
       }
+      const refs = gifsAmong(media);
+      if (refs.length > 0) void gifs?.resolve(refs);
     },
+
+    clip,
+    ahead: (media) => gifs?.preload(gifsAmong(media)),
+    gifs: gifs ?? null,
 
     release: (ids, decks) => discard(unreferenced(ids, decks)),
 

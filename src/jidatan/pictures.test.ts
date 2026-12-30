@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CardMedia, Deck } from '../core/deck/types';
+import type { Clip, GifRef } from '../core/media/gif';
 import type { Credit, MediaRecord } from '../core/media/types';
+import type { Gifs } from './gifs';
 import { createPictures, SWEEP_AGE_MS, type MediaStore, type UrlMaker } from './pictures';
 
 const HOUR = 60 * 60 * 1000;
@@ -25,6 +27,19 @@ const record = (id: string, over: Partial<MediaRecord> = {}): MediaRecord => ({
 const photo = (mediaId: string): CardMedia => ({ kind: 'photo', mediaId });
 const preset = (file: string): CardMedia => ({ kind: 'preset', file });
 const gif: CardMedia = { kind: 'gif', provider: 'giphy', id: 'abc' };
+
+const clipOf = ({ provider, id }: GifRef): Clip => ({
+  provider,
+  id,
+  title: '',
+  by: '',
+  width: 4,
+  height: 3,
+  video: `https://i.giphy.com/${id}.mp4`,
+  image: `https://i.giphy.com/${id}.webp`,
+  still: `https://i.giphy.com/${id}_s.gif`,
+  preview: `https://i.giphy.com/${id}_d.webp`,
+});
 
 const deckWith = (...mediaIds: string[]): Deck => ({
   id: 'deck:a',
@@ -79,10 +94,28 @@ function countingUrls() {
   return { urls, created, revoked, preloaded };
 }
 
-function setUp(records: readonly MediaRecord[] = [], builtIn?: (file: string) => Credit | null) {
+/** Finds every GIF except those in `gone`, and notes what it is asked. */
+function fakeGifs(gone: readonly string[] = []) {
+  const resolved: string[][] = [];
+  const ahead: string[][] = [];
+  const gifs: Gifs = {
+    search: async () => ({ ok: false, reason: 'failed' }),
+    keep: () => {},
+    resolve: async (refs) => {
+      resolved.push(refs.map(({ id }) => id));
+    },
+    find: async (ref) => (gone.includes(ref.id) ? null : clipOf(ref)),
+    preload: (refs) => {
+      ahead.push(refs.map(({ id }) => id));
+    },
+  };
+  return { gifs, resolved, ahead };
+}
+
+function setUp(records: readonly MediaRecord[] = [], builtIn?: (file: string) => Credit | null, gifs?: Gifs) {
   const fake = fakeStore(records);
   const maker = countingUrls();
-  return { ...fake, ...maker, pictures: createPictures(fake.store, maker.urls, builtIn) };
+  return { ...fake, ...maker, pictures: createPictures(fake.store, maker.urls, builtIn, gifs) };
 }
 
 /** Holds back every read from now on, with what it found, until the returned function is called. */
@@ -262,6 +295,60 @@ describe('warm', () => {
     await settle();
     expect(preload).toHaveBeenCalledTimes(1);
     expect(await pictures.url(photo('n'))).toBe('blob:1');
+  });
+});
+
+describe('gif cards', () => {
+  const gifOf = (id: string): CardMedia => ({ kind: 'gif', provider: 'giphy', id });
+
+  it('shows the still of the clip, without storage', async () => {
+    const { pictures, loads, created } = setUp([], undefined, fakeGifs(['hilang']).gifs);
+    expect(await pictures.url(gif)).toBe('https://i.giphy.com/abc_s.gif');
+    expect(await pictures.url(gifOf('hilang'))).toBeNull();
+    expect(loads).toEqual([]);
+    expect(created).toEqual([]);
+  });
+
+  it('gives the clip of a gif, and none for other media', async () => {
+    const { pictures } = setUp([record('m')], () => credit, fakeGifs(['hilang']).gifs);
+    expect(await pictures.clip(gif)).toStrictEqual(clipOf({ provider: 'giphy', id: 'abc' }));
+    for (const media of [gifOf('hilang'), photo('m'), preset('a/b.webp'), undefined]) {
+      expect(await pictures.clip(media)).toBeNull();
+    }
+  });
+
+  it('has nothing for a gif without the service', async () => {
+    const { pictures } = setUp();
+    expect(pictures.gifs).toBeNull();
+    expect(await pictures.url(gif)).toBeNull();
+    expect(await pictures.clip(gif)).toBeNull();
+    expect(() => pictures.warm([gif])).not.toThrow();
+    expect(() => pictures.ahead([gif])).not.toThrow();
+  });
+
+  it('hands out the service', () => {
+    const { gifs } = fakeGifs();
+    expect(setUp([], undefined, gifs).pictures.gifs).toBe(gifs);
+  });
+
+  it('warms all gifs in one call, next to the other pictures', async () => {
+    const { gifs, resolved, ahead } = fakeGifs();
+    const { pictures, loads, preloaded } = setUp([record('m')], undefined, gifs);
+    pictures.warm([gifOf('a'), photo('m'), gifOf('b'), gifOf('c'), undefined, preset('a/b.webp'), gifOf('d'), gifOf('e')]);
+    await settle();
+    expect(resolved).toEqual([['a', 'b', 'c', 'd', 'e']]);
+    expect(loads).toEqual(['m']);
+    expect(preloaded).toEqual(['/preset-img/a/b.webp']);
+    expect(ahead).toEqual([]);
+  });
+
+  it('preloads the clips of the cards about to come up', () => {
+    const { gifs, ahead } = fakeGifs();
+    const { pictures, loads, preloaded } = setUp([record('m')], undefined, gifs);
+    pictures.ahead([gifOf('a'), photo('m'), undefined, preset('a/b.webp'), gifOf('b')]);
+    expect(ahead).toEqual([['a', 'b']]);
+    expect(loads).toEqual([]);
+    expect(preloaded).toEqual([]);
   });
 });
 

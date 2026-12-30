@@ -32,7 +32,7 @@
     type InstallOffer,
   } from '../pwa/prompt';
   import DeckEditor from './DeckEditor.svelte';
-  import { browserDeckStore, browserDevices, browserMediaStore, browserUrlMaker } from './devices';
+  import { browserDeckStore, browserDevices, browserGifs, browserMediaStore, browserUrlMaker } from './devices';
   import Entry from './Entry.svelte';
   import InstallNudge from './InstallNudge.svelte';
   import { createLibrary, type LibraryState } from './library';
@@ -77,7 +77,7 @@
   const pickedCards = $derived(pickedDecks.reduce((sum, deck) => sum + deck.cards.length, 0));
   // The deck the editor was opened on, and whether it was made for that.
   let editing = $state.raw<{ deck: Deck; fresh: boolean } | null>(null);
-  const pictures = createPictures(browserMediaStore(), browserUrlMaker(), presetCredit);
+  const pictures = createPictures(browserMediaStore(), browserUrlMaker(), presetCredit, browserGifs());
 
   const cardMedia = $derived(play?.session.current?.media);
   // Kept with the media it belongs to, so that a card never shows the picture of the one before it.

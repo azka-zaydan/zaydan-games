@@ -9,6 +9,7 @@ import { isIOS } from '../device/platform';
 import { listenToSensors, requestSensorAccess } from '../device/sensors';
 import { createSound } from '../device/sound';
 import { createWakeLock } from '../device/wake-lock';
+import { createGifs, type Gifs } from './gifs';
 import type { DeckStore } from './library';
 import type { MediaStore, UrlMaker } from './pictures';
 import type { Devices } from './runtime';
@@ -68,6 +69,23 @@ export function browserUrlMaker(): UrlMaker {
         .catch(() => {});
     },
   };
+}
+
+export function browserGifs(): Gifs {
+  return createGifs({
+    fetch: (input, init) => fetch(input, init),
+    online: () => navigator.onLine,
+    keys: {
+      klipy: import.meta.env.PUBLIC_KLIPY_KEY ?? '',
+      giphy: import.meta.env.PUBLIC_GIPHY_KEY ?? '',
+    },
+    preload(url) {
+      // A video element asks without CORS, and only reuses an answer that was asked for in the same way.
+      void fetch(url, { mode: 'no-cors', credentials: 'omit' })
+        .then((response) => response.blob())
+        .catch(() => {});
+    },
+  });
 }
 
 /** Every request is given up once `signal` says so. */
