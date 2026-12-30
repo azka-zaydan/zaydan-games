@@ -333,6 +333,17 @@ test('a GIF whose image does not load is left out', async ({ page }) => {
   await expectPicks(page, NAMES.slice(1));
 });
 
+test('says the search failed when no image loads', async ({ page }) => {
+  await page.route('https://static.klipy.com/**/*.webp', (route) =>
+    route.fulfill({ headers: withCors('image/webp'), body: 'bukan gambar' }),
+  );
+  await openSearch(page);
+  await button(page, 'cari').click();
+  await expect(page.getByRole('alert')).toHaveText(FAILED);
+  await expect(picks(page)).toHaveCount(0);
+  await expect(page.getByText(NONE)).toHaveCount(0);
+});
+
 test('hapus GIF takes the GIF off', async ({ page }) => {
   await makeCard(page);
   await button(page, 'intip').click();

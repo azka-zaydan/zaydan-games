@@ -20,6 +20,7 @@
     query: string;
     page: number; // the last one that came in
     clips: readonly Clip[];
+    empty: boolean; // the answers had none, unlike when their images did not load
     more: boolean;
   }
 
@@ -31,6 +32,10 @@
   let loading = $state(false);
   let error = $state<GifError | null>(null);
   let results = $state.raw<Results | null>(null); // null before a search has come back
+
+  // Nothing is left to pick when no image loads, which is no word on what the provider has.
+  const allLeftOut = $derived(results !== null && results.clips.length === 0 && !results.empty);
+  const problem = $derived(error ?? (allLeftOut && !loading ? 'failed' : null));
 
   let queryInput: HTMLInputElement;
   let submitButton: HTMLButtonElement;
@@ -69,7 +74,10 @@
     const words = query;
     const answer = await ask(words, 1, submitButton);
     if (gone) return;
-    if (answer) results = { query: words, page: 1, clips: answer.clips, more: answer.more };
+    if (answer) {
+      const { clips, more } = answer;
+      results = { query: words, page: 1, clips, empty: clips.length === 0, more };
+    }
     await tick();
     if (document.activeElement === statusLine) submitButton.focus({ preventScroll: true });
   }
@@ -86,7 +94,13 @@
       const shown = new Set(before.map(({ id }) => id));
       const added = answer.clips.filter(({ id }) => !shown.has(id)); // pages can overlap
       first = added[0];
-      results = { query: words, page: page + 1, clips: [...before, ...added], more: answer.more };
+      results = {
+        query: words,
+        page: page + 1,
+        clips: [...before, ...added],
+        empty: results.empty && answer.clips.length === 0,
+        more: answer.more,
+      };
     }
     await tick();
     // Someone who went elsewhere during the wait stays there. Not every browser focuses a tapped button.
@@ -173,10 +187,10 @@
 <!-- Between the results and the button for more, so that it is in sight for both. The live region stays in the
      page so that filling it gets announced. -->
 <p bind:this={statusLine} role="status" tabindex="-1" class="font-mono text-sm">
-  {#if loading}{t('gif.loading')}{:else if results?.clips.length === 0}{t('gif.none')}{/if}
+  {#if loading}{t('gif.loading')}{:else if results?.empty}{t('gif.none')}{/if}
 </p>
-{#if error !== null}
-  <p role="alert" class="mt-2 text-sm leading-relaxed text-pretty">{t(`gif.${error}`)}</p>
+{#if problem !== null}
+  <p role="alert" class="mt-2 text-sm leading-relaxed text-pretty">{t(`gif.${problem}`)}</p>
 {/if}
 {#if results?.more}
   <button type="button" disabled={loading} class={QUIET} bind:this={moreButton} onclick={showMore}>
