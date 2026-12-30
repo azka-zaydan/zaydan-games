@@ -180,6 +180,8 @@ export const id = {
   'play.jeda.title': 'siap-siap',
   'play.jeda.tap': 'tap buat lanjut',
   'play.jeda.click': 'klik layar atau pencet enter buat lanjut',
+  'play.jeda.straighten': 'tegakin lagi HP-nya, atau tap buat lanjut',
+  'play.jeda.straighten.click': 'tegakin lagi HP-nya, atau klik layar buat lanjut',
   'play.jawaban.benar': 'ketebak',
   'play.jawaban.lewat': 'lewat',
   'play.jawaban.waktu-abis': 'waktu abis',

@@ -1,5 +1,12 @@
 import { nextTurn } from '../session/deal';
-import { HITUNG_MS, newCardMs, turnBudgetMs, unguessed, type SessionState } from '../session/machine';
+import {
+  HITUNG_MS,
+  JEDA_UPRIGHT_MS,
+  newCardMs,
+  turnBudgetMs,
+  unguessed,
+  type SessionState,
+} from '../session/machine';
 import type { TiltMeans } from '../settings';
 
 export type SensorAccess = 'granted' | 'denied' | 'unsupported';
@@ -23,6 +30,12 @@ export function timerFraction(session: SessionState, now: number): number | null
   const fullMs = newCardMs(config, turnBudgetMs(config));
   if (phase.name !== 'kartu' || phase.endsAt === null || fullMs === null) return null;
   return clamp((phase.endsAt - now) / fullMs, 0, 1);
+}
+
+/** A waiting cover that has seen the phone upright for JEDA_UPRIGHT_MS and still does not end. */
+export function coverStuck({ phase }: SessionState, now: number): boolean {
+  if (phase.name !== 'jeda' || phase.wait === 'time') return false;
+  return phase.uprightSince !== null && now - phase.uprightSince >= JEDA_UPRIGHT_MS;
 }
 
 // Cards that never got a result.

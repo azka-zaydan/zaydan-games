@@ -5,6 +5,7 @@ import {
   answerHint,
   answerLine,
   countdown,
+  coverStuck,
   nextPlayer,
   SENSOR_WAIT_MS,
   sensorNote,
@@ -82,6 +83,31 @@ describe('timerFraction', () => {
   it('is null while no card is showing', () => {
     expect(timerFraction(siap(), 0)).toBeNull();
     expect(timerFraction(hitung(), 2000)).toBeNull();
+  });
+});
+
+describe('coverStuck', () => {
+  const upright = { sensor: true, upright: true, nearNeutral: false, nearBase: false };
+  const near = { ...upright, nearNeutral: true, nearBase: true };
+  const sense = (now: number, value: typeof upright): SessionEvent => ({ type: 'sense', now, sense: value });
+  // Answered at 5000 on the forehead and tilted from then on: the cover is up from 5800.
+  const cover = (source: 'tilt' | 'button') =>
+    run(kartu(), sense(4500, near), { type: 'benar', now: 5000, source }, sense(5100, upright), tick(5800));
+
+  it.each(['tilt', 'button'] as const)('starts once the phone has been upright for 3 s, after a %s', (source) => {
+    expect(cover(source).phase).toMatchObject({ name: 'jeda', uprightSince: 5800 });
+    expect(coverStuck(cover(source), 8799)).toBe(false);
+    expect(coverStuck(cover(source), 8800)).toBe(true);
+  });
+
+  it('is over while the phone is not upright', () => {
+    expect(coverStuck(run(cover('tilt'), sense(9000, { ...upright, upright: false })), 20_000)).toBe(false);
+  });
+
+  it('is never so on a cover that ends by time, or without a cover', () => {
+    const timed = run(kartu(), { type: 'benar', now: 5000, source: 'button' }, tick(5800));
+    expect(timed.phase).toMatchObject({ name: 'jeda', wait: 'time' });
+    for (const state of [timed, siap(), hitung(), kartu()]) expect(coverStuck(state, 20_000)).toBe(false);
   });
 });
 

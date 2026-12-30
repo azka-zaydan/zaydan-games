@@ -23,9 +23,13 @@ interface Sample {
   readonly measurable: boolean; // landscape, at a tilt that neutral may have
 }
 
+// `base`: the phone has been seated anew. `drift`: the same seating is measured again.
+export type CalibrateAs = 'base' | 'drift';
+
 export interface TiltState {
   readonly samples: readonly Sample[];
   readonly neutral: number;
+  readonly base: number | null; // the neutral this seating started from; null until one is measured
   readonly calibrated: boolean; // a calibration has been asked for
   readonly settled: boolean; // neutral was measured on a steady phone and still holds
   readonly trigger: TriggerState;
@@ -39,6 +43,7 @@ export function createTilt(): TiltState {
   return {
     samples: [],
     neutral: NEUTRAL_DEFAULT,
+    base: null,
     calibrated: false,
     settled: false,
     trigger: TRIGGER_START,
@@ -103,17 +108,25 @@ export function feed(
   return { state: { ...next, upright: isUpright(up, next), trigger: step.state }, fired: step.fired };
 }
 
-export function calibrate(state: TiltState, now: number): TiltState {
+export function calibrate(state: TiltState, now: number, as: CalibrateAs): TiltState {
   const { samples } = state;
   const measured = steadyNeutral(samples, now - NEUTRAL_WINDOW_MS, CALIBRATE_MIN_SPAN_MS);
   // A restless forehead that is still near its neutral has not moved: the old measurement holds.
   const kept = nearNeutral(state) ? state.neutral : null;
-  return settle({ ...state, calibrated: true }, measured ?? settledNeutral(samples, now) ?? kept);
+  const base = as === 'base' ? null : state.base;
+  return settle({ ...state, calibrated: true, base }, measured ?? settledNeutral(samples, now) ?? kept);
 }
 
-// Takes a neutral that holds, or leaves the old number unsettled when there is none.
+// Takes a neutral that holds, or leaves the old number unsettled when there is none. The first one that holds after
+// the base was forgotten is the new base.
 function settle(state: TiltState, measured: number | null): TiltState {
-  return { ...state, neutral: measured ?? state.neutral, settled: measured !== null, trigger: TRIGGER_START };
+  return {
+    ...state,
+    neutral: measured ?? state.neutral,
+    base: state.base ?? measured,
+    settled: measured !== null,
+    trigger: TRIGGER_START,
+  };
 }
 
 export function relative(state: TiltState): number | null {
@@ -123,6 +136,11 @@ export function relative(state: TiltState): number | null {
 export function nearNeutral(state: TiltState): boolean {
   const rel = relative(state);
   return state.settled && rel !== null && Math.abs(rel) <= REARM_DEG;
+}
+
+/** Within REARM_DEG of the base. False without a base or a reading. */
+export function nearBase({ tilt, base }: TiltState): boolean {
+  return tilt !== null && base !== null && Math.abs(tilt - base) <= REARM_DEG;
 }
 
 export function isLive(state: TiltState, now: number): boolean {

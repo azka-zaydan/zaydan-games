@@ -10,7 +10,7 @@ import {
 } from '../session/machine';
 import { enoughPlayers } from '../session/players';
 import type { Settings, TiltMeans } from '../settings';
-import { calibrate, createTilt, feed, isLive, nearNeutral, type TiltState } from '../tilt/engine';
+import { calibrate, createTilt, feed, isLive, nearBase, nearNeutral, type TiltState } from '../tilt/engine';
 import { THRESHOLDS, type Thresholds, type TiltDirection } from '../tilt/trigger';
 import type { Vec3 } from '../tilt/vector';
 
@@ -97,11 +97,19 @@ function read(state: PlayState, now: number, up: Vec3 | null): Played {
 function updateSense(played: Played, now: number): Played {
   const { tilt, session } = played.state;
   const last = session.sense;
-  const sense: Sense = { sensor: isLive(tilt, now), upright: tilt.upright, nearNeutral: nearNeutral(tilt) };
-  // The session itself drops the other two readings when there is no sensor, so then only `sensor` counts.
+  const sense: Sense = {
+    sensor: isLive(tilt, now),
+    upright: tilt.upright,
+    nearNeutral: nearNeutral(tilt),
+    nearBase: nearBase(tilt),
+  };
+  // The session itself drops the other readings when there is no sensor, so then only `sensor` counts.
   const isSame =
     sense.sensor === last.sensor &&
-    (!sense.sensor || (sense.upright === last.upright && sense.nearNeutral === last.nearNeutral));
+    (!sense.sensor ||
+      (sense.upright === last.upright &&
+        sense.nearNeutral === last.nearNeutral &&
+        sense.nearBase === last.nearBase));
   return isSame ? played : send(played, { type: 'sense', now, sense });
 }
 
@@ -109,9 +117,10 @@ function send(played: Played, event: SessionEvent): Played {
   const { state, cues } = played;
   const { state: session, effects } = step(state.session, event);
   if (session === state.session && effects.length === 0) return played;
-  const recalibrates = effects.some((effect) => effect.type === 'calibrate');
+  const calibration = effects.find((effect) => effect.type === 'calibrate');
+  const tilt = calibration ? calibrate(state.tilt, event.now, calibration.as) : state.tilt;
   return {
-    state: { ...state, session, tilt: recalibrates ? calibrate(state.tilt, event.now) : state.tilt },
+    state: { ...state, session, tilt },
     cues: [...cues, ...effects.flatMap((effect) => (effect.type === 'cue' ? [effect.cue] : []))],
   };
 }

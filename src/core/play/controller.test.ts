@@ -371,23 +371,44 @@ describe('whole sessions', () => {
     expect(Math.abs(run.state.tilt.neutral - 2)).toBeLessThan(1);
   });
 
-  it('a holder who leans back gets the next card and a new neutral', () => {
+  // A nod that answers card `a`, after which the head comes to rest 20 degrees off its neutral: upright, but not
+  // near it. `at` is a time by which the cover has been up, and the phone upright, for more than 3 s.
+  const lingering = () => {
+    const at = 9000;
     let run = drive(begin(), keys([0, 10], [4000, 10]));
-    run = drive(run, keys([4000, 10], [4180, -45], [4380, -45]));
-    const flash = phase(run);
-    if (flash.name !== 'kilas') throw new Error(`no flash in ${flash.name}`);
-    const fired = flash.endsAt - KILAS_MS;
+    run = drive(run, keys([4000, 10], [4180, -45], [4380, -45], [4680, 30], [at, 30]));
+    expect(outcomes(run)).toEqual(['benar']);
+    return { run, at };
+  };
 
-    // The head comes back 20 degrees further than before: upright, but not near the old neutral.
-    const shownBy = fired + KILAS_MS + 3000 + 100;
-    run = drive(run, keys([4380, -45], [4680, 30], [shownBy, 30]));
+  it('a holder who lingers in a tilt gets the next card on lanjut, and a new neutral', () => {
+    const { run: waiting, at } = lingering();
+    expect(phase(waiting)).toMatchObject({ name: 'jeda', wait: 'neutral', fresh: false });
+    expect(waiting.state.tilt.neutral).toBeCloseTo(10, 0);
+    let run = send(waiting, lanjut(at));
     expect(run.phases).toEqual(['siap', 'hitung', 'kartu', 'kilas', 'jeda', 'kartu']);
     expect(current(run)).toBe('b');
-    expect(Math.abs(run.state.tilt.neutral - 30)).toBeLessThan(1);
+    expect(run.state.tilt.neutral).toBeCloseTo(30, 0);
+    expect(run.state.tilt.base).toBe(run.state.tilt.neutral);
 
     // Far enough from the old neutral to be a lewat, but not from the new one.
-    run = drive(run, keys([shownBy, 30], [shownBy + 200, 42], [shownBy + 700, 42]));
+    run = drive(run, keys([at, 30], [at + 200, 42], [at + 700, 42]));
     expect(phase(run).name).toBe('kartu');
+    expect(outcomes(run)).toEqual(['benar']);
+  });
+
+  it('a phone taken away and seated at a new tilt gets the next card and a new neutral', () => {
+    const { run: waiting, at } = lingering();
+    let run = drive(waiting, keys([at, 80], [at + 1200, 80]));
+    expect(phase(run)).toMatchObject({ name: 'jeda', fresh: true });
+    const seatedAt = at + 1220;
+    run = drive(run, keys([seatedAt, 30], [seatedAt + 2950, 30]));
+    expect(phase(run).name).toBe('jeda');
+    run = drive(run, keys([seatedAt + 2970, 30], [seatedAt + 3100, 30]));
+    expect(current(run)).toBe('b');
+    expect(Math.abs(shownAt(run) - (seatedAt + 3000))).toBeLessThan(50);
+    expect(run.state.tilt.neutral).toBeCloseTo(30, 0);
+    expect(run.state.tilt.base).toBe(run.state.tilt.neutral);
     expect(outcomes(run)).toEqual(['benar']);
   });
 

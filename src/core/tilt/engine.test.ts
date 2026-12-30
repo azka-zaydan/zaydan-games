@@ -18,6 +18,7 @@ import {
   createTilt,
   feed,
   isLive,
+  nearBase,
   nearNeutral,
   relative,
   type TiltState,
@@ -47,11 +48,11 @@ const run = (
 const one = (up: Vec3) => feed(createTilt(), 0, up, THRESHOLDS.normal).state;
 
 const calibrated = (samples: readonly TiltKey[], now: number) =>
-  calibrate(run(createTilt(), samples, landscapeUp).state, now);
+  calibrate(run(createTilt(), samples, landscapeUp).state, now, 'base');
 
 // The same samples with no neutral measured along the way, so only the calibration can find one.
 const calibratedAfresh = (samples: readonly TiltKey[], now: number) =>
-  calibrate({ ...run(createTilt(), samples, landscapeUp).state, settled: false }, now);
+  calibrate({ ...run(createTilt(), samples, landscapeUp).state, settled: false }, now, 'base');
 
 // Held on the forehead at 10 degrees from 0 to 3000, neutral measured, trigger armed.
 const onForehead = () => run(calibrated(ramp(keys([0, 10], [3000, 10]), 60), 3000), keys([3000, 10]), landscapeUp).state;
@@ -66,6 +67,7 @@ it('starts empty', () => {
   expect(createTilt()).toEqual({
     samples: [],
     neutral: NEUTRAL_DEFAULT,
+    base: null,
     calibrated: false,
     settled: false,
     trigger: TRIGGER_START,
@@ -110,13 +112,13 @@ it('leaves neutral alone when the phone is steady but not upright', () => {
   }
   const measured = calibrated(ramp(keys([0, 20], [2000, 20]), 60), 2000);
   const lowered = run(measured, ramp(keys([2017, 60], [4000, 60]), 60), landscapeUp).state;
-  const again = calibrate(lowered, 4000);
+  const again = calibrate(lowered, 4000, 'base');
   expect(again.settled).toBe(false);
   expect(again.neutral).toBeCloseTo(20, 6);
 });
 
 it('leaves neutral alone with no samples', () => {
-  expect(calibrate(createTilt(), 5000)).toEqual({ ...createTilt(), calibrated: true });
+  expect(calibrate(createTilt(), 5000, 'base')).toEqual({ ...createTilt(), calibrated: true });
 });
 
 it('takes a window as steady up to a 10 degree spread, and only when it is long enough', () => {
@@ -137,7 +139,7 @@ it('needs every sample of the window inside the range allowed for neutral', () =
     expect(calibratedAfresh(blipped, 3000).settled).toBe(false);
   }
   const portrait = run(createTilt(), ramp(keys([0, 10], [3000, 10]), 60), portraitUp).state;
-  expect(calibrate(portrait, 3000).settled).toBe(false);
+  expect(calibrate(portrait, 3000, 'base').settled).toBe(false);
 });
 
 it('measures a forehead that leans further than the first pose allows', () => {
@@ -163,7 +165,7 @@ it('follows a forehead that drifts past the limit of the first pose', () => {
   const drift = ramp(keys([3017, 30], [63000, 36]), 60).map(({ t, tilt }) => ({ t, tilt: tilt + Math.sin(t / 70) }));
   const drifted = run(start, drift, landscapeUp);
   expect(drifted.fires).toEqual([]);
-  const s = calibrate(drifted.state, 63000);
+  const s = calibrate(drifted.state, 63000, 'base');
   expect(s.settled).toBe(true);
   expect(Math.abs(s.neutral - 36)).toBeLessThan(1);
   const nod = ramp(keys([63017, 36], [63200, -40], [63400, -40]), 60);
@@ -174,12 +176,12 @@ it('keeps the neutral when a new measurement fails close to it', () => {
   const restless = (end: number) => ramp(keys([3017, 10], [4300, 10], [4400, end - 14], [4500, end]), 60);
   const near = run(onForehead(), restless(12), landscapeUp).state;
   expect(near.trigger).toEqual({ name: 'armed' });
-  const kept = calibrate(near, 4500);
+  const kept = calibrate(near, 4500, 'base');
   expect(kept.settled).toBe(true);
   expect(kept.neutral).toBeCloseTo(10, 6);
   expect(kept.trigger).toBe(TRIGGER_START);
-  expect(calibrate(run(onForehead(), restless(24.9), landscapeUp).state, 4500).settled).toBe(true);
-  expect(calibrate(run(onForehead(), restless(25.1), landscapeUp).state, 4500).settled).toBe(false);
+  expect(calibrate(run(onForehead(), restless(24.9), landscapeUp).state, 4500, 'base').settled).toBe(true);
+  expect(calibrate(run(onForehead(), restless(25.1), landscapeUp).state, 4500, 'base').settled).toBe(false);
 });
 
 it('waits for a phone calibrated in the hand to settle on the forehead, and fires nothing until then', () => {
@@ -221,14 +223,14 @@ it('settles at once on a forehead that wobbles a little', () => {
 it('cannot fire after a calibration until the phone has been near the new neutral', () => {
   const armed = onForehead();
   expect(armed.trigger).toEqual({ name: 'armed' });
-  expect(calibrate(armed, 3000).trigger).toBe(TRIGGER_START);
+  expect(calibrate(armed, 3000, 'base').trigger).toBe(TRIGGER_START);
 });
 
 it('never settles or fires for a phone lying flat', () => {
   let s = createTilt();
   for (const { t, tilt } of ramp(keys([0, 88], [20000, 88]), 60)) {
     const step = feed(s, t, landscapeUp(tilt), THRESHOLDS.normal);
-    s = t === 3000 ? calibrate(step.state, t) : step.state;
+    s = t === 3000 ? calibrate(step.state, t, 'base') : step.state;
     expect([s.settled, nearNeutral(s), step.fired]).toEqual([false, false, null]);
   }
 });
@@ -268,7 +270,7 @@ it('ignores unusable samples', () => {
 
 it('still measures a finite neutral after an unusable vector', () => {
   const forehead = run(createTilt(), ramp(keys([0, 10], [3000, 10]), 60), landscapeUp).state;
-  const s = calibrate(feed(forehead, 3000, [NaN, NaN, NaN], THRESHOLDS.normal).state, 3000);
+  const s = calibrate(feed(forehead, 3000, [NaN, NaN, NaN], THRESHOLDS.normal).state, 3000, 'base');
   expect(s.settled).toBe(true);
   expect(s.neutral).toBeCloseTo(10, 6);
 });
@@ -362,12 +364,53 @@ it('is near neutral only within the re-arm band of a neutral that has been measu
   expect(nearNeutral(one(landscapeUp(NEUTRAL_DEFAULT)))).toBe(false);
 });
 
+it('takes the neutral of a base calibration as the base', () => {
+  const s = onForehead();
+  expect(s.neutral).toBeCloseTo(10, 6);
+  expect(s.base).toBe(s.neutral);
+  const reseated = run(s, ramp(keys([3017, 30], [6000, 30]), 60), landscapeUp).state;
+  expect(reseated.base).toBe(s.base);
+  const again = calibrate(reseated, 6000, 'base');
+  expect(again.neutral).toBeCloseTo(30, 6);
+  expect(again.base).toBe(again.neutral);
+});
+
+it('has no base after a base calibration on a restless phone until it is held still', () => {
+  const restless = run(onForehead(), ramp(keys([3017, 10], [3600, -30], [4200, 30]), 60), landscapeUp).state;
+  const s = calibrate(restless, 4200, 'base');
+  expect([s.settled, s.base]).toEqual([false, null]);
+  const held = run(s, ramp(keys([4217, 20], [5000, 20]), 60), landscapeUp).state;
+  expect(held.settled).toBe(true);
+  expect(Math.abs(held.neutral - 20)).toBeLessThan(1.5);
+  expect(held.base).toBe(held.neutral);
+});
+
+it('leaves the base alone in a drift calibration, whether it settles or not', () => {
+  const start = onForehead();
+  const moved = run(start, ramp(keys([3017, 22], [6000, 22]), 60), landscapeUp).state;
+  const s = calibrate(moved, 6000, 'drift');
+  expect(s.neutral).toBeCloseTo(22, 6);
+  expect(s.base).toBe(start.base);
+  const restless = run(start, ramp(keys([3017, 10], [3600, -30], [4200, 30]), 60), landscapeUp).state;
+  const unsettled = calibrate(restless, 4200, 'drift');
+  expect([unsettled.settled, unsettled.base]).toEqual([false, start.base]);
+  const held = run(unsettled, ramp(keys([4217, 20], [5000, 20]), 60), landscapeUp).state;
+  expect(Math.abs(held.neutral - 20)).toBeLessThan(1.5);
+  expect(held.base).toBe(start.base);
+});
+
+it('is near the base up to 15 degrees from it, wherever neutral is', () => {
+  const at = (tilt: number | null, base: number | null = 10) => nearBase({ ...onForehead(), neutral: 30, base, tilt });
+  expect([at(25), at(26), at(-5), at(-6)]).toEqual([true, false, true, false]);
+  expect([at(10, null), at(null), nearBase(createTilt())]).toEqual([false, false, false]);
+});
+
 it('does not modify the state it is given', () => {
   const s = deepFreeze(run(createTilt(), keys([0, 10], [20, 12]), landscapeUp).state);
   const before = structuredClone(s);
   expect(() => {
     feed(s, 40, landscapeUp(-60), THRESHOLDS.normal);
-    calibrate(s, 40);
+    calibrate(s, 40, 'base');
   }).not.toThrow();
   expect(s).toEqual(before);
 });

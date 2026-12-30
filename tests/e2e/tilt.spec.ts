@@ -1,11 +1,12 @@
 import { type CDPSession, type Page, expect } from '@playwright/test';
 import { landscapeAngles } from '../../src/core/tilt/synthetic';
-import { expectTotals, pickAndStart, readCard, test as base } from './play-support';
+import { centreOf, expectPhase, expectTotals, pickAndStart, readCard, test as base } from './play-support';
 
 // These run in real time: a countdown takes 3 seconds and starts after the pose is held for 0.6.
 const COUNTDOWN = { timeout: 10_000 };
 const ON_FOREHEAD = 10;
 const LOWERED = -80;
+const NODDED = -30; // far enough to answer, and still upright
 
 const SEND_EVERY_MS = 25;
 const ALPHA_STEP = 0.2; // Chromium drops a reading that is within 0.1 degrees of the one before it
@@ -190,4 +191,43 @@ test('a small nod does nothing', async ({ page, phone }) => {
   await phone.ramp(ON_FOREHEAD, -55, 200);
   await phone.hold(-55, 300);
   await expect.poll(() => flashesShown(page)).toEqual(['BENAR']);
+});
+
+test.describe('a phone that stays nodded', () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  const tapLine = (page: Page) => page.getByText('tap buat lanjut', { exact: true });
+  const straighten = (page: Page) => page.getByText('tegakin lagi HP-nya, atau tap buat lanjut', { exact: true });
+
+  // Answers a card with a nod and stays in it until the cover asks for the phone to be put back.
+  async function nodAndStay(page: Page, phone: Phone): Promise<string> {
+    await pickAndStart(page);
+    await phone.hold(ON_FOREHEAD, 0);
+    const answered = await waitForCard(page);
+    await phone.hold(ON_FOREHEAD, 400);
+    await phone.ramp(ON_FOREHEAD, NODDED, 200);
+    await phone.hold(NODDED, 0);
+    await expect(tapLine(page)).toBeVisible();
+    await expect(straighten(page)).toBeVisible();
+    await phone.hold(NODDED, 1500);
+    await expectPhase(page, 'jeda');
+    return answered;
+  }
+
+  test('gets the next card once it is lifted back, without a tap', async ({ page, phone }) => {
+    const answered = await nodAndStay(page, phone);
+    await phone.ramp(NODDED, ON_FOREHEAD, 300);
+    expect(await waitForCard(page)).not.toBe(answered);
+    // Coming back is not an answer to the new card.
+    await phone.hold(ON_FOREHEAD, 1500);
+    expect(await flashesShown(page)).toEqual(['BENAR']);
+    expect(await phasesShown(page)).toEqual(['siap', 'hitung', 'kartu', 'kilas', 'jeda', 'kartu']);
+  });
+
+  test('gets the next card on a tap', async ({ page, phone }) => {
+    const answered = await nodAndStay(page, phone);
+    await page.touchscreen.tap(...(await centreOf(straighten(page))));
+    expect(await waitForCard(page)).not.toBe(answered);
+    expect(await flashesShown(page)).toEqual(['BENAR']);
+  });
 });

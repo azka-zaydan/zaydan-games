@@ -7,6 +7,7 @@
     answerHint,
     answerLine,
     countdown,
+    coverStuck,
     nextPlayer,
     sensorNote,
     timerFraction,
@@ -82,6 +83,10 @@
   });
   // The line about the turn and the long note about denied sensors leave little room between the others.
   const siapGap = $derived(turnText !== null && note === 'denied' ? 'mt-[2cqh]' : 'mt-[4cqh]');
+  const coverLine = $derived.by(() => {
+    if (coverStuck(session, now)) return mouseOnly ? 'play.jeda.straighten.click' : 'play.jeda.straighten';
+    return mouseOnly ? 'play.jeda.click' : 'play.jeda.tap';
+  });
   const hasMore = $derived(hasNext(session));
   const next = $derived(nextPlayer(session));
   const lastOutcome = $derived(session.results.at(-1)?.outcome);
@@ -213,9 +218,7 @@
         <p {@attach fitText(flashWord)} class={FITTED}>{flashWord}</p>
       {:else if phase.name === 'jeda'}
         <p class={TITLE}>{t('play.jeda.title')}</p>
-        <p id="tap" class={['mt-[5cqh] font-mono', SMALL]}>
-          {t(mouseOnly ? 'play.jeda.click' : 'play.jeda.tap')}
-        </p>
+        <p id="tap" class={['mt-[5cqh] font-mono', SMALL]}>{t(coverLine)}</p>
       {:else}
         <!-- `kartu` and `jawaban` -->
         <p data-card {@attach fitText(cardText)} class={FITTED}>{cardText}</p>
