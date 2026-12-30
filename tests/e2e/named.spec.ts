@@ -22,6 +22,7 @@ import {
   passCountdown,
   passCover,
   playerField,
+  refuseDeckSaves,
   stage,
   startNamedSession,
   startSession,
@@ -405,6 +406,24 @@ test.describe('secret cards', () => {
   const ownRows = (page: Page) => page.getByRole('list', { name: 'deck lu', exact: true }).getByRole('listitem');
   const ownRow = (page: Page, name: string) => ownRows(page).filter({ hasText: name });
 
+  // How many cards each stored deck holds, smallest first.
+  const storedDeckSizes = (page: Page) =>
+    page.evaluate(
+      () =>
+        new Promise<number[]>((resolve, reject) => {
+          const opening = indexedDB.open('zaydan-games');
+          opening.onerror = () => reject(opening.error);
+          opening.onsuccess = () => {
+            const reading = opening.result.transaction('decks').objectStore('decks').getAll();
+            reading.onerror = () => reject(reading.error);
+            reading.onsuccess = () => {
+              opening.result.close();
+              resolve((reading.result as { cards: unknown[] }[]).map((deck) => deck.cards.length).sort((a, b) => a - b));
+            };
+          };
+        }),
+    );
+
   // From a fresh setup to the first hand-over screen: no deck ticked, three cards each.
   async function openEntry(page: Page) {
     await openSetup(page);
@@ -781,6 +800,77 @@ test.describe('secret cards', () => {
     await expect(ownRow(page, WRITTEN)).toContainText('9 kartu');
     await expect(deckBox(page, /^permainan terakhir/)).not.toBeChecked();
     await expectClosed(page, [...ANI, ...BUDI, ...CITRA]);
+  });
+
+  test('a keep from the recap that cannot be saved leaves the round where it is', async ({ page }) => {
+    await openEntry(page);
+    await writeCards(page, 'Ani', ANI);
+    await writeCards(page, 'Budi', BUDI);
+    await playNone(page);
+    await refuseDeckSaves(page);
+
+    await button(page, 'simpen jadi deck').click();
+    await expect(page.getByRole('alert')).toHaveText('perubahan terakhir gagal kesimpen di perangkat ini.');
+    await page.clock.runFor(FRAMES);
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByText(/^kesimpen jadi deck/)).toHaveCount(0);
+    await expect(page.getByText(NOTE, { exact: true })).toBeVisible();
+    await expect(button(page, 'simpen jadi deck')).toBeFocused();
+
+    await button(page, 'balik').click();
+    await expect(page.getByRole('alert')).toHaveText('perubahan terakhir gagal kesimpen di perangkat ini.');
+    await expect(ownRows(page)).toHaveCount(1);
+    await expect(ownRow(page, WRITTEN)).toContainText('6 kartu');
+    await page.reload();
+    await expect(ownRows(page)).toHaveCount(1);
+    await expect(ownRow(page, WRITTEN)).toContainText('6 kartu');
+  });
+
+  test('a ticked round kept for the next one survives calling that off', async ({ page }) => {
+    await playFirstRound(page);
+    await deckBox(page, /^permainan terakhir/).check();
+    await writeSecondRound(page);
+    await expect(heading(page)).toHaveText('semua udah nulis');
+    await button(page, 'batal').click();
+    await button(page, 'balik').click();
+    await expect(ownRows(page)).toHaveCount(1);
+    await expect(ownRow(page, KEPT)).toContainText('6 kartu');
+    await expect(deckBox(page, new RegExp(`^${KEPT}`))).toBeChecked();
+    await page.reload();
+    await expect(ownRows(page)).toHaveCount(1);
+    await expect(ownRow(page, KEPT)).toContainText('6 kartu');
+  });
+
+  test('a ticked round that cannot be copied is not overwritten', async ({ page }) => {
+    await playFirstRound(page);
+    await deckBox(page, /^permainan terakhir/).check();
+    await refuseDeckSaves(page, 'main ');
+    await writeSecondRound(page);
+    await expect(heading(page)).toHaveText('semua udah nulis');
+    await playNone(page);
+    // The new cards are in a deck that nothing overwrites, so the recap offers nothing to keep.
+    await expect(page.getByText(NOTE, { exact: true })).toHaveCount(0);
+    await expect(button(page, 'simpen jadi deck')).toHaveCount(0);
+    await page.reload();
+    await expect(ownRows(page)).toHaveCount(2);
+    await expect(ownRows(page).filter({ hasText: '6 kartu' })).toContainText(WRITTEN);
+    await expect(ownRows(page).filter({ hasText: '6 kartu' }).getByRole('button')).toHaveText('simpen');
+    await expect(ownRows(page).filter({ hasText: '9 kartu' }).getByRole('button')).toHaveText('ubah');
+  });
+
+  test('batal while the ticked round is still being copied loses nothing', async ({ page, context }) => {
+    await playFirstRound(page);
+    await deckBox(page, /^permainan terakhir/).check();
+    const release = await holdStore(context, 'decks');
+    await writeSecondRound(page);
+    await expect(heading(page)).toHaveText('semua udah nulis');
+    await button(page, 'batal').click();
+    await release();
+    await button(page, 'balik').click();
+    await expect.poll(() => storedDeckSizes(page)).toEqual([6, 6]);
+    await page.reload();
+    await expect(ownRow(page, WRITTEN)).toContainText('6 kartu');
+    await expect(ownRow(page, KEPT)).toContainText('6 kartu');
   });
 
   test('without writing there are no new cards to write', async ({ page }) => {

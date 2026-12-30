@@ -141,6 +141,23 @@ test('the installed app never shows it', async ({ page }) => {
   await expectEditor(page);
 });
 
+test('an offer that comes during fullscreen still shows the link', async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = window.matchMedia.bind(window);
+    window.matchMedia = (query) => {
+      const list = real(query);
+      if (query === '(display-mode: fullscreen)') {
+        Object.defineProperty(list, 'matches', { get: () => Reflect.get(window, 'fullscreen') === true });
+      }
+      return list;
+    };
+  });
+  await openSetup(page);
+  await page.evaluate(() => Reflect.set(window, 'fullscreen', true));
+  await offerInstall(page);
+  await expect(installLink(page)).toBeVisible();
+});
+
 test('bikin deck does not wait for a slow answer', async ({ page, context }) => {
   await page.goto('/jidatan/');
   await expect(button(page, 'bikin deck')).toBeVisible();
@@ -176,5 +193,14 @@ test.describe('on an iPhone', () => {
     await expect(installLink(page)).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Jidatan', exact: true })).toBeFocused();
     await expect(newCard(page)).toHaveCount(0);
+  });
+
+  test("the steps opened from the setup's link count as seen", async ({ page }) => {
+    await openSetup(page);
+    await installLink(page).click();
+    await button(page, 'lanjut di sini aja').click();
+    await button(page, 'bikin deck').click();
+    await expectEditor(page);
+    await expect.poll(() => stored(page, 'hub.installNudge')).toBe(true);
   });
 });

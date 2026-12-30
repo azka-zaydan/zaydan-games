@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount } from 'svelte';
   import type { Deck } from '../core/deck/types';
   import { unseenCount } from '../core/play/view';
   import { unguessed, type SessionState } from '../core/session/machine';
@@ -26,11 +26,18 @@
   // The stage is gone, and the focus with it.
   onMount(() => title.focus({ preventScroll: true }));
 
-  /** The button goes away with the tap, so the focus moves to the line that takes its place. */
-  async function keep(): Promise<void> {
+  let asked = false; // the player tapped "simpen" on this screen
+
+  // The button goes away once the round is kept, so the focus moves to the line that takes its place.
+  $effect(() => {
+    if (!keptLine || !asked) return;
+    asked = false;
+    keptLine.focus();
+  });
+
+  function keep(): void {
+    asked = true;
     onkeep();
-    await tick();
-    keptLine?.focus();
   }
 
   const totals = $derived.by(() => {

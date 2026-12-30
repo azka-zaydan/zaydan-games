@@ -9,6 +9,7 @@
   import type { Settings } from '../core/settings';
   import { t } from '../i18n';
   import type { InstallOffer } from '../pwa/prompt';
+  import { SETTLE_MS } from './settle';
   import SettingsPanel from './SettingsPanel.svelte';
 
   interface Props {
@@ -24,7 +25,8 @@
     onpick: () => void; // the player changed `picked`
     oncreate: () => void;
     onedit: (deck: Deck) => void; // one of the player's own
-    onkeep: (round: Deck) => string | null; // saves the last round as a deck of its own; that deck's id
+    // Saves the last round as a deck of its own: that deck's id, or null when it was not kept.
+    onkeep: (round: Deck) => Promise<string | null>;
     onsettings: () => void; // the player changed `settings`
     onstart: () => void;
     onnext: () => void; // takes the place of `onstart` while the players have names
@@ -81,12 +83,24 @@
   // One seed for as long as the screen is open: the cards shown stay put, and the next visit shows others.
   const seed = randomSeed();
 
+  // The "ubah" of the kept deck shows up where "simpen" was, so the second tap of a double tap would land on it.
+  let keeping = false;
+  let keptAt = -Infinity;
+
   /** The button goes away with its row, so the focus moves to the same place on the deck it became. */
   async function keep(round: Deck): Promise<void> {
-    const id = onkeep(round);
+    if (keeping) return;
+    keeping = true;
+    const id = await onkeep(round);
+    keeping = false;
     if (id === null) return;
+    keptAt = performance.now();
     await tick();
     document.getElementById(`deck-${id}-edit`)?.focus();
+  }
+
+  function edit(deck: Deck): void {
+    if (!keeping && performance.now() - keptAt >= SETTLE_MS) onedit(deck);
   }
 
   // The cards of an own deck are a secret, so only a built-in one gives any away.
@@ -179,7 +193,7 @@
               id="deck-{deck.id}-edit"
               aria-label={t('setup.edit.label', { name: deck.name })}
               class="link-quiet min-w-11 shrink-0 scroll-mb-40 cursor-pointer justify-end"
-              onclick={() => onedit(deck)}
+              onclick={() => edit(deck)}
             >
               {t('setup.edit')}
             </button>

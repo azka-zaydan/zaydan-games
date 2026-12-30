@@ -4,7 +4,9 @@ import type { Deck } from '../../src/core/deck/types';
 import { DB_NAME, STORES } from '../../src/data/db';
 import { PRESETS } from '../../src/presets';
 import {
+  FRAMES,
   SETTLE,
+  allowDeckSaves,
   boxOf,
   button,
   cardCount,
@@ -19,6 +21,7 @@ import {
   openSettings,
   openSetup,
   passCountdown,
+  refuseDeckSaves,
   stage,
   stored,
   test,
@@ -240,6 +243,70 @@ test('the last round can be kept from its row', async ({ page }) => {
   await expect(ownRows(page)).toContainText(kept);
   await expect(ownRows(page)).toContainText('2 kartu');
   await expect(deckBox(page, new RegExp(`^${kept}`))).toBeChecked();
+});
+
+// A round of two cards from an earlier visit, on the setup.
+async function openWithLastRound(page: Page) {
+  const made = new Date('2026-01-01T10:00:00').getTime();
+  await openSetup(page);
+  await seedDeck(page, {
+    id: LAST_ROUND_ID,
+    name: 'permainan terakhir',
+    style: 'jelasin',
+    createdAt: made,
+    updatedAt: made,
+    cards: [
+      { id: 'a', text: 'rahasia satu', author: 'Ani' },
+      { id: 'b', text: 'rahasia dua', author: 'Budi' },
+    ],
+  });
+  await reload(page);
+}
+
+test('a keep from the row that cannot be saved leaves the row', async ({ page }) => {
+  await openWithLastRound(page);
+  await deckBox(page, /^permainan terakhir/).check();
+  await refuseDeckSaves(page);
+  const keep = button(page, 'simpen permainan terakhir jadi deck');
+  await keep.click();
+  await expect(page.getByRole('alert')).toHaveText('perubahan terakhir gagal kesimpen di perangkat ini.');
+  await page.clock.runFor(FRAMES);
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(ownRows(page)).toHaveCount(1);
+  await expect(keep).toHaveText('simpen');
+  await expect(deckBox(page, /^permainan terakhir/)).toBeChecked();
+
+  // The next try starts clean.
+  await allowDeckSaves(page);
+  await keep.click();
+  await expect(button(page, 'ubah main 1 Jan 2026')).toBeFocused();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await reload(page);
+  await expect(ownRows(page)).toHaveCount(1);
+  await expect(deckBox(page, /^main 1 Jan 2026/)).toBeChecked();
+});
+
+test('a double tap on simpen does not open the editor', async ({ page }) => {
+  await openWithLastRound(page);
+  const place = await centreOf(button(page, 'simpen permainan terakhir jadi deck'));
+  await page.mouse.click(...place);
+  const edit = button(page, 'ubah main 1 Jan 2026');
+  await expect(edit).toBeFocused();
+  // The second tap lands on what is there now.
+  const box = await boxOf(edit);
+  expect(place[0]).toBeGreaterThan(box.x);
+  expect(place[0]).toBeLessThan(box.x + box.width);
+  expect(place[1]).toBeGreaterThan(box.y);
+  expect(place[1]).toBeLessThan(box.y + box.height);
+  await page.mouse.click(...place);
+  await page.clock.runFor(SETTLE - 1);
+  await page.mouse.click(...place);
+  await expect(edit).toBeVisible();
+  await expect(nameField(page)).toHaveCount(0);
+
+  await page.clock.runFor(1);
+  await page.mouse.click(...place);
+  await expect(nameField(page)).toHaveValue('main 1 Jan 2026');
 });
 
 test('leaving adds the card that is still being typed', async ({ page }) => {

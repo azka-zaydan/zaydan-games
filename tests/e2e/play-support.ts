@@ -213,6 +213,21 @@ export async function holdStore(context: BrowserContext, name: string): Promise<
   return () => holder.evaluate(() => void Reflect.set(window, 'released', true));
 }
 
+// From now until the next load or `allowDeckSaves`, storage refuses the decks whose name starts with `prefix`.
+export async function refuseDeckSaves(page: Page, prefix = '') {
+  await page.evaluate((start) => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (this.name === 'decks' && !Reflect.get(window, 'allowed') && String(Reflect.get(value, 'name')).startsWith(start)) {
+        throw new DOMException('no room', 'QuotaExceededError');
+      }
+      return put.call(this, value, key);
+    };
+  }, prefix);
+}
+
+export const allowDeckSaves = (page: Page) => page.evaluate(() => void Reflect.set(window, 'allowed', true));
+
 export const deckBox = (page: Page, name: string | RegExp) => page.getByRole('checkbox', { name });
 export const newCard = (page: Page) => page.getByRole('textbox', { name: 'kartu baru', exact: true });
 export const cardCount = (page: Page, n: number) => page.getByText(`${n} kartu`, { exact: true });

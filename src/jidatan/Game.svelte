@@ -36,13 +36,14 @@
   import Players from './Players.svelte';
   import Rekap from './Rekap.svelte';
   import { createRuntime, type Snapshot } from './runtime';
+  import { SETTLE_MS } from './settle';
   import Setup from './Setup.svelte';
   import Stage from './Stage.svelte';
 
   // How long the setup waits for what was stored before it shows the defaults.
   const LOAD_MS = 1000;
-  // How long the main button of a new screen is deaf: the second tap of a double tap lands on it.
-  const SETTLE_MS = 400;
+  // A tab does not turn into the installed app, but its page does match fullscreen while it is in fullscreen.
+  const standalone = isStandalone();
 
   let settings = $state<Settings>({ ...DEFAULT_SETTINGS });
   let picked = $state<string[]>([]);
@@ -79,10 +80,18 @@
   let entering = $state(false); // past the names, at the secret cards
   // The secret cards of the session about to start, once everyone has written theirs.
   let secretDeck: Deck | null = null;
+  // The id `secretDeck` was stored under; null while nothing of it is in storage.
+  let writtenId: string | null = null;
   // The stored round that `secretDeck` took the place of without keeping it, for when writing is called off.
   let replaced: Deck | null = null;
+  let calledOff = 0; // how often writing was called off, so that a save still waiting for a copy is dropped
+  // The written cards could not go where the next round overwrites them, so the recap has nothing to keep.
+  let apart = $state(false);
   let wrote = $state(false); // the session was started with cards its players wrote
   let keptName = $state<string | null>(null); // what the round was saved as from the recap
+  let keeping = false; // a "simpen" waits for its copy to be saved
+  // The latest "simpen" was not stored. Taking its copy out again succeeds, which clears `own.failed`.
+  let keepFailed = $state(false);
 
   // Which way led to the message about installing: only the first own deck goes on to the editor.
   let nudging = $state<'deck' | 'link' | null>(null);
@@ -104,7 +113,7 @@
 
   $effect(() => {
     const read = () => {
-      offer = installOffer({ standalone: isStandalone(), canPrompt: canPromptInstall(), ios: isIOS() });
+      offer = installOffer({ standalone, canPrompt: canPromptInstall(), ios: isIOS() });
     };
     read(); // the browser may have offered before this component was there
     return onInstallChange(read);
@@ -184,7 +193,7 @@
   }
 
   function createDeck(): void {
-    if (nudgeSeen || isStandalone()) {
+    if (nudgeSeen || standalone) {
       openNewDeck();
       return;
     }
@@ -196,7 +205,11 @@
   function install(): void {
     // The browser's question has to be asked inside the tap itself.
     if (offer === 'prompt') void promptInstall();
-    else if (offer === 'steps') nudging = 'link';
+    else if (offer === 'steps') {
+      nudgeSeen = true;
+      void saveNudgeSeen();
+      nudging = 'link';
+    }
   }
 
   function leaveNudge(): void {
@@ -244,44 +257,72 @@
     keepSettings();
   }
 
-  /** Saves the stored last round as a deck of its own, ticked if the round was; that deck's id. */
-  function copyLastRound(): string | null {
+  /**
+   * Saves the stored last round as a deck of its own, ticked if the round was. That deck once it is stored;
+   * null when there is no round or storage does not take the copy, which is then taken out again.
+   */
+  async function copyLastRound(): Promise<Deck | null> {
     if (lastRound === null) return null;
     const taken = own.decks.filter((deck) => !isLastRound(deck)).map((deck) => deck.name);
     const name = uniqueName(t('round.keptName', { date: dayName(lastRound.createdAt) }), taken);
     const kept = keptRound(lastRound, OWN_PREFIX + randomId(), name, Date.now());
-    void library.put(kept);
+    if (!(await library.put(kept))) {
+      void library.remove(kept.id);
+      return null;
+    }
     const next = swapPick(picked, LAST_ROUND_ID, kept.id);
     if (next !== picked) pick([...next]);
-    return kept.id;
+    return kept;
   }
 
   /** What "simpen" does: the round moves to its own deck, where no later round reaches it. */
-  function keepLastRound(): string | null {
-    const id = copyLastRound();
-    if (id !== null) void library.remove(LAST_ROUND_ID);
-    return id;
+  async function keepLastRound(): Promise<string | null> {
+    const round = lastRound;
+    if (keeping || round === null) return null;
+    keeping = true;
+    keepFailed = false;
+    const kept = await copyLastRound();
+    keeping = false;
+    keepFailed = kept === null;
+    // A round written in the meantime is in its place by now, and stays.
+    if (kept !== null && own.decks.includes(round)) void library.remove(LAST_ROUND_ID);
+    return kept?.id ?? null;
   }
 
-  function keepFromRecap(): void {
-    const id = keepLastRound();
-    keptName = own.decks.find((deck) => deck.id === id)?.name ?? null;
+  async function keepFromRecap(): Promise<void> {
+    const id = await keepLastRound();
+    if (id !== null) keptName = own.decks.find((deck) => deck.id === id)?.name ?? null;
   }
 
-  function keepSecretDeck(deck: Deck): Promise<boolean> {
+  async function keepSecretDeck(deck: Deck): Promise<boolean> {
+    const calls = calledOff;
+    // "mulai" does not wait for storage, so the cards are there to be played at once.
+    secretDeck = deck;
+    apart = false;
+    let written = deck;
     // A ticked round was picked to be played, so it is kept before the new one overwrites it.
     if (lastRound !== null) {
-      if (picked.includes(lastRound.id)) copyLastRound();
-      else replaced = lastRound;
+      if (!picked.includes(lastRound.id)) replaced = lastRound;
+      else {
+        const kept = await copyLastRound();
+        if (calls !== calledOff) return false;
+        if (kept === null) {
+          written = { ...deck, id: OWN_PREFIX + randomId() };
+          apart = true;
+        }
+      }
     }
-    secretDeck = deck;
-    return library.put(deck);
+    // Not when the session has started by now: there is no writing left to call off.
+    if (secretDeck === deck) writtenId = written.id;
+    return library.put(written);
   }
 
   function cancelWriting(): void {
     runtime.close(); // also calls off a start that waits for the sensors
-    if (secretDeck !== null) void (replaced === null ? library.remove(secretDeck.id) : library.put(replaced));
+    calledOff += 1;
+    if (writtenId !== null) void (replaced === null ? library.remove(writtenId) : library.put(replaced));
     secretDeck = null;
+    writtenId = null;
     replaced = null;
     entering = false;
   }
@@ -304,6 +345,7 @@
       wrote = secretDeck !== null;
       keptName = null;
       secretDeck = null;
+      writtenId = null;
       replaced = null;
     });
     void saveLastGame('jidatan');
@@ -351,7 +393,7 @@
 {:else if play === null}
   <Setup
     {decks}
-    failed={own.failed}
+    failed={own.failed || keepFailed}
     bind:picked
     pickedDecks={pickedDecks.length}
     {pickedCards}
@@ -375,10 +417,10 @@
   <Rekap
     session={play.session}
     writesCards={settings.cardsEach !== 0}
-    round={wrote ? lastRound : null}
+    round={wrote && !apart ? lastRound : null}
     {keptName}
-    failed={own.failed}
-    onkeep={keepFromRecap}
+    failed={own.failed || keepFailed}
+    onkeep={() => void keepFromRecap()}
     onagain={(which) => void runtime.again(which)}
     onnewcards={writeAgain}
     onback={() => runtime.close()}
