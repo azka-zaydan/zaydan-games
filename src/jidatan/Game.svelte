@@ -3,7 +3,7 @@
   import { randomId } from '../core/deck/random';
   import type { Deck } from '../core/deck/types';
   import type { Flip } from '../core/play/stage';
-  import { DEFAULT_SETTINGS, type Settings } from '../core/settings';
+  import { DEFAULT_SETTINGS, type CardsEach, type Settings } from '../core/settings';
   import {
     loadDeckIds,
     loadNudgeSeen,
@@ -20,6 +20,7 @@
   import { isStandalone } from '../pwa/prompt';
   import DeckEditor from './DeckEditor.svelte';
   import { browserDeckStore, browserDevices } from './devices';
+  import Entry from './Entry.svelte';
   import InstallNudge from './InstallNudge.svelte';
   import { createLibrary, type LibraryState } from './library';
   import { dayName } from './names';
@@ -60,6 +61,9 @@
   let players = $state.raw<readonly string[]>([]);
   let playersChanged = false; // the player has added or removed a name
   let naming = $state(false); // on the way from the setup to a session with names
+  let writing = $state(false); // past the names, at the secret cards
+  // The secret cards of the session about to start, once everyone has written theirs.
+  let written: Deck | null = null;
 
   let nudging = $state(false);
   // Counts as seen until the stored answer is in, so that nobody waits for it.
@@ -69,6 +73,7 @@
     if (play === null) {
       if (nudging) return 'nudge';
       if (editing !== null) return 'editor';
+      if (writing) return 'entry';
       return naming ? 'players' : 'setup';
     }
     return play.session.phase.name === 'rekap' ? 'rekap' : 'stage';
@@ -181,11 +186,31 @@
     void savePlayers(next);
   }
 
+  function changeCardsEach(cardsEach: CardsEach): void {
+    settings.cardsEach = cardsEach;
+    void saveSettings($state.snapshot(settings));
+  }
+
+  function keepWritten(deck: Deck): Promise<boolean> {
+    written = deck;
+    return library.put(deck);
+  }
+
+  function cancelWriting(): void {
+    if (written !== null) void library.remove(written.id);
+    written = null;
+    writing = false;
+  }
+
   // Must reach the runtime inside the tap itself: browsers only unlock sensors and sound there.
   function start(): void {
-    void runtime.start(pickedDecks, $state.snapshot(settings), players).then((started) => {
+    const session = written === null ? pickedDecks : [...pickedDecks, written];
+    void runtime.start(session, $state.snapshot(settings), players).then((started) => {
+      if (!started) return;
       // Until then the screen stays, also while the browser asks about the sensors. The recap leads back to the setup.
-      if (started) naming = false;
+      naming = false;
+      writing = false;
+      written = null;
     });
     void saveLastGame('jidatan');
   }
@@ -204,12 +229,27 @@
     ondelete={deleteDeck}
     onclose={closeEditor}
   />
+{:else if screen === 'entry'}
+  <Entry
+    {players}
+    cardsEach={settings.cardsEach}
+    tickedCards={pickedDecks.reduce((sum, deck) => sum + deck.cards.length, 0)}
+    ownNames={own.decks.map((deck) => deck.name)}
+    onwritten={keepWritten}
+    onstart={start}
+    oncancel={cancelWriting}
+  />
 {:else if screen === 'players'}
   <Players
     {players}
     hasCards={pickedDecks.some((deck) => deck.cards.length > 0)}
+    cardsEach={settings.cardsEach}
     onchange={changePlayers}
+    oncardsEach={changeCardsEach}
     onstart={start}
+    onwrite={() => {
+      writing = true;
+    }}
     onback={() => {
       naming = false;
     }}

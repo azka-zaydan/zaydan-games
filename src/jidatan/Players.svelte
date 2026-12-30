@@ -2,17 +2,26 @@
   import { onMount, tick } from 'svelte';
   import { PLAYER_NAME_MAX, isBlank, normalizeText } from '../core/deck/validate';
   import { PLAYERS_MAX, addPlayer, enoughPlayers, removePlayer, type PlayerError } from '../core/session/players';
+  import type { CardsEach } from '../core/settings';
   import { t } from '../i18n';
 
   interface Props {
     players: readonly string[]; // in turn order
     hasCards: boolean; // the picked decks hold at least one card
+    cardsEach: CardsEach;
     onchange: (players: readonly string[]) => void;
+    oncardsEach: (cardsEach: CardsEach) => void;
     onstart: () => void;
+    onwrite: () => void; // takes the place of `onstart` while the players write cards
     onback: () => void;
   }
 
-  const { players, hasCards, onchange, onstart, onback }: Props = $props();
+  const { players, hasCards, cardsEach, onchange, oncardsEach, onstart, onwrite, onback }: Props = $props();
+
+  const CARDS_EACH: readonly CardsEach[] = [0, 3, 4, 5];
+
+  const writing = $derived(cardsEach > 0);
+  const playable = $derived(writing || hasCards);
 
   let draft = $state('');
   let draftError = $state<PlayerError | null>(null);
@@ -22,7 +31,7 @@
 
   const status = $derived.by(() => {
     if (!enoughPlayers(players)) return t('players.need');
-    return hasCards ? t('players.count', { n: players.length }) : t('players.noCards');
+    return playable ? t('players.count', { n: players.length }) : t('players.noCards');
   });
 
   // The button that led here is gone, and the focus with it.
@@ -53,13 +62,14 @@
     (neighbour ?? draftInput).focus();
   }
 
-  function start(): void {
+  function goOn(): void {
     // A name typed without Enter plays too, or the reason why not keeps this screen open.
     if (!isBlank(normalizeText(draft)) && !addDraft()) {
       draftInput.focus();
       return;
     }
-    onstart();
+    if (writing) onwrite();
+    else onstart();
   }
 
   // Keeps a focused control clear of the bar at the bottom.
@@ -116,7 +126,7 @@
     {/if}
   </form>
 
-  <div class="mt-8 mb-8">
+  <div class="mt-8">
     {#if players.length > 0}
       <ol role="list" aria-labelledby="players" class="mb-3 border-b border-hairline">
         {#each players as name, index (name)}
@@ -138,17 +148,41 @@
     <p class="text-sm leading-relaxed text-pretty text-muted">{t('players.order')}</p>
   </div>
 
+  <fieldset class="mt-8 mb-8 min-w-0" aria-describedby="cards-each-help">
+    <legend class="font-mono text-sm text-muted">{t('players.cards')}</legend>
+    <div class="mt-1 grid grid-cols-2 gap-x-6 sm:flex sm:flex-wrap">
+      {#each CARDS_EACH as n (n)}
+        <label
+          class="flex min-h-11 cursor-pointer items-center gap-3 decoration-1 underline-offset-4 hover:underline has-checked:text-cobalt"
+        >
+          <input
+            type="radio"
+            name="cards-each"
+            value={n}
+            checked={cardsEach === n}
+            onchange={() => oncardsEach(n)}
+            class={[CLEAR_OF_BAR, 'size-5 shrink-0 cursor-pointer accent-cobalt']}
+          />
+          {n === 0 ? t('players.cards.none') : t('players.cards.value', { n })}
+        </label>
+      {/each}
+    </div>
+    <p id="cards-each-help" class="max-w-[60ch] text-sm leading-relaxed text-pretty text-muted">
+      {t('players.cards.help')}
+    </p>
+  </fieldset>
+
   <div
     class="sticky bottom-0 mt-auto flex items-center justify-between gap-4 border-t border-ink bg-paper pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
   >
     <p role="status" class="min-w-0 font-mono text-sm text-pretty">{status}</p>
     <button
       type="button"
-      disabled={!enoughPlayers(players) || !hasCards}
+      disabled={!enoughPlayers(players) || !playable}
       class="min-h-12 shrink-0 cursor-pointer rounded-md bg-cobalt px-8 font-mono font-bold text-paper hover:bg-ink disabled:cursor-default disabled:bg-hairline disabled:text-muted"
-      onclick={start}
+      onclick={goOn}
     >
-      {t('setup.start')}
+      {t(writing ? 'setup.next' : 'setup.start')}
     </button>
   </div>
 </main>

@@ -81,6 +81,23 @@ export const id = {
   'players.error.too-long': 'kepanjangan. paling banyak {max} huruf.',
   'players.error.taken': 'nama itu udah ada.',
   'players.error.full': 'paling banyak {max} pemain.',
+  'players.cards': 'kartu rahasia per orang',
+  'players.cards.none': 'gak nulis',
+  'players.cards.value': '{n} kartu',
+  'players.cards.help':
+    'tiap orang nulis kartu buat ditebak yang lain. kartu bikinan sendiri gak bakal keluar pas gilirannya.',
+
+  'entry.cancel': 'batal',
+  'entry.pass': 'oper HP ke {name}',
+  'entry.pass.help': 'yang lain jangan ngintip.',
+  'entry.ready': 'gua {name}, mulai nulis',
+  'entry.title': '{name}, kartu {i} dari {n}',
+  'entry.card': 'kartu buat ditebak yang lain',
+  'entry.save': 'simpen',
+  'entry.error.own': 'lu udah nulis itu.',
+  'entry.done.title': 'semua udah nulis',
+  'entry.done.count': '{n} kartu siap dimainin',
+  'entry.deckName': 'main {date}',
 
   'editor.back': 'balik',
   'editor.defaultName': 'deck {date}',

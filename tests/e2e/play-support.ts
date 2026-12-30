@@ -55,6 +55,7 @@ export async function startSessionWithAnswers(page: Page) {
 }
 
 export const namedSwitch = (page: Page) => page.getByRole('checkbox', { name: 'pake nama pemain', exact: true });
+export const cardsChoice = (page: Page, name: string) => page.getByRole('radio', { name, exact: true });
 export const playerField = (page: Page) => page.getByRole('textbox', { name: 'nama pemain', exact: true });
 
 // From a fresh setup to the players screen, with "Jajan Mulu" ticked.
@@ -77,6 +78,7 @@ export async function addPlayers(page: Page, names: readonly string[]) {
 export async function startNamedSession(page: Page, names: readonly string[]) {
   await openSetup(page);
   await openPlayers(page);
+  await cardsChoice(page, 'gak nulis').check();
   await addPlayers(page, names);
   await button(page, 'mulai').click();
   await expectPhase(page, 'siap');
