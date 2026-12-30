@@ -1,0 +1,149 @@
+{
+ "result": true,
+ "data": {
+  "data": [
+   {
+    "id": 3891409803962142,
+    "slug": "cat-orange-cat-10",
+    "title": "Orange Cat Screaming Loudly",
+    "file": {
+     "hd": {
+      "gif": {
+       "url": "https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/ac/46/FVTkvNhH.gif",
+       "width": 320,
+       "height": 310,
+       "size": 628949
+      },
+      "webp": {
+       "url": "https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/ac/46/lM9uTAUa.webp",
+       "width": 320,
+       "height": 310,
+       "size": 30838
+      },
+      "jpg": {
+       "url": "https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/ac/46/7kuQHDB7.jpg",
+       "width": 320,
+       "height": 310,
+       "size": 6362
+      },
+      "mp4": {
+       "url": "https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/ac/46/gXVPpwEr.mp4",
+       "width": 320,
+       "height": 310,
+       "size": 18124
+      },
+      "webm": {
+       "url": "https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/ac/46/aouF5mJfw14gO3bLg.webm",
+       "width": 320,
+       "height": 310,
+       "size": 22628
+      }
+     },
+     "md": {
+      "gif": {
+       "url": "https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/ac/46/1DIF8Tkh.gif",
+       "width": 320,
+       "height": 310,
+       "size": 388226
+      },
+      "webp": {
+       "url": "https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/ac/46/AQoDQ678.webp",
+       "width": 320,
+       "height": 310,
+       "size": 88372
+      },
+      "jpg": {
+       "url": "https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/ac/46/WFn6z1T5.jpg",
+       "width": 320,
+       "height": 310,
+       "size": 6812
+      },
+      "mp4": {
+       "url": "https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/ac/46/3GPrw5gY.mp4",
+       "width": 320,
+       "height": 310,
+       "size": 18124
+      },
+      "webm": {
+       "url": "https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/ac/46/y9XbR8iFt0O0drtrANL.webm",
+       "width": 320,
+       "height": 310,
+       "size": 22628
+      }
+     },
+     "sm": {
+      "gif": {
+       "url": "https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/ac/46/oeVQtOr2.gif",
+       "width": 220,
+       "height": 214,
+       "size": 133799
+      },
+      "webp": {
+       "url": "https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/ac/46/L445glOu.webp",
+       "width": 220,
+       "height": 214,
+       "size": 19870
+      },
+      "jpg": {
+       "url": "https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/ac/46/NXuKN7UN.jpg",
+       "width": 220,
+       "height": 214,
+       "size": 5774
+      },
+      "mp4": {
+       "url": "https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/ac/46/PeEhCIMx.mp4",
+       "width": 320,
+       "height": 310,
+       "size": 18176
+      },
+      "webm": {
+       "url": "https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/ac/46/8JMVP2DoGARs.webm",
+       "width": 320,
+       "height": 310,
+       "size": 22628
+      }
+     },
+     "xs": {
+      "gif": {
+       "url": "https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/ac/46/S6m2TOSw.gif",
+       "width": 93,
+       "height": 90,
+       "size": 36799
+      },
+      "webp": {
+       "url": "https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/ac/46/4uUwMGTf.webp",
+       "width": 90,
+       "height": 87,
+       "size": 7144
+      },
+      "jpg": {
+       "url": "https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/ac/46/jc2hZ1R7.jpg",
+       "width": 90,
+       "height": 87,
+       "size": 1838
+      },
+      "mp4": {
+       "url": "https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/ac/46/DjtVQEmS.mp4",
+       "width": 150,
+       "height": 146,
+       "size": 7867
+      },
+      "webm": {
+       "url": "https://static.klipy.com/ii/935d7ab9d8c6202580a668421940ec81/ac/46/ST2YjTBQIFzmwn.webm",
+       "width": 150,
+       "height": 146,
+       "size": 17833
+      }
+     }
+    },
+    "tags": [],
+    "type": "gif",
+    "blur_preview": "data:image/jpeg;base64,AA=="
+   }
+  ],
+  "meta": {
+   "item_min_width": 80,
+   "ad_max_resize_percent": 10
+  }
+ }
+}

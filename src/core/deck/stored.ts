@@ -1,3 +1,4 @@
+import { isGifId } from '../media/gif';
 import { PRESET_FILE } from '../media/refs';
 import { DECK_CARDS_MAX, PRESET_PREFIX } from './edit';
 import type { Card, CardMedia, Deck } from './types';
@@ -50,7 +51,7 @@ function sanitizeMedia(value: unknown): CardMedia | null {
   const fields = Object.keys(value).length;
   if ((kind === 'photo' || kind === 'wiki') && isId(mediaId) && fields === 2) return { kind, mediaId };
   if (kind === 'preset' && typeof file === 'string' && PRESET_FILE.test(file) && fields === 2) return { kind, file };
-  if (kind === 'gif' && (provider === 'klipy' || provider === 'giphy') && typeof id === 'string' && fields === 3) {
+  if (kind === 'gif' && (provider === 'klipy' || provider === 'giphy') && isGifId(provider, id) && fields === 3) {
     return { kind, provider, id };
   }
   return null;

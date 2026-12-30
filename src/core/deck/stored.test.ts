@@ -96,8 +96,8 @@ describe('sanitizeDeck', () => {
     { kind: 'photo', mediaId: 'm' },
     { kind: 'wiki', mediaId: 'm' },
     { kind: 'preset', file: 'jajan-mulu/rendang.webp' },
-    { kind: 'gif', provider: 'klipy', id: 'g' },
-    { kind: 'gif', provider: 'giphy', id: 'g' },
+    { kind: 'gif', provider: 'klipy', id: '3891409803962142' },
+    { kind: 'gif', provider: 'giphy', id: 'VkpfO6W4D7yB7vSjXy' },
   ])('keeps media of the shape $kind $provider', (media) => {
     expect(cardsOf([{ id: '1', text: 'satu', media }])).toStrictEqual([{ id: '1', text: 'satu', media }]);
   });
@@ -111,6 +111,11 @@ describe('sanitizeDeck', () => {
     ['a found picture with an empty id', { kind: 'wiki', mediaId: '' }],
     ['a field of the wrong type', { kind: 'wiki', mediaId: 1 }],
     ['a gif without a string id', { kind: 'gif', provider: 'klipy', id: 1 }],
+    ['a gif with an empty id', { kind: 'gif', provider: 'klipy', id: '' }],
+    ['a gif with a too long klipy id', { kind: 'gif', provider: 'klipy', id: '1'.repeat(17) }],
+    ['a gif with a too long giphy id', { kind: 'gif', provider: 'giphy', id: 'a'.repeat(41) }],
+    ['a klipy gif with letters in its id', { kind: 'gif', provider: 'klipy', id: '12a' }],
+    ['a giphy gif whose id is an address', { kind: 'gif', provider: 'giphy', id: 'a/../b' }],
     ['an extra field', { kind: 'photo', mediaId: 'm', evil: 1 }],
     ['a preset file outside its folder', { kind: 'preset', file: '../rendang.webp' }],
     ['a preset file that is a link', { kind: 'preset', file: 'https://x/a.webp' }],

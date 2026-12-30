@@ -18,6 +18,7 @@ export interface Settings {
   fullscreen: boolean;
   sound: boolean;
   vibrate: boolean;
+  gifMotion: boolean; // whether a GIF on a card moves
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
@@ -32,6 +33,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   fullscreen: true,
   sound: true,
   vibrate: true,
+  gifMotion: true,
 });
 
 type Guard<T> = (value: unknown) => value is T;
@@ -54,6 +56,7 @@ const ALLOWED: { [K in keyof Settings]: Guard<Settings[K]> } = {
   fullscreen: flag,
   sound: flag,
   vibrate: flag,
+  gifMotion: flag,
 };
 
 function take<K extends keyof Settings>(settings: Settings, key: K, value: unknown): void {
