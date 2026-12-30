@@ -22,9 +22,19 @@ export const HITUNG = 3000 + FRAMES;
 export const KILAS = 800 + FRAMES;
 export const JEDA = 3000 + FRAMES;
 
+// The main button of a screen does nothing for this long after the screen has come up.
+export const SETTLE = 400;
+
 export const stage = (page: Page) => page.locator('[data-phase]');
 export const card = (page: Page) => page.locator('[data-card]');
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+
+// Presses the main button of a screen that has just come up, once it listens.
+export async function goOn(page: Page, name: 'mulai' | 'lanjut') {
+  await expect(button(page, name)).toBeVisible();
+  await page.clock.runFor(SETTLE);
+  await button(page, name).click();
+}
 
 export async function openSetup(page: Page) {
   await page.clock.install({ time: new Date('2026-01-01T10:00:00') });
@@ -80,7 +90,7 @@ export async function startNamedSession(page: Page, names: readonly string[]) {
   await openPlayers(page);
   await cardsChoice(page, 'gak nulis').check();
   await addPlayers(page, names);
-  await button(page, 'mulai').click();
+  await goOn(page, 'mulai');
   await expectPhase(page, 'siap');
 }
 
@@ -197,10 +207,10 @@ export const cardCount = (page: Page, n: number) => page.getByText(`${n} kartu`,
 
 // From the setup to the editor on a new deck, past the message about installing when it shows.
 export async function openNewDeck(page: Page) {
-  const goOn = button(page, 'lanjut di sini aja');
+  const stay = button(page, 'lanjut di sini aja');
   await button(page, 'bikin deck').click();
-  await expect(goOn.or(newCard(page))).toBeVisible();
-  if (await goOn.isVisible()) await goOn.click();
+  await expect(stay.or(newCard(page))).toBeVisible();
+  if (await stay.isVisible()) await stay.click();
   await expect(newCard(page)).toBeVisible();
 }
 

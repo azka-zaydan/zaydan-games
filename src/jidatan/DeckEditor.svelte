@@ -46,6 +46,7 @@
   const newestFirst = $derived([...deck.cards].reverse());
 
   let title: HTMLElement;
+  let nameInput: HTMLInputElement;
   let draftInput: HTMLInputElement;
 
   // The button that led here is gone, and the focus with it.
@@ -67,13 +68,22 @@
     });
   }
 
-  function saveName(): void {
+  /** Whether the name in the field is the name of the deck now. */
+  function saveName(): boolean {
     // Also reached when the field is left after a refusal, whose reason has to stay.
-    if (name === deck.name) return;
+    if (name === deck.name) return true;
     const renamed = renameDeck(deck, name, Date.now());
     nameError = renamed.ok ? null : renamed.reason;
-    if (renamed.ok) change(renamed.deck);
-    name = deck.name;
+    if (renamed.ok) {
+      change(renamed.deck);
+      name = deck.name;
+    }
+    return renamed.ok;
+  }
+
+  /** Saves the name, or puts the old one back next to the reason why not. */
+  function settleName(): void {
+    if (!saveName()) name = deck.name;
   }
 
   /** Whether the typed card is in the deck now. */
@@ -148,10 +158,15 @@
     void focusOn('delete');
   }
 
+  // Keeps the focus where it is, so that a refused name is still in its field when `close` looks at it.
+  const keepFocus = (event: MouseEvent) => event.preventDefault();
+
   function close(): void {
-    // Not every browser takes the focus off a field when a button is tapped.
-    saveName();
-    // A card typed without Enter is not lost: it is added, or the reason why not keeps the editor open.
+    // What was typed without Enter is not lost: it is saved, or the reason why not keeps the editor open.
+    if (!saveName()) {
+      nameInput.focus();
+      return;
+    }
     if (!isBlank(normalizeText(draft)) && !addDraft()) {
       draftInput.focus();
       return;
@@ -180,7 +195,12 @@
 <main class="page-gutter mx-auto flex w-full max-w-[46rem] flex-1 flex-col pt-4 roomy:pt-10">
   <!-- The name is on the screen in its field. -->
   <h1 bind:this={title} tabindex="-1" class="sr-only">{deck.name}</h1>
-  <button type="button" class="link-quiet min-w-11 cursor-pointer self-start" onclick={close}>
+  <button
+    type="button"
+    class="link-quiet min-w-11 cursor-pointer self-start"
+    onmousedown={keepFocus}
+    onclick={close}
+  >
     {t('editor.back')}
   </button>
 
@@ -188,7 +208,7 @@
     class="mt-4"
     onsubmit={(event) => {
       event.preventDefault();
-      saveName();
+      settleName();
     }}
   >
     <label for="name" class={LABEL}>{t('editor.name')}</label>
@@ -196,9 +216,10 @@
       id="name"
       type="text"
       autocomplete="off"
+      bind:this={nameInput}
       bind:value={name}
       oninput={() => (nameError = null)}
-      onblur={saveName}
+      onblur={settleName}
       aria-describedby={nameError === null ? undefined : 'name-error'}
       class={[FIELD, CLEAR_OF_BAR, 'mt-2 py-2 font-display text-2xl font-medium']}
     />
@@ -383,6 +404,7 @@
     <button
       type="button"
       class="min-h-12 shrink-0 cursor-pointer rounded-md bg-cobalt px-8 font-mono font-bold text-paper hover:bg-ink"
+      onmousedown={keepFocus}
       onclick={close}
     >
       {t('editor.done')}

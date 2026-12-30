@@ -2,10 +2,14 @@ import { type BrowserContext, type Page, expect } from '@playwright/test';
 import { DB_NAME, STORES } from '../../src/data/db';
 import { PRESETS } from '../../src/presets';
 import {
+  SETTLE,
+  boxOf,
   button,
   cardCount,
+  centreOf,
   deckBox,
   expectPhase,
+  goOn,
   holdStore,
   makeDeck,
   newCard,
@@ -55,7 +59,7 @@ test('a new deck is made, saved and played', async ({ page }) => {
   await expect(deckBox(page, TODAY)).toBeChecked();
   await expect.poll(() => stored(page, 'jidatan.decks')).toHaveLength(1);
 
-  await button(page, 'mulai').click();
+  await goOn(page, 'mulai');
   await expectPhase(page, 'siap');
   await stage(page).click();
   expect(cards).toContain(await passCountdown(page));
@@ -248,6 +252,64 @@ test('the name can be changed', async ({ page }) => {
   await expect(nameField(page)).toHaveValue('anak kantor');
 });
 
+test('a refused name keeps the editor open', async ({ page }) => {
+  const alert = page.getByRole('alert');
+  await openSetup(page);
+  await makeDeck(page, ['satu']);
+  const refusals = [
+    ['selesai', '', 'nama deck gak boleh kosong.'],
+    ['balik', 'x'.repeat(41), 'namanya kepanjangan. paling banyak 40 huruf.'],
+  ] as const;
+  for (const [leave, name, reason] of refusals) {
+    await nameField(page).fill(name);
+    // The second time as well: the name in the field is still not one.
+    for (let n = 0; n < 2; n++) {
+      await button(page, leave).click();
+      await expect(alert).toHaveText(reason);
+      await expect(nameField(page)).toBeFocused();
+      await expect(nameField(page)).toHaveValue(name);
+    }
+  }
+  await nameField(page).fill('arisan');
+  await expect(alert).toHaveCount(0);
+  await button(page, 'selesai').click();
+  await expect(ownRows(page)).toContainText('arisan');
+});
+
+test('a name that was put back does not keep the editor open', async ({ page }) => {
+  await openSetup(page);
+  await makeDeck(page, ['satu']);
+  await nameField(page).fill('');
+  await newCard(page).focus();
+  await expect(page.getByRole('alert')).toHaveText('nama deck gak boleh kosong.');
+  await expect(nameField(page)).toHaveValue(TODAY);
+  await button(page, 'selesai').click();
+  await expect(ownRows(page)).toContainText(TODAY);
+});
+
+test('a double tap on selesai does not start a session', async ({ page }) => {
+  await openSetup(page);
+  await makeDeck(page, ['satu']);
+  const place = await centreOf(button(page, 'selesai'));
+  await page.mouse.click(...place);
+  await expect(deckBox(page, TODAY)).toBeChecked();
+  // The second tap lands on what is there now.
+  const box = await boxOf(button(page, 'mulai'));
+  expect(place[0]).toBeGreaterThan(box.x);
+  expect(place[0]).toBeLessThan(box.x + box.width);
+  expect(place[1]).toBeGreaterThan(box.y);
+  expect(place[1]).toBeLessThan(box.y + box.height);
+  await page.mouse.click(...place);
+  await page.clock.runFor(SETTLE - 1);
+  await page.mouse.click(...place);
+  await expect(button(page, 'mulai')).toBeVisible();
+  await expect(stage(page)).toHaveCount(0);
+
+  await page.clock.runFor(1);
+  await page.mouse.click(...place);
+  await expectPhase(page, 'siap');
+});
+
 test('a name and style chosen before the first card are kept with it', async ({ page }) => {
   await openSetup(page);
   await openNewDeck(page);
@@ -420,7 +482,7 @@ test('saving that fails says so', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveText(FAILED);
   await expect(cardCount(page, 1)).toBeVisible();
   await button(page, 'selesai').click();
-  await button(page, 'mulai').click();
+  await goOn(page, 'mulai');
   await expectPhase(page, 'siap');
   await stage(page).click();
   expect(await passCountdown(page)).toBe('satu');

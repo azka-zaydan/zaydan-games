@@ -1,5 +1,5 @@
 import { type BrowserContext, type Page, expect, test } from '@playwright/test';
-import { button, card, expectPhase, makeDeck, stage } from './play-support';
+import { SETTLE, button, card, expectPhase, makeDeck, stage } from './play-support';
 
 async function waitForControl(page: Page) {
   await page.goto('/');
@@ -122,6 +122,7 @@ test('offline: a deck can be made, played and found again', async ({ page, conte
   await makeDeck(page, cards);
   await button(page, 'selesai').click();
   await expect(ownRows.getByRole('checkbox')).toBeChecked();
+  await page.waitForTimeout(SETTLE);
   await button(page, 'mulai').click();
   await expectPhase(page, 'siap');
   await stage(page).click();

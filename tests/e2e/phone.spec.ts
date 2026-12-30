@@ -11,6 +11,7 @@ import {
   denySensors,
   expectPhase,
   expectTotals,
+  goOn,
   makeDeck,
   openPlayers,
   openSetup,
@@ -366,7 +367,7 @@ async function openWriting(page: Page, names: readonly string[]) {
   await openPlayers(page);
   await addPlayers(page, names);
   await cardsChoice(page, '3 kartu').check();
-  await button(page, 'lanjut').click();
+  await goOn(page, 'lanjut');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`oper HP ke ${names[0]}`);
 }
 
@@ -414,7 +415,7 @@ test('handing over, writing and the named recap fit the screen', async ({ page }
   await expectScreenFits(page);
 
   // One passed and one that runs out of time, so that the score has all its parts.
-  await button(page, 'mulai').click();
+  await goOn(page, 'mulai');
   await expectPhase(page, 'siap');
   await stage(page).click();
   await passCountdown(page);

@@ -32,6 +32,8 @@
 
   // How long the setup waits for what was stored before it shows the defaults.
   const LOAD_MS = 1000;
+  // How long the main button of a new screen is deaf: the second tap of a double tap lands on it.
+  const SETTLE_MS = 400;
 
   let settings = $state<Settings>({ ...DEFAULT_SETTINGS });
   let picked = $state<string[]>([]);
@@ -109,11 +111,23 @@
     return () => clearTimeout(giveUp);
   });
 
+  let shown: typeof screen | null = null; // the screen the player is on
+  let shownAt = -Infinity; // when it took the place of another one
+
   // Each screen starts at its top, wherever the one before it was scrolled to.
   $effect(() => {
+    if (shown !== null) shownAt = performance.now();
+    shown = screen;
     if (screen !== 'setup') returning = true;
     if (screen !== 'stage') window.scrollTo(0, 0);
   });
+
+  /** An action for the main button of a screen. */
+  function onceSettled(run: () => void): () => void {
+    return () => {
+      if (performance.now() - shownAt >= SETTLE_MS) run();
+    };
+  }
 
   function isPlayable(id: string): boolean {
     return decks.some((deck) => deck.id === id && deck.cards.length > 0);
@@ -204,6 +218,7 @@
   }
 
   function cancelWriting(): void {
+    runtime.close(); // also calls off a start that waits for the sensors
     if (written !== null) void library.remove(written.id);
     written = null;
     writing = false;
@@ -250,7 +265,7 @@
     tickedCards={pickedDecks.reduce((sum, deck) => sum + deck.cards.length, 0)}
     ownNames={own.decks.map((deck) => deck.name)}
     onwritten={keepWritten}
-    onstart={start}
+    onstart={onceSettled(start)}
     oncancel={cancelWriting}
   />
 {:else if screen === 'players'}
@@ -260,10 +275,10 @@
     cardsEach={settings.cardsEach}
     onchange={changePlayers}
     oncardsEach={changeCardsEach}
-    onstart={start}
-    onwrite={() => {
+    onstart={onceSettled(start)}
+    onwrite={onceSettled(() => {
       writing = true;
-    }}
+    })}
     onback={() => {
       naming = false;
     }}
@@ -281,10 +296,10 @@
       editing = { deck, fresh: false };
     }}
     onsettings={keepSettings}
-    onstart={start}
-    onnext={() => {
+    onstart={onceSettled(start)}
+    onnext={onceSettled(() => {
       naming = true;
-    }}
+    })}
   />
 {:else if screen === 'rekap'}
   <Rekap

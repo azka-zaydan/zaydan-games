@@ -6,6 +6,7 @@ import {
   button,
   card,
   expectPhase,
+  goOn,
   holdStore,
   newCard,
   openNewDeck,
@@ -171,7 +172,7 @@ test('storage that is missing', async ({ page }) => {
   await newCard(page).press('Enter');
   await expect(page.getByRole('alert')).toHaveText('gagal nyimpen di perangkat ini. coba tutup tab lain, atau cek ruang penyimpanan lu.');
   await button(page, 'selesai').click();
-  await button(page, 'mulai').click();
+  await goOn(page, 'mulai');
   await expectPhase(page, 'siap');
   await stage(page).click();
   expect(await passCountdown(page)).toBe('satu');

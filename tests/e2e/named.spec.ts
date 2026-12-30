@@ -1,6 +1,7 @@
 import { type Page, expect } from '@playwright/test';
 import { PRESETS } from '../../src/presets';
 import {
+  FRAMES,
   KILAS,
   addPlayers,
   answerSwitch,
@@ -11,6 +12,7 @@ import {
   deckBox,
   expectPhase,
   expectTotals,
+  goOn,
   holdStore,
   namedSwitch,
   openPlayers,
@@ -227,18 +229,56 @@ test('the focus follows the screens and the removed names', async ({ page }) => 
   await expect(page.getByRole('heading', { level: 1, name: 'Jidatan' })).toBeFocused();
 });
 
+test('a double tap on lanjut does not go past the names', async ({ page }) => {
+  await openSetup(page);
+  await openPlayers(page);
+  await cardsChoice(page, 'gak nulis').check();
+  await addPlayers(page, ['Ani', 'Budi']);
+  await button(page, 'balik').click();
+  await goOn(page, 'lanjut');
+  await button(page, 'mulai').click();
+  await expect(playerField(page)).toBeVisible();
+  await expect(stage(page)).toHaveCount(0);
+
+  await cardsChoice(page, '3 kartu').check();
+  await button(page, 'balik').click();
+  await goOn(page, 'lanjut');
+  await button(page, 'lanjut').click();
+  await expect(playerField(page)).toBeVisible();
+  await goOn(page, 'lanjut');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('oper HP ke Ani');
+});
+
 test('a name typed without adding it still plays', async ({ page }) => {
+  await openSetup(page);
+  await openPlayers(page);
+  await cardsChoice(page, 'gak nulis').check();
+  await addPlayers(page, ['Ani']);
+  await playerField(page).fill('ani');
+  await expect(status(page)).toHaveText('minimal 2 pemain');
+  await expect(button(page, 'mulai')).toBeDisabled();
+  await playerField(page).fill('Budi');
+  await expect(status(page)).toHaveText('2 pemain');
+  await goOn(page, 'mulai');
+  await expect(page.getByText('giliran Ani', { exact: true })).toBeVisible();
+  await expect.poll(() => stored(page, 'jidatan.players')).toEqual(['Ani', 'Budi']);
+  await guessCard(page);
+  await stage(page).click();
+  await expect(page.getByText('giliran Budi', { exact: true })).toBeVisible();
+});
+
+test('a typed name that is refused keeps the names open', async ({ page }) => {
   await openSetup(page);
   await openPlayers(page);
   await cardsChoice(page, 'gak nulis').check();
   await addPlayers(page, ['Ani', 'Budi']);
   await playerField(page).fill('budi');
-  await button(page, 'mulai').click();
+  await goOn(page, 'mulai');
   await expect(page.getByRole('alert')).toHaveText('nama itu udah ada.');
   await expect(playerField(page)).toBeFocused();
 
   await playerField(page).fill('Citra');
-  await button(page, 'mulai').click();
+  await goOn(page, 'mulai');
   await expectPhase(page, 'siap');
   await expect.poll(() => stored(page, 'jidatan.players')).toEqual(NAMES);
 });
@@ -248,7 +288,7 @@ test('without a card it cannot start', async ({ page }) => {
   await openSettings(page);
   await namedSwitch(page).check();
   await expect(status(page)).toHaveText('belom ada deck. kartunya bisa dari pemain.');
-  await button(page, 'lanjut').click();
+  await goOn(page, 'lanjut');
   await cardsChoice(page, 'gak nulis').check();
   await expect(status(page)).toHaveText('minimal 2 pemain');
   await addPlayers(page, ['Ani', 'Budi']);
@@ -263,10 +303,10 @@ test('the answer always shows with names', async ({ page }) => {
   await openSettings(page);
   await expect(answerSwitch(page)).not.toBeChecked();
   await expect(answerSwitch(page)).toHaveAccessibleDescription(/jawabannya selalu ditampilin/);
-  await button(page, 'lanjut').click();
+  await goOn(page, 'lanjut');
   await cardsChoice(page, 'gak nulis').check();
   await addPlayers(page, ['Ani', 'Budi']);
-  await button(page, 'mulai').click();
+  await goOn(page, 'mulai');
   await expectPhase(page, 'siap');
   await stage(page).click();
   const shown = await passCountdown(page);
@@ -286,7 +326,7 @@ test('turning names off plays as before', async ({ page }) => {
   await expect(answerSwitch(page)).not.toHaveAccessibleDescription(/jawabannya selalu ditampilin/);
   await expect(button(page, 'lanjut')).toHaveCount(0);
   await expect(deckBox(page, /Jajan Mulu/)).toBeChecked();
-  await button(page, 'mulai').click();
+  await goOn(page, 'mulai');
   await expectPhase(page, 'siap');
   await expect(page.getByText(/^giliran /)).toHaveCount(0);
 });
@@ -333,10 +373,10 @@ test.describe('secret cards', () => {
     await openSetup(page);
     await openSettings(page);
     await namedSwitch(page).check();
-    await button(page, 'lanjut').click();
+    await goOn(page, 'lanjut');
     await addPlayers(page, ['Ani', 'Budi']);
     await cardsChoice(page, '3 kartu').check();
-    await button(page, 'lanjut').click();
+    await goOn(page, 'lanjut');
   }
 
   async function takePhone(page: Page, name: string) {
@@ -369,7 +409,7 @@ test.describe('secret cards', () => {
     await expect(heading(page)).toHaveText('semua udah nulis');
     await expect(heading(page)).toBeFocused();
     await expect(page.getByText('6 kartu siap dimainin', { exact: true })).toBeVisible();
-    await button(page, 'mulai').click();
+    await goOn(page, 'mulai');
     await expect(page.getByText('giliran Ani', { exact: true })).toBeVisible();
     await stage(page).click();
     expect(BUDI).toContain(await passCountdown(page));
@@ -399,7 +439,7 @@ test.describe('secret cards', () => {
     await expect(page.getByRole('textbox')).toHaveCount(0);
     await expectClosed(page, [...ANI, ...BUDI]);
 
-    await button(page, 'mulai').click();
+    await goOn(page, 'mulai');
     await expectPhase(page, 'siap');
     await button(page, 'udahan').click();
     await button(page, 'balik').click();
@@ -454,12 +494,12 @@ test.describe('secret cards', () => {
     await openPlayers(page);
     await addPlayers(page, ['Ani', 'Budi']);
     await cardsChoice(page, '3 kartu').check();
-    await button(page, 'lanjut').click();
+    await goOn(page, 'lanjut');
     await writeCards(page, 'Ani', ANI);
     await writeCards(page, 'Budi', BUDI);
     const count = 6 + jajan.cards.length;
     await expect(page.getByText(`${count} kartu siap dimainin`, { exact: true })).toBeVisible();
-    await button(page, 'mulai').click();
+    await goOn(page, 'mulai');
     await expectPhase(page, 'siap');
     await button(page, 'udahan').click();
     await expect(page.getByText(`${count} kartu belom keluar`, { exact: true })).toBeVisible();
@@ -469,7 +509,7 @@ test.describe('secret cards', () => {
     await openEntry(page);
     await button(page, 'batal').click();
     await expect(heading(page)).toHaveText('siapa aja yang main');
-    await button(page, 'lanjut').click();
+    await goOn(page, 'lanjut');
     await writeCards(page, 'Ani', ANI);
     await takePhone(page, 'Budi');
     await secretField(page).fill('rahasia b1');
@@ -478,7 +518,7 @@ test.describe('secret cards', () => {
     await expect(heading(page)).toBeFocused();
     await expectNames(page, ['Ani', 'Budi']);
     // Writing starts over with the first player.
-    await button(page, 'lanjut').click();
+    await goOn(page, 'lanjut');
     await expect(heading(page)).toHaveText('oper HP ke Ani');
     await button(page, 'batal').click();
     await button(page, 'balik').click();
@@ -497,6 +537,30 @@ test.describe('secret cards', () => {
     await expect(page.getByText('belom ada. bikin sendiri, isinya terserah lu.')).toBeVisible();
   });
 
+  test('batal also calls off a start that waits for the sensors', async ({ page }) => {
+    await page.addInitScript(() => {
+      const answer = new Promise((resolve) => Reflect.set(window, 'allow', () => resolve('granted')));
+      for (const name of ['DeviceOrientationEvent', 'DeviceMotionEvent']) {
+        const type = Reflect.get(window, name) ?? class extends Event {};
+        Reflect.set(type, 'requestPermission', () => {
+          Reflect.set(window, 'asked', true);
+          return answer;
+        });
+        Reflect.set(window, name, type);
+      }
+    });
+    await openEntry(page);
+    await writeCards(page, 'Ani', ANI);
+    await writeCards(page, 'Budi', BUDI);
+    await goOn(page, 'mulai');
+    expect(await page.evaluate(() => Reflect.get(window, 'asked'))).toBe(true);
+    await button(page, 'batal').click();
+    await page.evaluate(() => Reflect.get(window, 'allow')());
+    await page.clock.runFor(FRAMES);
+    await expect(heading(page)).toHaveText('siapa aja yang main');
+    await expect(stage(page)).toHaveCount(0);
+  });
+
   test('isi kartu baru goes back to writing', async ({ page }) => {
     const jajan = PRESETS.find((preset) => preset.name === 'Jajan Mulu');
     if (!jajan) throw new Error('no such deck');
@@ -505,11 +569,11 @@ test.describe('secret cards', () => {
     await openPlayers(page);
     await addPlayers(page, ['Ani', 'Budi']);
     await cardsChoice(page, '3 kartu').check();
-    await button(page, 'lanjut').click();
+    await goOn(page, 'lanjut');
     await writeCards(page, 'Ani', ANI);
     await writeCards(page, 'Budi', BUDI);
     await expect(total).toBeVisible();
-    await button(page, 'mulai').click();
+    await goOn(page, 'mulai');
     await expectPhase(page, 'siap');
     await button(page, 'udahan').click();
 
@@ -518,7 +582,7 @@ test.describe('secret cards', () => {
     await writeCards(page, 'Ani', ANI);
     await writeCards(page, 'Budi', BUDI);
     await expect(total).toBeVisible();
-    await button(page, 'mulai').click();
+    await goOn(page, 'mulai');
     await expect(page.getByText('giliran Ani', { exact: true })).toBeVisible();
     await button(page, 'udahan').click();
 
@@ -544,7 +608,7 @@ test.describe('secret cards', () => {
     await openEntry(page);
     await writeCards(page, 'Ani', ANI);
     await writeCards(page, 'Budi', BUDI);
-    await button(page, 'mulai').click();
+    await goOn(page, 'mulai');
     await expectPhase(page, 'siap');
     await playToRecap(page);
     for (const name of ['main lagi', 'yang belom ketebak aja', 'isi kartu baru', 'balik']) {
@@ -575,7 +639,7 @@ test.describe('secret cards', () => {
     await openSetup(page);
     await openSettings(page);
     await namedSwitch(page).check();
-    await button(page, 'lanjut').click();
+    await goOn(page, 'lanjut');
     await addPlayers(page, ['Ani']);
     await expect(status(page)).toHaveText('minimal 2 pemain');
     await expect(button(page, 'lanjut')).toBeDisabled();
@@ -583,10 +647,10 @@ test.describe('secret cards', () => {
     await expect(status(page)).toHaveText('2 pemain');
     // A name left in the field is added on the way, or keeps the screen open.
     await playerField(page).fill('ani');
-    await button(page, 'lanjut').click();
+    await goOn(page, 'lanjut');
     await expect(page.getByRole('alert')).toHaveText('nama itu udah ada.');
     await playerField(page).fill('Citra');
-    await button(page, 'lanjut').click();
+    await goOn(page, 'lanjut');
     await expect(heading(page)).toHaveText('oper HP ke Ani');
     await expect.poll(() => stored(page, 'jidatan.players')).toEqual(NAMES);
   });
@@ -604,7 +668,7 @@ test.describe('secret cards', () => {
     await expect(page.getByRole('alert')).toHaveCount(0);
     await writeCards(page, 'Budi', BUDI);
     await expect(page.getByRole('alert')).toHaveText('gagal nyimpen di perangkat ini. coba tutup tab lain, atau cek ruang penyimpanan lu.');
-    await button(page, 'mulai').click();
+    await goOn(page, 'mulai');
     await expectPhase(page, 'siap');
     await stage(page).click();
     expect(BUDI).toContain(await passCountdown(page));

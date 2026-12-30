@@ -29,9 +29,14 @@
   let title: HTMLElement;
   let draftInput: HTMLInputElement;
 
+  // Who plays when the main button is pressed now: a typed name joins on the way.
+  const joining = $derived.by(() => {
+    const added = addPlayer(players, draft);
+    return added.ok ? added.players : players;
+  });
   const status = $derived.by(() => {
-    if (!enoughPlayers(players)) return t('players.need');
-    return playable ? t('players.count', { n: players.length }) : t('players.noCards');
+    if (!enoughPlayers(joining)) return t('players.need');
+    return playable ? t('players.count', { n: joining.length }) : t('players.noCards');
   });
 
   // The button that led here is gone, and the focus with it.
@@ -178,7 +183,7 @@
     <p role="status" class="min-w-0 font-mono text-sm text-pretty">{status}</p>
     <button
       type="button"
-      disabled={!enoughPlayers(players) || !playable}
+      disabled={!enoughPlayers(joining) || !playable}
       class="min-h-12 shrink-0 cursor-pointer rounded-md bg-cobalt px-8 font-mono font-bold text-paper hover:bg-ink disabled:cursor-default disabled:bg-hairline disabled:text-muted"
       onclick={goOn}
     >
