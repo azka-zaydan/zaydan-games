@@ -45,7 +45,7 @@ function sanitizeCards(values: readonly unknown[]): Card[] {
 }
 
 /** A copy of `value` when it has exactly the fields of one media kind. */
-function sanitizeMedia(value: unknown): CardMedia | null {
+export function sanitizeMedia(value: unknown): CardMedia | null {
   if (!isObject(value)) return null;
   const { kind, mediaId, file, provider, id } = value;
   const fields = Object.keys(value).length;
