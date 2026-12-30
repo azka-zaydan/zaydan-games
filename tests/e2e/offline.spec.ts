@@ -1,4 +1,6 @@
 import { type BrowserContext, type Page, expect, test } from '@playwright/test';
+import type { Card, Deck } from '../../src/core/deck/types';
+import { PRESETS } from '../../src/presets';
 import { SETTLE, button, card, expectPhase, makeDeck, stage } from './play-support';
 
 async function waitForControl(page: Page) {
@@ -122,8 +124,126 @@ test('offline: a card can be played', async ({ page, context }) => {
   await page.waitForLoadState('networkidle');
   // A picture that was never shown is not kept, so its card plays as text.
   await expect(page.locator('img')).toHaveCount(0);
-  expect(failures.filter((f) => !f.includes('/preset-img/'))).toEqual([]);
+  // The browser reports each of the deck's pictures it could not fetch. Nothing else may go wrong.
+  const { origin } = new URL(page.url());
+  const isLostPicture = (f: string) =>
+    ['request', 'console'].some((kind) => f.startsWith(`${kind} ${origin}/preset-img/jajan-mulu/`)) && f.includes('net::ERR_');
+  expect(failures.filter((f) => !isLostPicture(f))).toEqual([]);
 });
+
+const pictured = (deck: Deck) => deck.cards.filter(({ media }) => media?.kind === 'preset');
+const [most] = [...PRESETS].sort((a, b) => pictured(b).length - pictured(a).length);
+
+async function startDeck(page: Page, deck: Deck) {
+  await page.getByRole('checkbox', { name: deck.name }).check();
+  await page.waitForTimeout(SETTLE);
+  await button(page, 'mulai').click();
+  await expectPhase(page, 'siap');
+}
+
+// From the start of a session with `deck` to its first card that has a picture.
+async function playToPictured(page: Page, deck: Deck): Promise<Card> {
+  await stage(page).click();
+  for (;;) {
+    await expect(stage(page)).toHaveAttribute('data-phase', 'kartu', { timeout: 10_000 });
+    const text = await card(page).innerText();
+    const found = pictured(deck).find((one) => one.text === text);
+    if (found) return found;
+    await button(page, 'benar').click();
+    await expect(stage(page)).not.toHaveAttribute('data-phase', 'kartu');
+  }
+}
+
+interface Sample {
+  text: string;
+  full: boolean; // the box of the text is as wide as the room for the card
+  font: string;
+  onFrame: boolean;
+}
+
+// Measures the card from now on: with every change to the page, before it is painted, and on every frame.
+async function sampleCards(page: Page) {
+  await page.evaluate(() => {
+    const samples: Sample[] = [];
+    Reflect.set(window, 'samples', samples);
+    const sample = (onFrame: boolean) => {
+      const node = document.querySelector('[data-card]');
+      const box = node?.parentElement;
+      const room = box?.parentElement;
+      if (!node || !box || !room) return;
+      const full = Math.abs(box.getBoundingClientRect().width - room.getBoundingClientRect().width) < 1;
+      samples.push({ text: node.textContent, full, font: getComputedStyle(node).fontSize, onFrame });
+    };
+    new MutationObserver(() => sample(false)).observe(document.body, { subtree: true, childList: true, attributes: true });
+    const everyFrame = () => {
+      sample(true);
+      requestAnimationFrame(everyFrame);
+    };
+    requestAnimationFrame(everyFrame);
+  });
+}
+
+test('offline: a card whose picture cannot be had keeps all the room for its text', async ({ page, context }) => {
+  await waitForControl(page);
+  await goOffline(page, context);
+  const refused: string[] = [];
+  page.on('requestfailed', (request) => {
+    if (request.resourceType() === 'image') refused.push(new URL(request.url()).pathname);
+  });
+  await page.goto('/jidatan/');
+  await startDeck(page, most);
+  await sampleCards(page);
+  const { text, media } = await playToPictured(page, most);
+  await page.waitForTimeout(500);
+  await expectPhase(page, 'kartu');
+
+  const all = await page.evaluate(() => Reflect.get(window, 'samples') as Sample[]);
+  const samples = all.filter((sample) => sample.text === text);
+  expect(samples.length).toBeGreaterThan(10);
+  expect(samples.filter(({ full }) => !full)).toEqual([]);
+  // Between two frames the size is still being searched for.
+  const fonts = samples.filter(({ onFrame }) => onFrame).map(({ font }) => font);
+  expect(fonts.length).toBeGreaterThan(5);
+  expect(new Set(fonts).size, 'sizes of the text').toBe(1);
+  // The stage did try the picture.
+  expect(refused).toEqual([`/preset-img/${media?.kind === 'preset' ? media.file : ''}`]);
+});
+
+// A host may say that its answer depends on what was asked for, and the head start asks in another way than an image does.
+for (const vary of [null, 'Accept']) {
+  test(`offline: a built-in picture shows once a session asked for it, with Vary: ${vary}`, async ({ page, context }) => {
+    await waitForControl(page);
+    await page.goto('/jidatan/');
+    await startDeck(page, most);
+    const kept = () => page.evaluate(async () => (await (await caches.open('preset-img-v1')).keys()).length);
+    await expect.poll(kept, { timeout: 15_000 }).toBe(pictured(most).length);
+    if (vary !== null) {
+      await page.evaluate(async (value) => {
+        const cache = await caches.open('preset-img-v1');
+        for (const request of await cache.keys()) {
+          const answer = await cache.match(request);
+          if (!answer) throw new Error(`not kept: ${request.url}`);
+          const headers = new Headers(answer.headers);
+          headers.set('Vary', value);
+          await cache.put(request, new Response(await answer.blob(), { headers }));
+        }
+      }, vary);
+    }
+    // Or the browser's own cache could answer in place of the worker's.
+    const devtools = await context.newCDPSession(page);
+    await devtools.send('Network.clearBrowserCache');
+
+    await goOffline(page, context);
+    const failures = watchFailures(page);
+    await page.reload();
+    await startDeck(page, most);
+    await playToPictured(page, most);
+    const picture = stage(page).locator('img');
+    await expect(picture).toBeVisible();
+    expect(await picture.evaluate((img) => (img instanceof HTMLImageElement ? img.naturalWidth : 0))).toBeGreaterThan(0);
+    expect(failures).toEqual([]);
+  });
+}
 
 test('offline: a deck can be made, played and found again', async ({ page, context }) => {
   const cards = ['nasi uduk', 'pak rt'];

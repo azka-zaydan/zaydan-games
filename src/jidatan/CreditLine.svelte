@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { creditParts } from '../core/media/credit';
+  import { creditParts, creditPieces } from '../core/media/credit';
   import type { Credit } from '../core/media/types';
-  import { format, t } from '../i18n';
+  import { t } from '../i18n';
 
   interface Props {
     credit: Credit;
@@ -9,19 +9,20 @@
 
   const { credit }: Props = $props();
 
-  // The title is a link, so the line is split around it before anything is filled in: an author's name can hold
-  // any text, that of a placeholder too.
-  const parts = $derived(creditParts(credit));
-  const around = $derived(t(parts.key).split('{title}').map((text) => format(text, parts.params)));
+  const pieces = $derived(creditPieces(t(creditParts(credit).key), credit));
+
+  // The padding makes a link large enough to tap without moving the text.
+  const LINK = 'scroll-mb-40 py-3.5 text-cobalt underline decoration-1 underline-offset-4 hover:text-ink';
+  // The licence can come right after the title, so it reaches less far that way, or it would cover the title's end.
+  const REACH = { title: '-mx-5 px-5', license: '-mr-5 -ml-2 pr-5 pl-2' };
 </script>
 
-<!-- The padding makes the link large enough to tap without moving the text, and that of the line keeps it off what is around it. -->
+<!-- The padding of the line keeps the links off what is around it. -->
 <p class="py-3.5 text-sm leading-relaxed wrap-anywhere text-muted">
-  {around[0]}<a
-    href={credit.source}
-    target="_blank"
-    rel="noopener noreferrer"
-    class="-mx-5 scroll-mb-40 px-5 py-3.5 text-cobalt underline decoration-1 underline-offset-4 hover:text-ink"
-    >{credit.title}</a
-  >{around[1]}
+  {#each pieces as piece, i (i)}{#if piece.kind === 'text'}{piece.text}{:else}<a
+        href={piece.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        class={[LINK, REACH[piece.kind]]}>{piece.text}</a
+      >{/if}{/each}
 </p>

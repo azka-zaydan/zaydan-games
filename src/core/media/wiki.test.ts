@@ -115,10 +115,33 @@ describe('infoUrl', () => {
 });
 
 describe('LICENSE_OK', () => {
-  it.each(['CC0', 'Public domain', 'CC BY 2.0', 'CC BY-SA 4.0', 'cc by-sa 3.0 nl'])('takes %s', (name) => {
+  it.each([
+    'CC0',
+    'CC0 1.0',
+    'Public domain',
+    'CC BY 2.0',
+    'CC BY-SA 4.0',
+    'cc by-sa 3.0 nl',
+    'CC BY-SA 2.0 de',
+    'CC BY 3.0 igo',
+  ])('takes %s', (name) => {
     expect(LICENSE_OK.test(name)).toBe(true);
   });
-  it.each(['GFDL', 'CC BY-NC 2.0', 'CC BY-ND 4.0', 'CC BY-NC-SA 4.0', 'CC BY', 'Fair use', ''])('refuses %j', (name) => {
+  it.each([
+    'GFDL',
+    'CC BY-NC 2.0',
+    'CC BY-NC 4.0',
+    'CC BY-ND 4.0',
+    'CC BY-NC-SA 4.0',
+    'CC BY',
+    'CC BY 2.0 anything else here',
+    'CC BY 2.0 de at',
+    'CC BY-SA 4.0,3.0',
+    'CC0 2.0',
+    'Public domain in the US only',
+    'Fair use',
+    '',
+  ])('refuses %j', (name) => {
     expect(LICENSE_OK.test(name)).toBe(false);
   });
 });
@@ -200,6 +223,10 @@ describe('parseInfo', () => {
     ['no image to download', { thumburl: undefined }],
     ...ELSEWHERE.map((start): [string, Record<string, unknown>] => [`an image at ${start}`, { thumburl: `${start}/a.jpg` }]),
     ['a file page that is not https', { descriptionurl: 'javascript:alert(1)' }],
+    ['a file page on another site', { descriptionurl: 'https://evil.example/wiki/File:Rendang_Padang.jpg' }],
+    ['a file page on a host that only looks like Commons', { descriptionurl: 'https://commons.wikimedia.org.example/wiki/File:R.jpg' }],
+    ['a page of Commons that is no wiki page', { descriptionurl: 'https://commons.wikimedia.org/w/index.php?title=File:R.jpg' }],
+    ['no file page', { descriptionurl: undefined }],
     ['no metadata', { extmetadata: undefined }],
   ])('drops a file with %s', (_, info) => {
     expect(readWith({})).toHaveLength(1);

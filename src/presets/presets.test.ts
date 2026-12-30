@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { Card } from '../core/deck/types';
 import { checkCardText, checkDeckName, textKey } from '../core/deck/validate';
+import { LICENSE_OK } from '../core/media/wiki';
 import { PRESET_DECKS } from './decks';
 import { PRESETS, PRESET_CREDITS, presetCredit } from './index';
 import sources from './photo-sources.json';
@@ -75,6 +76,10 @@ describe('pictures', () => {
   it('has exactly the pictures that the sources file asks for, each on a card of a built-in deck', () => {
     const wanted = asked.ok ? asked.wanted.map(({ deck, card }) => `${deck}: ${card}`) : [];
     expect(entries.map(([, { deck, card }]) => `${deck}: ${card}`).sort()).toEqual(wanted.sort());
+  });
+  it('has only licences that the search would take as well', () => {
+    expect(entries.length).toBeGreaterThan(0);
+    expect(entries.map(([, { credit }]) => credit.license).filter((name) => !LICENSE_OK.test(name))).toEqual([]);
   });
   it('links to the licence wherever it asks for that', () => {
     const attributed = entries.filter(([, { credit }]) => credit.license.startsWith('CC BY'));

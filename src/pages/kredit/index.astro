@@ -1,22 +1,8 @@
 ---
-import { creditParts } from '../../core/media/credit';
-import type { Credit } from '../../core/media/types';
-import { format, t } from '../../i18n';
+import { creditParts, creditPieces } from '../../core/media/credit';
+import { t } from '../../i18n';
 import Base from '../../layouts/Base.astro';
 import { PRESET_CREDITS } from '../../presets';
-
-// The title and the licence are links, so the line is split around them before anything is filled in: an author's
-// name can hold any text, that of a placeholder too.
-function pieces(credit: Credit): { text: string; href?: string }[] {
-  const { key, params } = creditParts(credit);
-  return t(key)
-    .split(/(\{title\}|\{license\})/)
-    .map((part) => {
-      if (part === '{title}') return { text: credit.title, href: credit.source };
-      if (part === '{license}') return { text: credit.license, href: credit.licenseUrl };
-      return { text: format(part, params) };
-    });
-}
 
 // The padding makes a link large enough to tap without moving the text.
 const LINK = '-mx-2 px-2 py-3.5 text-cobalt underline decoration-1 underline-offset-4 hover:text-ink';
@@ -41,8 +27,12 @@ const LINK = '-mx-2 px-2 py-3.5 text-cobalt underline decoration-1 underline-off
               <li class="border-t border-hairline pt-3">
                 <p class="font-display text-xl leading-snug font-medium wrap-anywhere">{card}</p>
                 <p class="py-3.5 text-sm leading-relaxed wrap-anywhere text-muted">
-                  {pieces(credit).map(({ text, href }) =>
-                    href === undefined ? text : <a href={href} target="_blank" rel="noopener noreferrer" class={LINK}>{text}</a>,
+                  {creditPieces(t(creditParts(credit).key), credit).map((piece) =>
+                    piece.kind === 'text' ? (
+                      piece.text
+                    ) : (
+                      <a href={piece.href} target="_blank" rel="noopener noreferrer" class={LINK}>{piece.text}</a>
+                    ),
                   )}
                 </p>
               </li>

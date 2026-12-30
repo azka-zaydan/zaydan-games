@@ -31,15 +31,17 @@ export async function deleteMedia(ids: readonly string[]): Promise<boolean> {
   }, false);
 }
 
-/** When each stored picture was made. Resolves [] when storage fails. Waits for a database that opens late. */
+/** When each stored picture was made; 0 for a record that cannot be read, so that it counts as old. Resolves [] when storage fails. Waits for a database that opens late. */
 export function listMedia(): Promise<Listed[]> {
   return attempt<Listed[]>(
     async (db) => {
       const listed: Listed[] = [];
       // One record at a time: `getAll` would hold the bytes of every picture at once.
       for await (const cursor of db.transaction(STORES.media).store) {
-        const record = sanitizeMediaRecord(cursor.value);
-        if (record) listed.push({ id: record.id, createdAt: record.createdAt });
+        const id = cursor.primaryKey;
+        // Every picture is stored under a string, and nothing can point at another kind of key.
+        if (typeof id !== 'string') continue;
+        listed.push({ id, createdAt: sanitizeMediaRecord(cursor.value)?.createdAt ?? 0 });
       }
       return listed;
     },

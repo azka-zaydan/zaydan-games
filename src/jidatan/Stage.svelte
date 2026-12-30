@@ -78,6 +78,13 @@
   const flashWord = $derived(phase.name === 'kilas' ? t(`play.flash.${phase.outcome}`) : '');
   let broken = $state<string | null>(null); // the picture that turned out not to be one
   const shownPicture = $derived(picture === broken ? null : picture);
+  let loaded = $state<string | null>(null); // the picture whose image has loaded
+  // Until then the text has all the room: a picture that never comes must not move it.
+  const beside = $derived(shownPicture !== null && loaded === shownPicture);
+  // The next image has to load by itself, even when it shows the same picture.
+  const forgetLoaded = () => () => {
+    loaded = null;
+  };
   const player = $derived(currentPlayer(session));
   // Who takes the phone now: the player by name, or anyone else once a turn without names ran out.
   const turnText = $derived.by(() => {
@@ -229,16 +236,19 @@
         <div
           class={[
             'grid min-h-0 w-full flex-1 grid-rows-[minmax(0,1fr)]',
-            shownPicture === null ? 'grid-cols-[minmax(0,1fr)]' : 'grid-cols-2 gap-x-[3cqw]',
+            beside ? 'grid-cols-2 gap-x-[3cqw]' : 'grid-cols-[minmax(0,1fr)]',
           ]}
         >
           {#if shownPicture !== null}
+            <!-- One that is hidden loads all the same, as long as it is not lazy. -->
             <img
+              {@attach forgetLoaded}
               src={shownPicture}
               alt=""
               decoding="async"
               draggable="false"
-              class="size-full min-h-0 min-w-0 object-contain"
+              class={['size-full min-h-0 min-w-0 object-contain', !beside && 'hidden']}
+              onload={() => (loaded = shownPicture)}
               onerror={() => (broken = shownPicture)}
             />
           {/if}

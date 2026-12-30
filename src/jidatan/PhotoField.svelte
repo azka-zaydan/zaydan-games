@@ -60,15 +60,16 @@
 
   async function take(event: Event & { currentTarget: HTMLInputElement }): Promise<void> {
     const file = event.currentTarget.files?.[0];
-    if (file) await prepare((into) => keep(file, 'photo', into));
+    if (file) await prepare((into) => keep(file, 'photo', into), 'encode');
   }
 
   async function choose(candidate: Candidate): Promise<void> {
-    await prepare((into) => fetchPicture(candidate, into));
+    await prepare((into) => fetchPicture(candidate, into), 'download');
     await closeSearch();
   }
 
-  async function prepare(run: (into: Pictures) => Promise<Kept>): Promise<void> {
+  /** `unexpected` is what to say when `run` rejects, which it does only for a reason nobody thought of. */
+  async function prepare(run: (into: Pictures) => Promise<Kept>, unexpected: Problem): Promise<void> {
     if (busy) return;
     // By the time the picture is ready this field may be gone.
     const report = onchange;
@@ -77,7 +78,8 @@
     error = null;
     busy = true;
     reportBusy(true);
-    const keeping = run(pictures);
+    // Caught right here: a rejection must not leave the editor waiting for good.
+    const keeping = run(pictures).catch((): Kept => ({ ok: false, reason: unexpected }));
     await tick();
     // A button loses the focus when it is disabled, here or elsewhere on the screen, so the line about the
     // wait holds it in the meantime.
@@ -104,7 +106,10 @@
   }
 
   async function fetchPicture(candidate: Candidate, into: Pictures): Promise<Kept> {
-    const file = await downloadPicture(candidate, browserWiki(AbortSignal.timeout(DOWNLOAD_MS)));
+    // Not `AbortSignal.timeout`, which older browsers do not have.
+    const limit = new AbortController();
+    const timer = setTimeout(() => limit.abort(), DOWNLOAD_MS);
+    const file = await downloadPicture(candidate, browserWiki(limit.signal)).finally(() => clearTimeout(timer));
     return file ? keep(file, 'wiki', into, candidate.credit) : { ok: false, reason: 'download' };
   }
 

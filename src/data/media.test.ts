@@ -91,11 +91,14 @@ describe('media', () => {
     ]);
   });
 
-  it('loads a junk record as null and leaves it out of the list', async () => {
-    await media.saveMedia(make('m'));
-    expect(await putRaw({ id: 'x', bytes: 'abc' })).toBe(true);
+  it('loads a junk record as null and lists it as made long ago', async () => {
+    await media.saveMedia(make('m', 5));
+    expect(await putRaw({ id: 'x', bytes: 'abc', createdAt: 5 })).toBe(true);
     expect(await media.loadMedia('x')).toBeNull();
-    expect((await media.listMedia()).map(({ id }) => id)).toEqual(['m']);
+    expect(await media.listMedia()).toEqual([
+      { id: 'm', createdAt: 5 },
+      { id: 'x', createdAt: 0 },
+    ]);
   });
 
   it('deletes the pictures asked for and no others', async () => {

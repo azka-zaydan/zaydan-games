@@ -542,6 +542,23 @@ test.describe('while a photo is being prepared', () => {
     await expectNoneStored(page);
   });
 
+  test('one that ends in an error nobody expected says so too', async ({ page }) => {
+    await openSetup(page);
+    await openNewDeck(page);
+    await newCard(page).fill('kucing');
+    await page.evaluate(() => {
+      crypto.randomUUID = () => {
+        throw new Error('no ids');
+      };
+    });
+    await pick(page, draftForm(page), await jpeg());
+    await expect(draftForm(page).getByRole('alert')).toHaveText(FAILED);
+    await expect(busy(page)).toHaveCount(0);
+    await expect(inside(draftForm(page), 'foto dari galeri')).toBeFocused();
+    for (const name of ['foto dari galeri', 'tambah', 'selesai', 'balik']) await expect(button(page, name)).toBeEnabled();
+    await expectNoneStored(page);
+  });
+
   for (const name of ['tambah', 'selesai', 'balik']) {
     test(`the focus on ${name} waits on the busy line`, async ({ page }) => {
       await openSetup(page);
@@ -1065,6 +1082,10 @@ wikiTest.describe('a picture from Wikipedia', () => {
     await expect(link).toHaveAttribute('href', FILE_PAGE);
     await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     await expect(link).toHaveAttribute('target', '_blank');
+    const license = part.getByRole('link', { name: 'CC BY-SA 4.0', exact: true });
+    await expect(license).toHaveAttribute('href', 'https://creativecommons.org/licenses/by-sa/4.0');
+    await expect(license).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(license).toHaveAttribute('target', '_blank');
   }
 
   /** Holds the download until the returned function is called. */
@@ -1107,9 +1128,12 @@ wikiTest.describe('a picture from Wikipedia', () => {
     await expectCredit(draftForm(page));
     const downloads = wiki.asked.filter(({ pathname }) => pathname.includes(LARGE));
     expect(downloads.map(({ host }) => host)).toEqual(['thumb.wikimedia.org']);
-    const link = await draftForm(page).getByRole('link').boundingBox();
-    expect(link?.width).toBeGreaterThanOrEqual(44);
-    expect(link?.height).toBeGreaterThanOrEqual(44);
+    await expect(draftForm(page).getByRole('link')).toHaveCount(2);
+    for (const link of await draftForm(page).getByRole('link').all()) {
+      const { width, height } = await boxOf(link);
+      expect(width).toBeGreaterThanOrEqual(44);
+      expect(height).toBeGreaterThanOrEqual(44);
+    }
 
     await button(page, 'tambah').click();
     await expect(cardCount(page, 1)).toBeVisible();
@@ -1255,6 +1279,30 @@ wikiTest.describe('a picture from Wikipedia', () => {
     await expect(page.getByRole('alert')).toHaveCount(0);
   });
 
+  wikiTest('one that takes too long is given up', async ({ page, wiki }) => {
+    await find(page);
+    const release = holdDownload(wiki);
+    await button(page, 'pake foto Rendang').click();
+    await expect(button(page, 'selesai')).toBeDisabled();
+    await page.clock.runFor(29_000);
+    await expect(button(page, 'selesai')).toBeDisabled();
+    await page.clock.runFor(1_100);
+    await expect(draftForm(page).getByRole('alert')).toHaveText(FAILED);
+    for (const name of ['tambah', 'selesai', 'balik']) await expect(button(page, name)).toBeEnabled();
+    release();
+    await expectNoneStored(page);
+  });
+
+  wikiTest('can be fetched by a browser without AbortSignal.timeout', async ({ page }) => {
+    await find(page);
+    // Only now, since the clock of the test puts in one of its own.
+    await page.evaluate(() => void Reflect.deleteProperty(AbortSignal, 'timeout'));
+    expect(await page.evaluate(() => 'timeout' in AbortSignal)).toBe(false);
+    await button(page, 'pake foto Rendang').click();
+    await expectCredit(draftForm(page));
+    for (const name of ['tambah', 'selesai', 'balik']) await expect(button(page, name)).toBeEnabled();
+  });
+
   wikiTest('one that is no picture after all says so', async ({ page, wiki }) => {
     await find(page);
     wiki.download = (route) => route.fulfill({ headers: withCors('image/jpeg'), body: 'bukan foto' });
@@ -1280,7 +1328,7 @@ wikiTest.describe('a picture from Wikipedia', () => {
       await button(page, 'cari foto').click();
       await button(page, 'cari').click();
       await button(page, `pake foto ${title}`).click();
-      await expect(draftForm(page).getByRole('link')).toBeVisible();
+      await expect(draftForm(page).getByRole('link')).toHaveCount(2);
       await button(page, 'tambah').click();
       await expect(draftForm(page).getByRole('link')).toHaveCount(0);
     }
@@ -1290,6 +1338,7 @@ wikiTest.describe('a picture from Wikipedia', () => {
       await openSetup(page);
       await openNewDeck(page);
       const titles: Record<string, string> = { satu: 'Rendang Padang', dua: 'Rendang ayam' };
+      const licenses: Record<string, string> = { satu: 'CC BY-SA 4.0', dua: 'CC0' };
       await addFound(page, 'satu', 'Rendang');
       await addFound(page, 'dua', 'Rendang ayam');
       await button(page, 'selesai').click();
@@ -1303,13 +1352,16 @@ wikiTest.describe('a picture from Wikipedia', () => {
 
       await expect(page.getByRole('heading', { name: 'kredit foto', exact: true })).toBeVisible();
       await expect(credits(page).getByRole('listitem')).toHaveCount(1);
-      await expect(credits(page).getByRole('link')).toHaveText(titles[first]);
+      await expect(credits(page).getByRole('link')).toHaveText([titles[first], licenses[first]]);
       expect(await page.content()).not.toContain(titles[second]);
       if (first === 'satu') await expectCredit(credits(page));
       const [cards, section] = [await boxOf(page.getByText(first, { exact: true })), await boxOf(credits(page))];
       expect(section.y).toBeGreaterThan(cards.y + cards.height);
-      const link = await boxOf(credits(page).getByRole('link'));
-      expect(link.height).toBeGreaterThanOrEqual(44);
+      for (const link of await credits(page).getByRole('link').all()) {
+        const { width, height } = await boxOf(link);
+        expect(width).toBeGreaterThanOrEqual(44);
+        expect(height).toBeGreaterThanOrEqual(44);
+      }
 
       // The next session starts without them.
       await button(page, 'main lagi').click();

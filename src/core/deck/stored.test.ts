@@ -107,6 +107,8 @@ describe('sanitizeDeck', () => {
     ['an unknown kind', { kind: 'video', mediaId: 'm' }],
     ['an unknown gif provider', { kind: 'gif', provider: 'x', id: '1' }],
     ['a missing field', { kind: 'photo' }],
+    ['a photo with an empty id', { kind: 'photo', mediaId: '' }],
+    ['a found picture with an empty id', { kind: 'wiki', mediaId: '' }],
     ['a field of the wrong type', { kind: 'wiki', mediaId: 1 }],
     ['a gif without a string id', { kind: 'gif', provider: 'klipy', id: 1 }],
     ['an extra field', { kind: 'photo', mediaId: 'm', evil: 1 }],

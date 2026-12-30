@@ -7,10 +7,14 @@ export type WikiLang = 'id' | 'en';
 export const WIKI_WANTED = 4; // with fewer candidates than this, the next wiki is asked too
 export const WIKI_SHOWN = 6;
 export const WIKI_QUERY_MAX = 300;
-/** Licences that allow showing a picture as long as its credit goes with it. */
-export const LICENSE_OK = /^(cc0|public domain|cc by(-sa)? \d\.\d\b)/i;
+/**
+ * Licences that allow showing a picture as long as its credit goes with it. The whole name has to fit, since what
+ * follows can take the permission back; only the code of a country or a body may come after a version.
+ */
+export const LICENSE_OK = /^(cc0( 1\.0)?|public domain|cc by(-sa)? \d\.\d( [a-z]{2,4})?)$/i;
 
 const IMAGE_HOSTS = ['https://upload.wikimedia.org/', 'https://thumb.wikimedia.org/'];
+const FILE_PAGES = 'https://commons.wikimedia.org/wiki/';
 const COMMONS_PATH = 'wikipedia/commons/'; // a wiki's own files, which may not be free, are elsewhere
 
 export interface PageHit {
@@ -100,6 +104,7 @@ function readCandidate(
 ): Candidate | null {
   const { thumburl: download, mime, sha1, descriptionurl, extmetadata } = info;
   if (typeof download !== 'string' || !isImageUrl(download) || !isPhotoType(mime)) return null;
+  if (typeof descriptionurl !== 'string' || !descriptionurl.startsWith(FILE_PAGES)) return null;
 
   const metadata = isObject(extmetadata) ? extmetadata : {};
   const valueOf = (name: string): string => {

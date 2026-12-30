@@ -55,7 +55,8 @@ async function presetImage(event) {
   let cache;
   try {
     cache = await caches.open(IMAGE_CACHE);
-    const hit = await cache.match(event.request);
+    // Asked for ahead of time by a fetch and shown by an image, whose headers differ: see `precached` for Vary.
+    const hit = await cache.match(event.request, { ignoreVary: true });
     if (hit) return hit;
   } catch {
     cache = undefined;
