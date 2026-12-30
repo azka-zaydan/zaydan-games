@@ -1,4 +1,4 @@
-import { textLength } from '../deck/validate';
+import { isBlank, normalizeText, textLength } from '../deck/validate';
 
 /** Who made a stored picture and under which terms, so that it can be shown with it. */
 export interface Credit {
@@ -77,7 +77,8 @@ function isCreditUrl(value: unknown): value is string {
   return typeof value === 'string' && value.startsWith('https://') && textLength(value) <= CREDIT_URL_MAX;
 }
 
-/** One line of at most `CREDIT_TEXT_MAX` code points. */
+/** One line of at most `CREDIT_TEXT_MAX` code points; '' when there is nothing to show. */
 function creditText(raw: string): string {
-  return [...raw.replace(/\s+/g, ' ').trim()].slice(0, CREDIT_TEXT_MAX).join('');
+  const text = [...normalizeText(raw)].slice(0, CREDIT_TEXT_MAX).join('').trimEnd();
+  return isBlank(text) ? '' : text;
 }

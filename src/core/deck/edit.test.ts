@@ -185,6 +185,20 @@ describe('setCardMedia', () => {
   ])('replaces the picture with a $kind one', (next) => {
     expect(setCardMedia(deck, '2', next, 20).cards[1]?.media).toEqual(next);
   });
+  it.each<[CardMedia, CardMedia]>([
+    [
+      { kind: 'preset', file: 'a/b.webp' },
+      { kind: 'preset', file: 'a/c.webp' },
+    ],
+    [
+      { kind: 'gif', provider: 'klipy', id: 'g' },
+      { kind: 'gif', provider: 'klipy', id: 'h' },
+    ],
+  ])('tells two media of the same kind apart: %o', (from, to) => {
+    const start = deckOf({ id: '1', text: 'satu', media: from });
+    expect(setCardMedia(start, '1', to, 20).cards[0]?.media).toEqual(to);
+    expect(setCardMedia(start, '1', { ...from }, 20)).toBe(start);
+  });
   it('returns the same deck for an unknown card', () => {
     expect(setCardMedia(deck, 'x', media, 20)).toBe(deck);
     expect(setCardMedia(deck, 'x', null, 20)).toBe(deck);

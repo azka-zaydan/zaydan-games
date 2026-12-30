@@ -89,6 +89,23 @@ describe('sanitizeCredit', () => {
       license: 'satu dua tiga',
     });
   });
+  it('treats a title or license made of invisible characters as empty', () => {
+    for (const blank of ['\u200B', '\u00AD', '\u2060\u200D']) {
+      expect(readCredit({ title: blank })).toBeNull();
+      expect(readCredit({ license: blank })).toBeNull();
+    }
+  });
+  it('takes an author made of invisible characters as none', () => {
+    expect(readCredit({ author: '\u00AD' })?.author).toBe('');
+  });
+  it('removes control characters from the texts', () => {
+    expect(readCredit({ title: 'Ren\u0000dang' })?.title).toBe('Rendang');
+  });
+  it('leaves no space at the end of a cut text, so sanitizing twice changes nothing', () => {
+    const once = readCredit({ title: `${'a'.repeat(199)} bcd` });
+    expect(once?.title).toBe('a'.repeat(199));
+    expect(sanitizeCredit(once)).toStrictEqual(once);
+  });
   it('cuts the three texts to 200 characters, counting code points', () => {
     const long = '😀'.repeat(201);
     expect(readCredit({ title: long, author: long, license: long })).toStrictEqual({
