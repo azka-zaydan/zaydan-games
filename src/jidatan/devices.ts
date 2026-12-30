@@ -1,10 +1,13 @@
 import { randomSeed } from '../core/deck/random';
+import { deleteDeck, loadDecks, saveDeck } from '../data/decks';
+import { keepStorage } from '../data/persist';
 import { vibrate } from '../device/haptics';
 import { enterLandscape, leaveLandscape } from '../device/landscape';
 import { isIOS } from '../device/platform';
 import { listenToSensors, requestSensorAccess } from '../device/sensors';
 import { createSound } from '../device/sound';
 import { createWakeLock } from '../device/wake-lock';
+import type { DeckStore } from './library';
 import type { Devices } from './runtime';
 
 function everyFrame(run: (now: number) => void): () => void {
@@ -40,4 +43,8 @@ export function browserDevices(): Devices {
     wakeLock: createWakeLock(),
     landscape: { enter: enterLandscape, leave: leaveLandscape },
   };
+}
+
+export function browserDeckStore(): DeckStore {
+  return { load: loadDecks, save: saveDeck, remove: deleteDeck, keep: keepStorage };
 }

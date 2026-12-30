@@ -33,8 +33,10 @@ const documentTitle = title === siteName ? siteName : `${title} · ${siteName}`;
   <body class="flex min-h-dvh flex-col bg-paper font-sans text-ink antialiased">
     <slot />
     <script>
+      import { watchInstallPrompt } from '../pwa/prompt';
       import { registerServiceWorker } from '../pwa/register';
 
+      watchInstallPrompt();
       registerServiceWorker();
     </script>
   </body>
