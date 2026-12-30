@@ -29,8 +29,8 @@ jobs:
       - run: pnpm check
       - run: pnpm build
         env:
-          PUBLIC_KLIPY_KEY: ${{ secrets.PUBLIC_KLIPY_KEY }}
-          PUBLIC_GIPHY_KEY: ${{ secrets.PUBLIC_GIPHY_KEY }}
+          PUBLIC_KLIPY_KEY: ${{ secrets.PUBLIC_KLIPY_KEY || (github.event_name == 'pull_request' && 'key-for-tests' || '') }}
+          PUBLIC_GIPHY_KEY: ${{ secrets.PUBLIC_GIPHY_KEY || (github.event_name == 'pull_request' && 'key-for-tests' || '') }}
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
       - uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3

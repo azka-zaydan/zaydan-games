@@ -131,11 +131,23 @@ async function makeCard(page: Page) {
   await expect(page.getByText('kesimpen di perangkat ini')).toBeVisible();
 }
 
-// A new visit, on which nothing found before is remembered.
-async function comeBack(page: Page) {
+// A new visit, on which nothing found before is remembered. The cards are still closed.
+async function openAgain(page: Page) {
   await page.reload();
   await button(page, `ubah ${TODAY}`).click();
+  await expect(button(page, 'intip')).toBeEnabled();
+}
+
+async function comeBack(page: Page) {
+  await openAgain(page);
   await button(page, 'intip').click();
+}
+
+/** Opens the cards, and waits until the answer to the request for an address ending in `ending` is all in. */
+async function peekUntilAnswered(page: Page, ending: string) {
+  const answered = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith(ending));
+  await button(page, 'intip').click();
+  await (await answered).finished();
 }
 
 async function readAll(page: Page, store: string): Promise<unknown[]> {
@@ -344,6 +356,15 @@ test('says the search failed when no image loads', async ({ page }) => {
   await expect(page.getByText(NONE)).toHaveCount(0);
 });
 
+test('a GIF without a title has a name all the same', async ({ page, klipy }) => {
+  const { data } = klipySearch;
+  const items = data.data.map((item, i) => (i === 1 ? { ...item, title: '' } : item));
+  klipy.search = (route) => reply(route, { ...klipySearch, data: { ...data, data: items } });
+  await openSearch(page);
+  await button(page, 'cari').click();
+  await expectPicks(page, NAMES.with(1, 'pake GIF ini'));
+});
+
 test('hapus GIF takes the GIF off', async ({ page }) => {
   await makeCard(page);
   await button(page, 'intip').click();
@@ -364,9 +385,10 @@ test('hapus GIF takes the GIF off', async ({ page }) => {
 test('a GIF that is gone shows as a square, and can still be taken off', async ({ page, klipy }) => {
   await makeCard(page);
   klipy.items = 'nothing';
-  await comeBack(page);
+  await openAgain(page);
+  await peekUntilAnswered(page, '/gifs/items');
   await expect(badge(row(page, 'kucing'))).toBeVisible();
-  await expect.poll(() => klipy.lookups.length).toBe(1);
+  expect(klipy.lookups).toHaveLength(1);
   await expect(page.locator('img')).toHaveCount(0);
   expect(await boxOf(badge(row(page, 'kucing')))).toMatchObject({ width: 44, height: 44 });
 
@@ -408,7 +430,9 @@ test('a still that does not load shows as a square', async ({ page }) => {
   await page.route('https://static.klipy.com/**/*.jpg', (route) =>
     route.fulfill({ headers: withCors('image/jpeg'), body: 'bukan gambar' }),
   );
-  await comeBack(page);
+  await openAgain(page);
+  // The square is there during the lookup too, and makes way for the still before that one turns out broken.
+  await peekUntilAnswered(page, '.jpg');
   await expect(badge(row(page, 'kucing'))).toBeVisible();
   await expect(page.locator('img')).toHaveCount(0);
 });
@@ -555,4 +579,19 @@ test('on a phone the results are three to a row, and every button is large enoug
   const first = await boxOf(picks(page).first());
   expect(next.x).toBe(first.x);
   expect(next.y).toBeGreaterThan(first.y);
+});
+
+test('the results are three to a row, and four with more room', async ({ page }) => {
+  await find(page);
+  await button(page, 'lagi').click();
+  await expectPicks(page, [...NAMES, ...NAMES_AFTER]);
+  const inFirstRow = () =>
+    picks(page).evaluateAll((all) => {
+      const tops = all.map((one) => one.getBoundingClientRect().top);
+      return tops.filter((top) => top === tops[0]).length;
+    });
+  for (const [width, columns] of [[639, 3], [640, 4]] as const) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect.poll(inFirstRow).toBe(columns);
+  }
 });
