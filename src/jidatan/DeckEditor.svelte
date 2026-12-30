@@ -1,0 +1,379 @@
+<script lang="ts">
+  import { onMount, tick, untrack } from 'svelte';
+  import {
+    DECK_CARDS_MAX,
+    addCard,
+    changeCard,
+    copyCards,
+    removeCard,
+    renameDeck,
+    restyleDeck,
+    type CardError,
+    type NameError,
+  } from '../core/deck/edit';
+  import { randomId } from '../core/deck/random';
+  import type { Card, Deck, PlayStyle } from '../core/deck/types';
+  import { CARD_TEXT_MAX, DECK_NAME_MAX } from '../core/deck/validate';
+  import { t } from '../i18n';
+  import { PRESETS } from '../presets';
+
+  interface Props {
+    opened: Deck; // the deck as it is when the editor opens
+    fresh: boolean; // it was just made, and is not kept before it has a card
+    failed: boolean; // the latest save did not work
+    onsave: (deck: Deck) => Promise<boolean>;
+    ondelete: () => void;
+    onclose: () => void;
+  }
+
+  const { opened, fresh, failed, onsave, ondelete, onclose }: Props = $props();
+
+  const STYLES: readonly PlayStyle[] = ['jelasin', 'peragain'];
+
+  let deck = $state.raw(untrack(() => opened));
+  let kept = untrack(() => !fresh);
+  let written = $state(false); // a save of this visit has come to an end
+
+  let name = $state(untrack(() => opened.name));
+  let nameError = $state<NameError | null>(null);
+  let draft = $state('');
+  let draftError = $state<CardError | null>(null);
+  let peeking = $state(false);
+  let row = $state<{ id: string; text: string; error: CardError | null } | null>(null); // the card being changed
+  let presetId = $state(PRESETS[0]?.id);
+  let deleting = $state(false);
+
+  const newestFirst = $derived([...deck.cards].reverse());
+
+  let title: HTMLElement;
+  let draftInput: HTMLInputElement;
+
+  // The button that led here is gone, and the focus with it.
+  onMount(() => title.focus({ preventScroll: true }));
+
+  /** For a control that is only drawn after the change being made. */
+  async function focusOn(id: string): Promise<void> {
+    await tick();
+    document.getElementById(id)?.focus();
+  }
+
+  function change(next: Deck): void {
+    if (next === deck) return;
+    deck = next;
+    if (!kept && next.cards.length === 0) return;
+    kept = true;
+    void onsave(next).then(() => {
+      written = true;
+    });
+  }
+
+  function saveName(): void {
+    // Also reached when the field is left after a refusal, whose reason has to stay.
+    if (name === deck.name) return;
+    const renamed = renameDeck(deck, name, Date.now());
+    nameError = renamed.ok ? null : renamed.reason;
+    if (renamed.ok) change(renamed.deck);
+    name = deck.name;
+  }
+
+  function add(): void {
+    const added = addCard(deck, { id: randomId(), text: draft }, Date.now());
+    draftError = added.ok ? null : added.reason;
+    if (added.ok) {
+      change(added.deck);
+      draft = '';
+    }
+    draftInput.focus();
+  }
+
+  function togglePeek(): void {
+    peeking = !peeking;
+    row = null;
+  }
+
+  function editRow(card: Card): void {
+    row = { id: card.id, text: card.text, error: null };
+    void focusOn('row-text');
+  }
+
+  function closeRow(id: string): void {
+    row = null;
+    void focusOn(`edit-${id}`);
+  }
+
+  function saveRow(): void {
+    if (row === null) return;
+    const changed = changeCard(deck, row.id, row.text, Date.now());
+    if (!changed.ok) {
+      row.error = changed.reason;
+      return;
+    }
+    change(changed.deck);
+    closeRow(row.id);
+  }
+
+  function remove(card: Card): void {
+    const at = newestFirst.indexOf(card);
+    const neighbour = newestFirst[at + 1] ?? newestFirst[at - 1];
+    change(removeCard(deck, card.id, Date.now()));
+    if (neighbour) {
+      void focusOn(`edit-${neighbour.id}`);
+    } else {
+      peeking = false; // so that the next card starts out closed
+      draftInput.focus();
+    }
+  }
+
+  function copy(): void {
+    const source = PRESETS.find((preset) => preset.id === presetId);
+    if (!source) return;
+    change(copyCards(deck, source, randomId, Date.now()));
+    void focusOn('peek');
+  }
+
+  function askDelete(): void {
+    deleting = true;
+    void focusOn('delete-no');
+  }
+
+  function keepDeck(): void {
+    deleting = false;
+    void focusOn('delete');
+  }
+
+  function close(): void {
+    // Not every browser takes the focus off a field when a button is tapped.
+    saveName();
+    onclose();
+  }
+
+  function cardErrorText(reason: CardError): string {
+    return t(`editor.error.${reason}`, { max: reason === 'full' ? DECK_CARDS_MAX : CARD_TEXT_MAX });
+  }
+
+  // Keeps a focused control clear of the bar at the bottom.
+  const CLEAR_OF_BAR = 'scroll-mb-28';
+  // The same, with room for the buttons and a reason under the field.
+  const ROOM_FOR_ROW = 'scroll-mb-52';
+  const LABEL = 'font-mono text-sm text-muted';
+  const FIELD = 'min-h-12 w-full min-w-0 rounded-md border border-ink bg-card px-3 placeholder:text-muted';
+  const BUTTON = `${CLEAR_OF_BAR} min-h-12 shrink-0 cursor-pointer rounded-md border border-ink px-4 font-mono text-sm hover:bg-ink hover:text-paper`;
+  const QUIET = `${CLEAR_OF_BAR} min-h-11 min-w-11 shrink-0 cursor-pointer font-mono text-sm text-cobalt underline decoration-1 underline-offset-4 hover:text-ink disabled:cursor-default disabled:text-muted disabled:no-underline`;
+</script>
+
+{#snippet errorLine(id: string, text: string)}
+  <p {id} role="alert" class="mt-2 text-sm leading-relaxed text-pretty">{text}</p>
+{/snippet}
+
+<main class="page-gutter mx-auto flex w-full max-w-[46rem] flex-1 flex-col pt-4 roomy:pt-10">
+  <!-- The name is on the screen in its field. -->
+  <h1 bind:this={title} tabindex="-1" class="sr-only">{deck.name}</h1>
+  <button type="button" class="link-quiet min-w-11 cursor-pointer self-start" onclick={close}>
+    {t('editor.back')}
+  </button>
+
+  <form
+    class="mt-4"
+    onsubmit={(event) => {
+      event.preventDefault();
+      saveName();
+    }}
+  >
+    <label for="name" class={LABEL}>{t('editor.name')}</label>
+    <input
+      id="name"
+      type="text"
+      autocomplete="off"
+      bind:value={name}
+      oninput={() => (nameError = null)}
+      onblur={saveName}
+      aria-describedby={nameError === null ? undefined : 'name-error'}
+      class={[FIELD, CLEAR_OF_BAR, 'mt-2 py-2 font-display text-2xl font-medium']}
+    />
+    {#if nameError !== null}
+      {@render errorLine('name-error', t(`editor.name.${nameError}`, { max: DECK_NAME_MAX }))}
+    {/if}
+  </form>
+
+  <fieldset class="mt-8 min-w-0">
+    <legend class={LABEL}>{t('editor.style')}</legend>
+    <div class="mt-1 grid gap-x-6 gap-y-1 sm:grid-cols-2">
+      {#each STYLES as style (style)}
+        <div>
+          <label
+            class="flex min-h-11 cursor-pointer items-center gap-3 decoration-1 underline-offset-4 hover:underline has-checked:text-cobalt"
+          >
+            <input
+              type="radio"
+              name="style"
+              value={style}
+              checked={deck.style === style}
+              aria-describedby="style-{style}-help"
+              onchange={() => change(restyleDeck(deck, style, Date.now()))}
+              class={[CLEAR_OF_BAR, 'size-5 shrink-0 cursor-pointer accent-cobalt']}
+            />
+            {t(`style.${style}`)}
+          </label>
+          <p id="style-{style}-help" class="pl-8 text-sm leading-relaxed text-pretty text-muted">
+            {t(`editor.style.${style}.help`)}
+          </p>
+        </div>
+      {/each}
+    </div>
+  </fieldset>
+
+  <form
+    class="mt-8"
+    onsubmit={(event) => {
+      event.preventDefault();
+      add();
+    }}
+  >
+    <label for="draft" class={LABEL}>{t('editor.add')}</label>
+    <div class="mt-2 flex gap-2">
+      <!-- Without autocomplete the browser does not bring up the cards typed before. -->
+      <input
+        id="draft"
+        type="text"
+        autocomplete="off"
+        placeholder={t('editor.add.placeholder')}
+        bind:this={draftInput}
+        bind:value={draft}
+        oninput={() => (draftError = null)}
+        aria-invalid={draftError !== null}
+        aria-describedby={draftError === null ? undefined : 'draft-error'}
+        class={[FIELD, CLEAR_OF_BAR]}
+      />
+      <button type="submit" class={BUTTON}>{t('editor.add.button')}</button>
+    </div>
+    {#if draftError !== null}
+      {@render errorLine('draft-error', cardErrorText(draftError))}
+    {/if}
+  </form>
+
+  <section class="mt-8">
+    <div class="flex items-center justify-between gap-4 border-t border-hairline pt-2">
+      <p role="status" class="font-mono text-sm">{t('setup.cards', { n: deck.cards.length })}</p>
+      <button id="peek" type="button" disabled={deck.cards.length === 0} class={[QUIET, 'text-right']} onclick={togglePeek}>
+        {t(peeking ? 'editor.unpeek' : 'editor.peek')}
+      </button>
+    </div>
+    {#if peeking}
+      <ul role="list" class="mt-2 border-b border-hairline">
+        {#each newestFirst as card (card.id)}
+          <li class="border-t border-hairline py-2">
+            {#if row?.id === card.id}
+              <form
+                class="py-2"
+                onsubmit={(event) => {
+                  event.preventDefault();
+                  saveRow();
+                }}
+              >
+                <label for="row-text" class={LABEL}>{t('editor.card.text')}</label>
+                <input
+                  id="row-text"
+                  type="text"
+                  autocomplete="off"
+                  bind:value={row.text}
+                  oninput={() => {
+                    if (row) row.error = null;
+                  }}
+                  onkeydown={(event) => {
+                    if (event.key === 'Escape') closeRow(card.id);
+                  }}
+                  aria-invalid={row.error !== null}
+                  aria-describedby={row.error === null ? undefined : 'row-error'}
+                  class={[FIELD, ROOM_FOR_ROW, 'mt-2']}
+                />
+                {#if row.error !== null}
+                  {@render errorLine('row-error', cardErrorText(row.error))}
+                {/if}
+                <div class="mt-2 flex items-center gap-4">
+                  <button type="submit" class={BUTTON}>{t('editor.card.save')}</button>
+                  <button type="button" class={QUIET} onclick={() => closeRow(card.id)}>
+                    {t('editor.card.cancel')}
+                  </button>
+                </div>
+              </form>
+            {:else}
+              <div class="flex items-center justify-between gap-4">
+                <span class="min-w-0 font-display text-xl leading-snug font-medium wrap-anywhere">{card.text}</span>
+                <span class="flex shrink-0 gap-2">
+                  <button
+                    id="edit-{card.id}"
+                    type="button"
+                    aria-label={t('editor.card.edit.label', { text: card.text })}
+                    class={QUIET}
+                    onclick={() => editRow(card)}
+                  >
+                    {t('editor.card.edit')}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={t('editor.card.remove.label', { text: card.text })}
+                    class={[QUIET, 'text-right']}
+                    onclick={() => remove(card)}
+                  >
+                    {t('editor.card.remove')}
+                  </button>
+                </span>
+              </div>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {:else if deck.cards.length > 0}
+      <p class="text-sm leading-relaxed text-pretty text-muted">{t('editor.hidden')}</p>
+    {/if}
+  </section>
+
+  {#if deck.cards.length === 0}
+    <section class="mt-8">
+      <h2 class="font-display text-2xl leading-tight font-medium">{t('editor.copy.title')}</h2>
+      <label for="preset" class={[LABEL, 'mt-3 block']}>{t('editor.copy.pick')}</label>
+      <div class="mt-2 flex gap-2">
+        <select id="preset" bind:value={presetId} class={[FIELD, CLEAR_OF_BAR, 'cursor-pointer']}>
+          {#each PRESETS as preset (preset.id)}
+            <option value={preset.id}>{preset.name}</option>
+          {/each}
+        </select>
+        <button type="button" class={BUTTON} onclick={copy}>{t('editor.copy.button')}</button>
+      </div>
+    </section>
+  {/if}
+
+  <div class="mt-8 mb-8 border-t border-hairline pt-2">
+    {#if deleting}
+      <!-- The question takes the place of the button that asked it, so a double tap does not answer it. -->
+      <div role="group" aria-labelledby="delete-question">
+        <p id="delete-question" class="flex min-h-11 items-center text-pretty">{t('editor.delete.confirm')}</p>
+        <div class="mt-2 flex items-center gap-4">
+          <button type="button" class={BUTTON} onclick={ondelete}>{t('editor.delete.yes')}</button>
+          <button id="delete-no" type="button" class={QUIET} onclick={keepDeck}>{t('editor.delete.no')}</button>
+        </div>
+      </div>
+    {:else}
+      <button id="delete" type="button" class={QUIET} onclick={askDelete}>{t('editor.delete')}</button>
+    {/if}
+  </div>
+
+  <div
+    class="sticky bottom-0 mt-auto flex items-center justify-between gap-4 border-t border-ink bg-paper pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+  >
+    <div class="min-w-0 font-mono text-sm text-pretty">
+      <!-- The live region stays in the page so that filling it gets announced. -->
+      <p role="status">{written && !failed ? t('editor.saved') : ''}</p>
+      {#if written && failed}
+        <p role="alert">{t('editor.failed')}</p>
+      {/if}
+    </div>
+    <button
+      type="button"
+      class="min-h-12 shrink-0 cursor-pointer rounded-md bg-cobalt px-8 font-mono font-bold text-paper hover:bg-ink"
+      onclick={close}
+    >
+      {t('editor.done')}
+    </button>
+  </div>
+</main>

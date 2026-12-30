@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import UpdateNotice from '../components/UpdateNotice.svelte';
+  import { isPreset } from '../core/deck/edit';
   import { previewCards } from '../core/deck/preview';
   import { createRng, randomSeed } from '../core/deck/random';
   import type { Deck } from '../core/deck/types';
@@ -9,16 +10,28 @@
   import SettingsPanel from './SettingsPanel.svelte';
 
   interface Props {
-    decks: readonly Deck[];
+    decks: readonly Deck[]; // the player's own and the built-in ones
     picked: string[]; // deck ids
     settings: Settings;
-    returning: boolean; // the player comes back from a session
+    returning: boolean; // the player comes back from another screen
     onpick: () => void; // the player changed `picked`
+    oncreate: () => void;
+    onedit: (deck: Deck) => void; // one of the player's own
     onsettings: () => void; // the player changed `settings`
     onstart: () => void;
   }
 
-  let { decks, picked = $bindable(), settings = $bindable(), returning, onpick, onsettings, onstart }: Props = $props();
+  let {
+    decks,
+    picked = $bindable(),
+    settings = $bindable(),
+    returning,
+    onpick,
+    oncreate,
+    onedit,
+    onsettings,
+    onstart,
+  }: Props = $props();
 
   let title: HTMLElement;
 
@@ -33,18 +46,60 @@
   });
   const howTo = $derived(['setup.how.1', 'setup.how.2', howToAnswer] as const);
 
+  const ownDecks = $derived(decks.filter((deck) => !isPreset(deck)));
+  const presets = $derived(decks.filter(isPreset));
   const pickedDecks = $derived(decks.filter((deck) => picked.includes(deck.id)));
   const cardCount = $derived(pickedDecks.reduce((sum, deck) => sum + deck.cards.length, 0));
 
   // One seed for as long as the screen is open: the cards shown stay put, and the next visit shows others.
   const seed = randomSeed();
 
-  function sampleLine(deck: Deck): string {
+  // The cards of an own deck are a secret, so only a built-in one gives any away.
+  function sampleLine(deck: Deck): string | null {
+    if (!isPreset(deck)) return null;
     const shown = previewCards(deck.cards, createRng(seed));
     const cards = shown.join('\u00a0· '); // the space that does not break keeps a dot off the start of a line
     return shown.length < deck.cards.length ? t('setup.sample.more', { cards }) : cards;
   }
 </script>
+
+{#snippet deckLabel(deck: Deck)}
+  {const sample = $derived(sampleLine(deck))}
+  <label class="group flex min-h-16 min-w-0 flex-1 cursor-pointer items-center gap-4 py-3 has-disabled:cursor-default">
+    <!-- The margin keeps a focused row clear of the bar at the bottom, also when that holds the update notice. -->
+    <input
+      type="checkbox"
+      value={deck.id}
+      bind:group={picked}
+      disabled={deck.cards.length === 0}
+      onchange={onpick}
+      aria-labelledby="deck-{deck.id}-name"
+      aria-describedby={sample ? `deck-${deck.id}-sample` : undefined}
+      class="size-5 shrink-0 scroll-mb-40 cursor-pointer accent-cobalt disabled:cursor-default"
+    />
+    <span class="flex min-w-0 flex-1 flex-col gap-1">
+      <span
+        id="deck-{deck.id}-name"
+        class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4"
+      >
+        <span
+          class="min-w-0 font-display text-2xl leading-tight font-medium wrap-anywhere group-has-checked:text-cobalt group-has-disabled:text-muted group-has-enabled:group-hover:text-cobalt"
+        >
+          {deck.name}
+        </span>
+        <span class="flex shrink-0 gap-4 font-mono text-sm text-muted">
+          <span>{t('setup.cards', { n: deck.cards.length })}</span>
+          <span class="sm:w-[8ch] sm:text-right">{t(`style.${deck.style}`)}</span>
+        </span>
+      </span>
+      {#if sample}
+        <span id="deck-{deck.id}-sample" data-sample class="text-sm leading-snug text-pretty text-muted">
+          {sample}
+        </span>
+      {/if}
+    </span>
+  </label>
+{/snippet}
 
 <main class="page-gutter mx-auto flex w-full max-w-[46rem] flex-1 flex-col pt-4 roomy:pt-10">
   <a href="/" class="link-quiet self-start">
@@ -64,44 +119,39 @@
     {/each}
   </ol>
 
+  <h2 id="own-decks" class="mt-10 mb-2 font-mono text-sm text-muted">{t('setup.decks.own')}</h2>
+  {#if ownDecks.length === 0}
+    <p class="leading-relaxed text-pretty text-muted">{t('setup.own.none')}</p>
+  {:else}
+    <ul role="list" aria-labelledby="own-decks" class="border-b border-hairline">
+      {#each ownDecks as deck (deck.id)}
+        <li class="flex items-center gap-4 border-t border-hairline">
+          {@render deckLabel(deck)}
+          <button
+            type="button"
+            aria-label={t('setup.edit.label', { name: deck.name })}
+            class="link-quiet min-w-11 shrink-0 scroll-mb-40 cursor-pointer justify-end"
+            onclick={() => onedit(deck)}
+          >
+            {t('setup.edit')}
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+  <button
+    type="button"
+    class="mt-4 min-h-12 scroll-mb-40 cursor-pointer self-start rounded-md border border-ink px-4 font-mono text-sm hover:bg-ink hover:text-paper"
+    onclick={oncreate}
+  >
+    {t('setup.create')}
+  </button>
+
   <h2 id="decks" class="mt-10 mb-2 font-mono text-sm text-muted">{t('setup.decks')}</h2>
   <ul role="list" aria-labelledby="decks" class="mb-8 border-b border-hairline">
-    {#each decks as deck (deck.id)}
-      {const sample = $derived(sampleLine(deck))}
+    {#each presets as deck (deck.id)}
       <li class="border-t border-hairline">
-        <label class="group flex min-h-16 cursor-pointer items-center gap-4 py-3">
-          <!-- The margin keeps a focused row clear of the bar at the bottom, also when that holds the update notice. -->
-          <input
-            type="checkbox"
-            value={deck.id}
-            bind:group={picked}
-            onchange={onpick}
-            aria-labelledby="deck-{deck.id}-name"
-            aria-describedby={sample ? `deck-${deck.id}-sample` : undefined}
-            class="size-5 shrink-0 scroll-mb-40 cursor-pointer accent-cobalt"
-          />
-          <span class="flex min-w-0 flex-1 flex-col gap-1">
-            <span
-              id="deck-{deck.id}-name"
-              class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4"
-            >
-              <span
-                class="font-display text-2xl leading-tight font-medium group-hover:text-cobalt group-has-checked:text-cobalt"
-              >
-                {deck.name}
-              </span>
-              <span class="flex gap-4 font-mono text-sm text-muted">
-                <span>{t('setup.cards', { n: deck.cards.length })}</span>
-                <span class="sm:w-[8ch] sm:text-right">{t(`style.${deck.style}`)}</span>
-              </span>
-            </span>
-            {#if sample}
-              <span id="deck-{deck.id}-sample" data-sample class="text-sm leading-snug text-pretty text-muted">
-                {sample}
-              </span>
-            {/if}
-          </span>
-        </label>
+        {@render deckLabel(deck)}
       </li>
     {/each}
   </ul>
@@ -114,11 +164,11 @@
     <UpdateNotice inline />
     <div class="flex items-center justify-between gap-4">
       <p role="status" class="font-mono text-sm">
-        {picked.length === 0 ? t('setup.none') : t('setup.total', { decks: pickedDecks.length, cards: cardCount })}
+        {pickedDecks.length === 0 ? t('setup.none') : t('setup.total', { decks: pickedDecks.length, cards: cardCount })}
       </p>
       <button
         type="button"
-        disabled={pickedDecks.length === 0}
+        disabled={cardCount === 0}
         class="min-h-12 cursor-pointer rounded-md bg-cobalt px-8 font-mono font-bold text-paper hover:bg-ink disabled:cursor-default disabled:bg-hairline disabled:text-muted"
         onclick={onstart}
       >

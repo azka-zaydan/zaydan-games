@@ -1,0 +1,294 @@
+import { type Page, expect } from '@playwright/test';
+import { PRESETS } from '../../src/presets';
+import {
+  button,
+  cardCount,
+  deckBox,
+  expectPhase,
+  holdStore,
+  makeDeck,
+  newCard,
+  openSetup,
+  passCountdown,
+  stage,
+  stored,
+  test,
+} from './play-support';
+
+const TODAY = 'deck 1 Jan 2026'; // the name a new deck gets, by the clock of `openSetup`
+const NO_OWN_DECK = 'belom ada. bikin sendiri, isinya terserah lu.';
+const FAILED = 'gagal nyimpen. cek ruang penyimpanan lu.';
+
+const ownRows = (page: Page) => page.getByRole('list', { name: 'deck lu', exact: true }).getByRole('listitem');
+const nameField = (page: Page) => page.getByRole('textbox', { name: 'nama deck', exact: true });
+const cardField = (page: Page) => page.getByRole('textbox', { name: 'isi kartu', exact: true });
+const pickedStatus = (page: Page) => page.getByRole('status').filter({ hasText: 'deck' });
+
+function jajanMulu() {
+  const deck = PRESETS.find((preset) => preset.name === 'Jajan Mulu');
+  if (!deck) throw new Error('no such deck');
+  return deck;
+}
+
+// The page as it starts, with its own decks and picks read from storage.
+async function reload(page: Page) {
+  await page.reload();
+  await expect(button(page, 'bikin deck')).toBeVisible();
+}
+
+test('a new deck is made, saved and played', async ({ page }) => {
+  const cards = ['nasi uduk', 'pak rt', 'odong-odong'];
+  await openSetup(page);
+  await expect(page.getByText(NO_OWN_DECK)).toBeVisible();
+  await makeDeck(page, cards);
+  await expect(newCard(page)).toBeFocused();
+  await button(page, 'selesai').click();
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Jidatan' })).toBeFocused();
+  await expect(page.getByText(NO_OWN_DECK)).toHaveCount(0);
+  await expect(ownRows(page)).toHaveCount(1);
+  await expect(ownRows(page)).toContainText(TODAY);
+  await expect(ownRows(page)).toContainText('3 kartu');
+  await expect(deckBox(page, TODAY)).toBeChecked();
+  await expect.poll(() => stored(page, 'jidatan.decks')).toHaveLength(1);
+
+  await button(page, 'mulai').click();
+  await expectPhase(page, 'siap');
+  await stage(page).click();
+  expect(cards).toContain(await passCountdown(page));
+
+  await reload(page);
+  await expect(ownRows(page)).toHaveCount(1);
+  await expect(deckBox(page, TODAY)).toBeChecked();
+  await expect(pickedStatus(page)).toHaveText('1 deck · 3 kartu');
+});
+
+test('cards stay closed', async ({ page }) => {
+  const secret = /rahasia satu/;
+  await openSetup(page);
+  await makeDeck(page, ['rahasia satu']);
+  await expect(page.getByText('kartunya ketutup, biar gak keliatan pas HP dioper.')).toBeVisible();
+  // The markup holds every name, description and attribute as well.
+  expect(await page.content()).not.toMatch(secret);
+
+  await button(page, 'selesai').click();
+  await expect(deckBox(page, TODAY)).toHaveAccessibleName(`${TODAY} 1 kartu jelasin`);
+  await expect(deckBox(page, TODAY)).toHaveAccessibleDescription('');
+  expect(await page.content()).not.toMatch(secret);
+
+  await button(page, `ubah ${TODAY}`).click();
+  expect(await page.content()).not.toMatch(secret);
+  await button(page, 'intip').click();
+  await expect(page.getByText(secret)).toBeVisible();
+
+  await button(page, 'balik').click();
+  await button(page, `ubah ${TODAY}`).click();
+  await expect(button(page, 'intip')).toBeVisible();
+  await expect(page.getByText(secret)).toHaveCount(0);
+});
+
+test('a card can be changed and removed', async ({ page }) => {
+  await openSetup(page);
+  await makeDeck(page, ['satu', 'dua']);
+  await button(page, 'intip').click();
+  const rows = page.getByRole('listitem');
+  await expect(rows).toHaveText([/^dua/, /^satu/]);
+
+  await button(page, 'ubah kartu satu').click();
+  await expect(cardField(page)).toBeFocused();
+  await cardField(page).fill('tiga');
+  await cardField(page).press('Enter');
+  await expect(rows).toHaveText([/^dua/, /^tiga/]);
+  await expect(button(page, 'ubah kartu tiga')).toBeFocused();
+
+  await button(page, 'ubah kartu tiga').click();
+  await cardField(page).fill('empat');
+  await cardField(page).press('Escape');
+  await expect(rows).toHaveText([/^dua/, /^tiga/]);
+
+  await button(page, 'ubah kartu tiga').click();
+  await cardField(page).fill('DUA');
+  await button(page, 'simpen').click();
+  await expect(rows.getByRole('alert')).toHaveText('kartu itu udah ada.');
+  await button(page, 'batal').click();
+  await expect(rows).toHaveText([/^dua/, /^tiga/]);
+
+  await button(page, 'hapus kartu dua').click();
+  await expect(rows).toHaveText([/^tiga/]);
+  await expect(cardCount(page, 1)).toBeVisible();
+  await button(page, 'tutup').click();
+  await expect(rows).toHaveCount(0);
+});
+
+test('a refused card says why', async ({ page }) => {
+  await openSetup(page);
+  await makeDeck(page, ['Nasi Uduk']);
+  const alert = page.getByRole('alert');
+  const refusals = [
+    ['', 'kartunya masih kosong.'],
+    ['x'.repeat(61), 'kepanjangan. paling banyak 60 huruf.'],
+    ['nasi UDUK', 'kartu itu udah ada.'],
+  ] as const;
+  for (const [text, reason] of refusals) {
+    await newCard(page).fill(text);
+    await newCard(page).press('Enter');
+    await expect(alert).toHaveText(reason);
+    await expect(newCard(page)).toHaveValue(text);
+    await expect(cardCount(page, 1)).toBeVisible();
+    await newCard(page).pressSequentially('a');
+    await expect(alert).toHaveCount(0);
+  }
+});
+
+test('a paste with line breaks is one card', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openSetup(page);
+  await button(page, 'bikin deck').click();
+  await page.evaluate(() => navigator.clipboard.writeText('nasi\nuduk'));
+  await newCard(page).focus();
+  await page.keyboard.press('ControlOrMeta+V');
+  await button(page, 'tambah').click();
+  await expect(cardCount(page, 1)).toBeVisible();
+  await expect(newCard(page)).toBeFocused();
+  await button(page, 'intip').click();
+  await expect(page.getByRole('listitem')).toHaveText([/^nasi uduk/]);
+});
+
+test('the name can be changed', async ({ page }) => {
+  await openSetup(page);
+  await makeDeck(page, ['satu']);
+  await nameField(page).fill('anak kantor');
+  await nameField(page).press('Enter');
+  await button(page, 'selesai').click();
+  await expect(ownRows(page)).toContainText('anak kantor');
+  await reload(page);
+  await expect(ownRows(page)).toContainText('anak kantor');
+
+  await button(page, 'ubah anak kantor').click();
+  await nameField(page).fill('');
+  await nameField(page).press('Enter');
+  await expect(page.getByRole('alert')).toHaveText('nama deck gak boleh kosong.');
+  await expect(nameField(page)).toHaveValue('anak kantor');
+  await nameField(page).fill('x'.repeat(41));
+  await nameField(page).blur();
+  await expect(page.getByRole('alert')).toHaveText('namanya kepanjangan. paling banyak 40 huruf.');
+  await expect(nameField(page)).toHaveValue('anak kantor');
+});
+
+test('a name and style chosen before the first card are kept with it', async ({ page }) => {
+  await openSetup(page);
+  await button(page, 'bikin deck').click();
+  await nameField(page).fill('arisan');
+  await page.getByRole('radio', { name: 'peragain', exact: true }).check();
+  await newCard(page).fill('satu');
+  await newCard(page).press('Enter');
+  await expect(page.getByText('kesimpen di perangkat ini')).toBeVisible();
+  await reload(page);
+  await expect(deckBox(page, 'arisan')).toHaveAccessibleName('arisan 1 kartu peragain');
+});
+
+test('a deck that never had a card leaves nothing behind', async ({ page }) => {
+  await openSetup(page);
+  await button(page, 'bikin deck').click();
+  await nameField(page).fill('kosong');
+  await button(page, 'balik').click();
+  await expect(page.getByText(NO_OWN_DECK)).toBeVisible();
+  await expect(ownRows(page)).toHaveCount(0);
+  await reload(page);
+  await expect(page.getByText(NO_OWN_DECK)).toBeVisible();
+  await expect(ownRows(page)).toHaveCount(0);
+});
+
+test('salin fills a new deck from a built-in one', async ({ page }) => {
+  const source = jajanMulu();
+  await openSetup(page);
+  await button(page, 'bikin deck').click();
+  const choice = page.getByRole('combobox', { name: 'deck bawaan', exact: true });
+  await expect(choice.getByRole('option')).toHaveText(PRESETS.map((preset) => preset.name));
+  await choice.selectOption('Jajan Mulu');
+  await button(page, 'salin').click();
+  await expect(cardCount(page, source.cards.length)).toBeVisible();
+  await expect(button(page, 'intip')).toBeFocused();
+  await expect(page.getByRole('listitem')).toHaveCount(0);
+  await expect(page.getByText('atau mulai dari deck bawaan')).toHaveCount(0);
+  await expect(button(page, 'salin')).toHaveCount(0);
+});
+
+test('a deck can be deleted', async ({ page }) => {
+  await openSetup(page);
+  await makeDeck(page, ['satu']);
+  await button(page, 'selesai').click();
+  await expect(deckBox(page, TODAY)).toBeChecked();
+  await button(page, `ubah ${TODAY}`).click();
+
+  await button(page, 'hapus deck').click();
+  await expect(page.getByText('yakin? deck ini ilang beneran.')).toBeVisible();
+  await button(page, 'gak jadi').click();
+  await expect(cardCount(page, 1)).toBeVisible();
+
+  await button(page, 'hapus deck').click();
+  await button(page, 'hapus').click();
+  await expect(page.getByText(NO_OWN_DECK)).toBeVisible();
+  await expect(page.getByText('pilih deck dulu')).toBeVisible();
+  await expect.poll(() => stored(page, 'jidatan.decks')).toEqual([]);
+  await reload(page);
+  await expect(page.getByText(NO_OWN_DECK)).toBeVisible();
+});
+
+test('an emptied deck cannot be picked', async ({ page }) => {
+  await openSetup(page);
+  await makeDeck(page, ['satu']);
+  await button(page, 'selesai').click();
+  await expect(deckBox(page, TODAY)).toBeChecked();
+  await button(page, `ubah ${TODAY}`).click();
+  await button(page, 'intip').click();
+  await button(page, 'hapus kartu satu').click();
+  await expect(cardCount(page, 0)).toBeVisible();
+  await button(page, 'balik').click();
+  await expect(deckBox(page, TODAY)).toBeDisabled();
+  await expect(deckBox(page, TODAY)).not.toBeChecked();
+  await expect(button(page, 'mulai')).toBeDisabled();
+});
+
+test('own decks mix with built-in ones', async ({ page }) => {
+  await openSetup(page);
+  await makeDeck(page, ['satu', 'dua']);
+  await button(page, 'selesai').click();
+  await deckBox(page, /^Jajan Mulu/).check();
+  await expect(pickedStatus(page)).toHaveText(`2 deck · ${2 + jajanMulu().cards.length} kartu`);
+});
+
+test('decks that load late are still listed', async ({ page, context }) => {
+  await page.goto('/jidatan/');
+  await makeDeck(page, ['satu']);
+  await button(page, 'selesai').click();
+  await expect.poll(() => stored(page, 'jidatan.decks')).toHaveLength(1);
+  const release = await holdStore(context, 'decks');
+  await reload(page);
+  await expect(page.getByText(NO_OWN_DECK)).toBeVisible();
+  await release();
+  await expect(ownRows(page)).toHaveCount(1);
+  await expect(ownRows(page).getByRole('checkbox')).not.toBeChecked();
+});
+
+test('saving that fails says so', async ({ page }) => {
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.name === 'decks') throw new DOMException('no room', 'QuotaExceededError');
+      return put.apply(this, args);
+    };
+  });
+  await openSetup(page);
+  await button(page, 'bikin deck').click();
+  await expect(page.getByText(FAILED)).toHaveCount(0);
+  await newCard(page).fill('satu');
+  await newCard(page).press('Enter');
+  await expect(page.getByRole('alert')).toHaveText(FAILED);
+  await expect(cardCount(page, 1)).toBeVisible();
+  await button(page, 'selesai').click();
+  await button(page, 'mulai').click();
+  await expectPhase(page, 'siap');
+  await stage(page).click();
+  expect(await passCountdown(page)).toBe('satu');
+});

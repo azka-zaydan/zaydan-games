@@ -1,10 +1,16 @@
 <script lang="ts">
+  import { OWN_PREFIX, newDeck, uniqueName } from '../core/deck/edit';
+  import { randomId } from '../core/deck/random';
+  import type { Deck } from '../core/deck/types';
   import type { Flip } from '../core/play/stage';
   import { DEFAULT_SETTINGS, type Settings } from '../core/settings';
   import { loadDeckIds, loadSettings, saveDeckIds, saveLastGame, saveSettings } from '../data/prefs';
   import { t } from '../i18n';
   import { PRESETS } from '../presets';
-  import { browserDevices } from './devices';
+  import DeckEditor from './DeckEditor.svelte';
+  import { browserDeckStore, browserDevices } from './devices';
+  import { createLibrary, type LibraryState } from './library';
+  import { dayName } from './names';
   import Rekap from './Rekap.svelte';
   import { createRuntime, type Snapshot } from './runtime';
   import Setup from './Setup.svelte';
@@ -17,7 +23,7 @@
   let picked = $state<string[]>([]);
   let loaded = $state(false);
   let flip = $state<Flip>('none');
-  let hasPlayed = $state(false);
+  let returning = $state(false); // the player has been on another screen than the setup
 
   const runtime = createRuntime(browserDevices(), (next) => {
     snapshot = next;
@@ -25,7 +31,19 @@
   // Replaced on every frame, so it is not made deeply reactive.
   let snapshot = $state.raw<Snapshot>(runtime.snapshot());
   const play = $derived(snapshot.play);
-  const screen = $derived(play === null ? 'setup' : play.session.phase.name === 'rekap' ? 'rekap' : 'stage');
+
+  const library = createLibrary(browserDeckStore(), (next) => {
+    own = next;
+  });
+  let own = $state.raw<LibraryState>(library.state());
+  const decks = $derived([...own.decks, ...PRESETS]);
+  // The deck the editor was opened on, and whether it was made for that.
+  let editing = $state.raw<{ deck: Deck; fresh: boolean } | null>(null);
+
+  const screen = $derived.by(() => {
+    if (play === null) return editing === null ? 'setup' : 'editor';
+    return play.session.phase.name === 'rekap' ? 'rekap' : 'stage';
+  });
 
   $effect(() => () => runtime.close());
 
@@ -33,11 +51,11 @@
     const giveUp = setTimeout(() => {
       loaded = true;
     }, LOAD_MS);
-    void Promise.all([loadSettings(), loadDeckIds()]).then(([storedSettings, storedIds]) => {
-      // Too late: the player may have changed something by now.
+    void Promise.all([loadSettings(), loadDeckIds(), library.load()]).then(([storedSettings, storedIds]) => {
+      // Too late: the player may have changed something by now. Late decks are still listed, by the library.
       if (loaded) return;
       settings = storedSettings;
-      picked = storedIds.filter((id) => PRESETS.some((deck) => deck.id === id));
+      picked = storedIds.filter((id) => isPlayable(id));
       loaded = true;
     });
     return () => clearTimeout(giveUp);
@@ -45,27 +63,79 @@
 
   // Each screen starts at its top, wherever the one before it was scrolled to.
   $effect(() => {
-    if (screen === 'stage') hasPlayed = true;
-    else window.scrollTo(0, 0);
+    if (screen !== 'setup') returning = true;
+    if (screen !== 'stage') window.scrollTo(0, 0);
   });
+
+  function isPlayable(id: string): boolean {
+    return decks.some((deck) => deck.id === id && deck.cards.length > 0);
+  }
+
+  function pick(ids: string[]): void {
+    picked = ids;
+    void saveDeckIds(ids);
+  }
+
+  function unpick(id: string): void {
+    if (picked.includes(id)) pick(picked.filter((other) => other !== id));
+  }
+
+  function createDeck(): void {
+    const now = Date.now();
+    const name = uniqueName(
+      t('editor.defaultName', { date: dayName(now) }),
+      own.decks.map((deck) => deck.name),
+    );
+    editing = { deck: newDeck(OWN_PREFIX + randomId(), name, 'jelasin', now), fresh: true };
+  }
+
+  function closeEditor(): void {
+    if (editing === null) return;
+    const { deck, fresh } = editing;
+    if (!isPlayable(deck.id)) unpick(deck.id);
+    else if (fresh) pick([...picked, deck.id]);
+    editing = null;
+  }
+
+  function deleteDeck(): void {
+    if (editing === null) return;
+    const { id } = editing.deck;
+    // A deck that never had a card was never kept.
+    if (own.decks.some((deck) => deck.id === id)) void library.remove(id);
+    unpick(id);
+    editing = null;
+  }
 
   // Must reach the runtime inside the tap itself: browsers only unlock sensors and sound there.
   function start(): void {
-    const decks = PRESETS.filter((deck) => picked.includes(deck.id));
-    void runtime.start(decks, $state.snapshot(settings));
+    const chosen = decks.filter((deck) => picked.includes(deck.id));
+    void runtime.start(chosen, $state.snapshot(settings));
     void saveLastGame('jidatan');
   }
 </script>
 
 {#if !loaded}
   <p class="page-gutter pt-12">{t('jidatan.loading')}</p>
+{:else if play === null && editing !== null}
+  <DeckEditor
+    opened={editing.deck}
+    fresh={editing.fresh}
+    failed={own.failed}
+    onsave={(changed) => library.put(changed)}
+    ondelete={deleteDeck}
+    onclose={closeEditor}
+  />
 {:else if play === null}
   <Setup
-    decks={PRESETS}
+    {decks}
     bind:picked
     bind:settings
-    returning={hasPlayed}
+    {returning}
     onpick={() => void saveDeckIds($state.snapshot(picked))}
+    oncreate={createDeck}
+    onedit={(deck) => {
+      editing = { deck, fresh: false };
+    }}
     onsettings={() => void saveSettings($state.snapshot(settings))}
     onstart={start}
   />

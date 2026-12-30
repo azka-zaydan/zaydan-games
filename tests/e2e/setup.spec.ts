@@ -6,11 +6,13 @@ import {
   button,
   card,
   expectPhase,
+  holdStore,
   openSettings,
   openSetup,
   passCountdown,
   pickAndStart,
   stage,
+  stored,
   test,
 } from './play-support';
 
@@ -19,29 +21,9 @@ const NO_TIMER_NO_SOUND = 'tanpa timer · tilt normal · suara mati';
 
 const summary = (page: Page) => page.locator('summary');
 const deck = (page: Page, name: RegExp) => page.getByRole('checkbox', { name });
-const tickedDecks = (page: Page) => page.getByRole('list', { name: 'deck' }).getByRole('checkbox', { checked: true });
+const tickedDecks = (page: Page) =>
+  page.getByRole('list', { name: 'deck bawaan' }).getByRole('checkbox', { checked: true });
 const continueLink = (page: Page) => page.getByRole('link', { name: 'lanjut main: Jidatan', exact: true });
-
-// What the page has stored under a key. The page must have opened its database already.
-function stored(page: Page, key: string): Promise<unknown> {
-  return page.evaluate(
-    (name) =>
-      new Promise<unknown>((resolve, reject) => {
-        const opening = indexedDB.open('zaydan-games');
-        opening.onerror = () => reject(opening.error);
-        opening.onsuccess = () => {
-          const db = opening.result;
-          const reading = db.transaction('kv').objectStore('kv').get(name);
-          reading.onerror = () => reject(reading.error);
-          reading.onsuccess = () => {
-            db.close();
-            resolve(reading.result);
-          };
-        };
-      }),
-    key,
-  );
-}
 
 function store(page: Page, entries: Record<string, unknown>): Promise<void> {
   return page.evaluate(
@@ -198,30 +180,10 @@ test('storage that answers late changes nothing', async ({ page, context }) => {
   const settings = { secondsPerCard: null, sound: false };
   await store(page, { 'jidatan.settings': settings, 'jidatan.decks': ['jajan-mulu'] });
 
-  // Another page holds the store with a transaction that it keeps busy, so every read has to wait.
-  const holder = await context.newPage();
-  await holder.goto('/');
-  await holder.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        const opening = indexedDB.open('zaydan-games');
-        opening.onsuccess = () => {
-          const held = opening.result.transaction('kv', 'readwrite').objectStore('kv');
-          const keepBusy = () => {
-            if (Reflect.get(window, 'released')) return;
-            held.get('any').onsuccess = keepBusy;
-          };
-          held.get('any').onsuccess = () => {
-            keepBusy();
-            resolve();
-          };
-        };
-      }),
-  );
-
+  const release = await holdStore(context, 'kv');
   await page.reload();
   await expect(summary(page)).toContainText(DEFAULTS);
-  await holder.evaluate(() => Reflect.set(window, 'released', true));
+  await release();
   expect(await stored(page, 'jidatan.settings')).toEqual(settings);
   expect(await stored(page, 'jidatan.decks')).toEqual(['jajan-mulu']);
   await expect(summary(page)).toContainText(DEFAULTS);
@@ -248,7 +210,7 @@ test('settings from before load cleanly', async ({ page }) => {
   await expect(answerSwitch(page)).not.toBeChecked();
 });
 
-const deckRows = (page: Page) => page.getByRole('list', { name: 'deck' }).getByRole('listitem');
+const deckRows = (page: Page) => page.getByRole('list', { name: 'deck bawaan' }).getByRole('listitem');
 
 test('every deck shows a few of its cards', async ({ page }) => {
   await page.goto('/jidatan/');

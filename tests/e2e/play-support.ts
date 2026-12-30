@@ -1,4 +1,4 @@
-import { type Locator, type Page, expect, test as base } from '@playwright/test';
+import { type BrowserContext, type Locator, type Page, expect, test as base } from '@playwright/test';
 
 // Every test fails on an uncaught error or anything logged as one.
 export const test = base.extend<{ errors: string[] }>({
@@ -113,4 +113,66 @@ export async function expectTotals(page: Page, benar: number, lewat: number, wak
   await expect(total(page, 'benar')).toHaveText(String(benar));
   await expect(total(page, 'lewat')).toHaveText(String(lewat));
   await expect(total(page, 'waktu-abis')).toHaveText(String(waktuAbis));
+}
+
+// What the page has stored under a key. The page must have opened its database already.
+export function stored(page: Page, key: string): Promise<unknown> {
+  return page.evaluate(
+    (name) =>
+      new Promise<unknown>((resolve, reject) => {
+        const opening = indexedDB.open('zaydan-games');
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const db = opening.result;
+          const reading = db.transaction('kv').objectStore('kv').get(name);
+          reading.onerror = () => reject(reading.error);
+          reading.onsuccess = () => {
+            db.close();
+            resolve(reading.result);
+          };
+        };
+      }),
+    key,
+  );
+}
+
+// Another page holds a store with a transaction that it keeps busy, so everything else on it waits for the release.
+export async function holdStore(context: BrowserContext, name: string): Promise<() => Promise<void>> {
+  const holder = await context.newPage();
+  await holder.goto('/');
+  await holder.evaluate(
+    (storeName) =>
+      new Promise<void>((resolve) => {
+        const opening = indexedDB.open('zaydan-games');
+        opening.onsuccess = () => {
+          const held = opening.result.transaction(storeName, 'readwrite').objectStore(storeName);
+          const keepBusy = () => {
+            if (Reflect.get(window, 'released')) return;
+            held.get('any').onsuccess = keepBusy;
+          };
+          held.get('any').onsuccess = () => {
+            keepBusy();
+            resolve();
+          };
+        };
+      }),
+    name,
+  );
+  return () => holder.evaluate(() => void Reflect.set(window, 'released', true));
+}
+
+export const deckBox = (page: Page, name: string | RegExp) => page.getByRole('checkbox', { name });
+export const newCard = (page: Page) => page.getByRole('textbox', { name: 'kartu baru', exact: true });
+export const cardCount = (page: Page, n: number) => page.getByText(`${n} kartu`, { exact: true });
+
+// From the setup to an editor that holds these cards, which are saved.
+export async function makeDeck(page: Page, cards: readonly string[]) {
+  await button(page, 'bikin deck').click();
+  for (const text of cards) {
+    await newCard(page).fill(text);
+    await newCard(page).press('Enter');
+    await expect(newCard(page)).toHaveValue('');
+  }
+  await expect(cardCount(page, cards.length)).toBeVisible();
+  await expect(page.getByText('kesimpen di perangkat ini')).toBeVisible();
 }
