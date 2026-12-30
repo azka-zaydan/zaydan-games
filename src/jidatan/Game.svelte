@@ -3,6 +3,7 @@
   import { randomId } from '../core/deck/random';
   import { LAST_ROUND_ID, isLastRound, keptRound, swapPick } from '../core/deck/round';
   import type { CardMedia, Deck } from '../core/deck/types';
+  import { uniqueCredits } from '../core/media/credit';
   import { mediaIds } from '../core/media/refs';
   import type { Credit } from '../core/media/types';
   import type { Flip } from '../core/play/stage';
@@ -209,15 +210,6 @@
     return () => {
       if (performance.now() - shownAt >= SETTLE_MS) run();
     };
-  }
-
-  /** The credits there are, each once: two cards can have copies of the same picture. */
-  function uniqueCredits(all: readonly (Credit | null)[]): Credit[] {
-    const bySource = new Map<string, Credit>();
-    for (const credit of all) {
-      if (credit !== null && !bySource.has(credit.source)) bySource.set(credit.source, credit);
-    }
-    return [...bySource.values()];
   }
 
   function isPlayable(id: string): boolean {

@@ -15,6 +15,7 @@ import {
   expectPhase,
   expectTotals,
   goOn,
+  holdStore,
   makeDeck,
   newCard,
   openNewDeck,
@@ -814,6 +815,57 @@ test.describe('on the stage', () => {
     });
   }
 
+  test('a photo shows again after main lagi', async ({ page }) => {
+    await makePictured(page);
+    await button(page, 'selesai').click();
+    await playFirst(page);
+    await expectSideBySide(page);
+    await answer(page);
+    await expectTotals(page, 1, 0, 0);
+    await button(page, 'main lagi').click();
+    await expectPhase(page, 'siap');
+    await stage(page).click();
+    expect(await passCountdown(page)).toBe('kucing');
+    await expectSideBySide(page);
+  });
+
+  test('a picture that is read too late does not show on the next card', async ({ page, context }) => {
+    const widths: Record<string, number> = { kucing: 60, anjing: 30 };
+    await openSetup(page);
+    await openNewDeck(page);
+    for (const [text, width] of Object.entries(widths)) {
+      await newCard(page).fill(text);
+      await pickShown(page, draftForm(page), await jpeg(width, 30));
+      await button(page, 'tambah').click();
+      await expect(draftForm(page).locator('img')).toHaveCount(0);
+    }
+    await expect(page.getByText('kesimpen di perangkat ini')).toBeVisible();
+    await button(page, 'selesai').click();
+
+    const release = await holdStore(context, STORES.media);
+    const first = await playFirst(page);
+    await expect(page.locator('img')).toHaveCount(0);
+    await answer(page);
+    const second = await passCover(page);
+    expect(second).not.toBe(first);
+    await expect(page.locator('img')).toHaveCount(0);
+
+    // Every picture that is on the stage from here on, for however short a time.
+    await page.evaluate(() => {
+      const shown = new Set<string>();
+      Reflect.set(window, 'shown', shown);
+      new MutationObserver(() => {
+        for (const { src } of document.images) shown.add(src);
+      }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] });
+    });
+    await release();
+    const picture = stage(page).locator('img');
+    await expectDrawn(picture);
+    expect(await picture.evaluate((img) => (img instanceof HTMLImageElement ? img.naturalWidth : 0))).toBe(widths[second]);
+    const shown = await page.evaluate(() => [...(Reflect.get(window, 'shown') as Set<string>)]);
+    expect(shown).toEqual([await picture.getAttribute('src')]);
+  });
+
   test('a photo shows offline after a reload', async ({ page, context }) => {
     await makePictured(page);
     await button(page, 'selesai').click();
@@ -1148,8 +1200,8 @@ wikiTest.describe('a picture from Wikipedia', () => {
       const first = await playFirst(page);
       await expectSideBySide(page);
       await answer(page);
-      const second = await passCover(page);
-      await expectSideBySide(page);
+      await expectPhase(page, 'jeda');
+      const second = first === 'satu' ? 'dua' : 'satu';
       await button(page, 'udahan').click();
       await expectTotals(page, 1, 0, 0);
 
@@ -1169,6 +1221,19 @@ wikiTest.describe('a picture from Wikipedia', () => {
       await button(page, 'udahan').click();
       await expectTotals(page, 0, 0, 0);
       await expect(credits(page)).toHaveCount(0);
+    });
+
+    wikiTest('the picture that was on screen when the session ended is credited', async ({ page }) => {
+      await openSetup(page);
+      await openNewDeck(page);
+      await addFound(page, 'satu', 'Rendang');
+      await button(page, 'selesai').click();
+      await playFirst(page);
+      await expectSideBySide(page);
+      await button(page, 'udahan').click();
+      await expectTotals(page, 0, 0, 0);
+      await expectCredit(credits(page));
+      await expect(credits(page).getByRole('listitem')).toHaveCount(1);
     });
 
     wikiTest('the same picture on two cards is credited once', async ({ page }) => {

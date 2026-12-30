@@ -20,6 +20,7 @@ const pile = [card('a'), card('b'), card('c')];
 
 const lanjut = (now: number): SessionEvent => ({ type: 'lanjut', now });
 const tick = (now: number): SessionEvent => ({ type: 'tick', now });
+const udahan = (now: number): SessionEvent => ({ type: 'udahan', now });
 
 const run = (state: SessionState, ...events: SessionEvent[]) =>
   events.reduce((current, event) => step(current, event).state, state);
@@ -185,11 +186,35 @@ describe('shownMedia', () => {
     expect(shownMedia(state)).toEqual([photo('a'), preset('x/y.webp'), gif('a'), gif('b')]);
   });
 
-  it('leaves out the card in play until it has a result', () => {
+  it('leaves out the card in play until it has a result or the session is over', () => {
     const state = playedToLast(photo('a'), photo('b'));
     expect(shownMedia(state)).toEqual([photo('a')]);
     const answered = run(state, { type: 'lewat', now: 50_000, source: 'button' });
     expect(shownMedia(answered)).toEqual([photo('a'), photo('b')]);
+    expect(shownMedia(run(state, udahan(50_000)))).toEqual([photo('a'), photo('b')]);
+  });
+
+  it('lists a card that was put away and never came back once the session is over', () => {
+    const away = run(playedToLast(photo('a'), photo('b')), { type: 'hidden', now: 50_000 });
+    expect(away.phase.name).toBe('siap');
+    expect(shownMedia(away)).toEqual([photo('a')]);
+    expect(shownMedia(run(away, udahan(51_000)))).toEqual([photo('a'), photo('b')]);
+  });
+
+  it('leaves out a card that never showed when the session is over', () => {
+    const cards = [{ ...card('0'), media: photo('a') }, { ...card('1'), media: photo('b') }];
+    const ready = createSession(cards, base, 0);
+    expect(shownMedia(run(ready, udahan(500)))).toEqual([]);
+    expect(shownMedia(run(ready, lanjut(1000), udahan(2000)))).toEqual([]);
+    const covered = run(ready, lanjut(1000), tick(4000), { type: 'benar', now: 5000, source: 'button' }, tick(5800));
+    expect(covered.phase.name).toBe('jeda');
+    expect(shownMedia(run(covered, udahan(6000)))).toEqual([photo('a')]);
+  });
+
+  it('lists a card once that was answered just before the session ended', () => {
+    const flash = run(playedToLast(photo('a')), { type: 'benar', now: 50_000, source: 'button' }, udahan(50_100));
+    expect(flash.phase.name).toBe('rekap');
+    expect(shownMedia(flash)).toEqual([photo('a')]);
   });
 });
 

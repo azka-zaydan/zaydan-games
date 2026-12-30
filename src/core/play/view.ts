@@ -46,13 +46,19 @@ export function unseenCount(session: SessionState): number {
   return unguessed(session).length - missed;
 }
 
-/** The media of the cards that came up, each once, in the order they came up. */
+/**
+ * The media of the cards that came up, each once, in the order they came up. The card in play joins them when the
+ * session is over: everyone has seen it by then, whether it got a result or not.
+ */
 export function shownMedia(session: SessionState): CardMedia[] {
   const shown = new Map<string, CardMedia>();
-  for (const { card } of session.results) {
-    if (!card.media) continue;
-    const key = pictureKey(card.media);
-    if (!shown.has(key)) shown.set(key, card.media);
+  const media = session.results.map((result) => result.card.media);
+  // `current` is only ever set by showing the card.
+  if (session.phase.name === 'rekap') media.push(session.current?.media);
+  for (const one of media) {
+    if (!one) continue;
+    const key = pictureKey(one);
+    if (!shown.has(key)) shown.set(key, one);
   }
   return [...shown.values()];
 }
