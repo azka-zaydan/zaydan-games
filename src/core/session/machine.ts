@@ -17,6 +17,7 @@ export const KILAS_MS = 800;
 export const POSE_HOLD_MS = 600;
 export const JEDA_AFTER_NEUTRAL_MS = 1500;
 export const JEDA_NO_SENSOR_MS = 3000;
+export const JEDA_UPRIGHT_MS = 3000; // upright this long without a break: the holder's posture has changed
 export const LAST_TICKS = 10;
 
 export interface Sense {
@@ -30,7 +31,14 @@ export type Phase =
   | { name: 'hitung'; endsAt: number }
   | { name: 'kartu'; endsAt: number | null }
   | { name: 'kilas'; outcome: Outcome; via: InputSource | 'timer'; endsAt: number }
-  | { name: 'jeda'; wait: 'neutral' | 'pose' | 'time'; since: number; endsAt: number | null }
+  | { name: 'jeda'; wait: 'time'; since: number; endsAt: number }
+  | {
+      name: 'jeda';
+      wait: 'neutral' | 'pose';
+      since: number;
+      uprightSince: number | null; // not before `since`; null while the phone is not upright
+      endsAt: number | null;
+    }
   | { name: 'jawaban' }
   | { name: 'rekap' };
 
@@ -208,13 +216,13 @@ function inJeda(state: SessionState, phase: PhaseOf<'jeda'>, event: PhaseEvent):
   const { now } = event;
   switch (event.type) {
     case 'lanjut':
-      return only(showCard(state, now));
+      return endJeda(state, phase, now);
     case 'tick':
       if (phase.endsAt !== null && now >= phase.endsAt) return endJeda(state, phase, now);
       return checkJedaPose(state, phase, now);
     case 'sense':
-      if (!state.sense.sensor && phase.wait !== 'time' && phase.endsAt === null) {
-        return only({ ...state, phase: { ...phase, wait: 'time', endsAt: now + JEDA_NO_SENSOR_MS } });
+      if (!state.sense.sensor && phase.endsAt === null) {
+        return only({ ...state, phase: timedJeda(phase.since, now) });
       }
       return checkJedaPose(state, phase, now);
     case 'hidden':
@@ -300,9 +308,8 @@ function afterFlash(state: SessionState, flash: PhaseOf<'kilas'>, now: number, p
 function startJeda(state: SessionState, via: InputSource | 'timer', now: number): PhaseOf<'jeda'> {
   const { sense, posedThisCard } = state;
   // A device that lies or stands on a table never takes the pose, so waiting for it would not end.
-  if (!sense.sensor || !posedThisCard) {
-    return { name: 'jeda', wait: 'time', since: now, endsAt: now + JEDA_NO_SENSOR_MS };
-  }
+  if (!sense.sensor || !posedThisCard) return timedJeda(now, now);
+  const uprightSince = sense.upright ? now : null;
   switch (via) {
     case 'tilt':
     case 'timer':
@@ -310,38 +317,44 @@ function startJeda(state: SessionState, via: InputSource | 'timer', now: number)
         name: 'jeda',
         wait: 'neutral',
         since: now,
-        endsAt: sense.nearNeutral ? now + JEDA_AFTER_NEUTRAL_MS : null,
+        uprightSince,
+        endsAt: isPosed(state) ? now + JEDA_AFTER_NEUTRAL_MS : null,
       };
     case 'button':
     case 'key':
-      return { name: 'jeda', wait: 'pose', since: now, endsAt: null };
+      return { name: 'jeda', wait: 'pose', since: now, uprightSince, endsAt: null };
     default:
       return unhandled(via);
   }
 }
 
-// What the cover waited for has happened. A phone that is back on the forehead is measured again, since
-// neutral drifts over a long turn; time that merely passed says nothing about where the phone is.
+function timedJeda(since: number, now: number): PhaseOf<'jeda'> {
+  return { name: 'jeda', wait: 'time', since, endsAt: now + JEDA_NO_SENSOR_MS };
+}
+
+// Every cover ends here. A phone that is upright by then is measured again, since neutral drifts over a long
+// turn and moves when the holder does; a cover that only waits for time says nothing about where the phone is.
 function endJeda(state: SessionState, phase: PhaseOf<'jeda'>, now: number): StepResult {
-  return { state: showCard(state, now), effects: phase.wait === 'time' ? [] : [{ type: 'calibrate' }] };
+  const measures = phase.wait !== 'time' && state.sense.upright;
+  return { state: showCard(state, now), effects: measures ? [{ type: 'calibrate' }] : [] };
 }
 
 function checkJedaPose(state: SessionState, phase: PhaseOf<'jeda'>, now: number): StepResult {
-  switch (phase.wait) {
-    case 'pose':
-      return poseHeld(state, phase.since, now) ? endJeda(state, phase, now) : only(state);
-    case 'neutral': {
-      // Without a sensor nothing can restart the time, so what is left of it runs out.
-      if (!state.sense.sensor) return only(state);
-      // Away from neutral the friends may not be the ones who see the screen, so the time starts over.
-      const endsAt = state.sense.nearNeutral ? (phase.endsAt ?? now + JEDA_AFTER_NEUTRAL_MS) : null;
-      return only(endsAt === phase.endsAt ? state : { ...state, phase: { ...phase, endsAt } });
-    }
-    case 'time':
-      return only(state);
-    default:
-      return unhandled(phase.wait);
+  if (phase.wait === 'time') return only(state);
+  const { sensor, upright } = state.sense;
+  const uprightSince = upright ? (phase.uprightSince ?? now) : null;
+  const isUprightLong = uprightSince !== null && now - uprightSince >= JEDA_UPRIGHT_MS;
+  if (isUprightLong || (phase.wait === 'pose' && poseHeld(state, phase.since, now))) {
+    return endJeda(state, phase, now);
   }
+  let { endsAt } = phase;
+  // Without a sensor nothing can restart the time near neutral, so what is left of it runs out.
+  if (phase.wait === 'neutral' && sensor) {
+    // Away from neutral the friends may not be the ones who see the screen, so the time starts over.
+    endsAt = isPosed(state) ? (endsAt ?? now + JEDA_AFTER_NEUTRAL_MS) : null;
+  }
+  const isSame = uprightSince === phase.uprightSince && endsAt === phase.endsAt;
+  return only(isSame ? state : { ...state, phase: { ...phase, uprightSince, endsAt } });
 }
 
 function passTurn(state: SessionState, now: number): SessionState {

@@ -371,6 +371,26 @@ describe('whole sessions', () => {
     expect(Math.abs(run.state.tilt.neutral - 2)).toBeLessThan(1);
   });
 
+  it('a holder who leans back gets the next card and a new neutral', () => {
+    let run = drive(begin(), keys([0, 10], [4000, 10]));
+    run = drive(run, keys([4000, 10], [4180, -45], [4380, -45]));
+    const flash = phase(run);
+    if (flash.name !== 'kilas') throw new Error(`no flash in ${flash.name}`);
+    const fired = flash.endsAt - KILAS_MS;
+
+    // The head comes back 20 degrees further than before: upright, but not near the old neutral.
+    const shownBy = fired + KILAS_MS + 3000 + 100;
+    run = drive(run, keys([4380, -45], [4680, 30], [shownBy, 30]));
+    expect(run.phases).toEqual(['siap', 'hitung', 'kartu', 'kilas', 'jeda', 'kartu']);
+    expect(current(run)).toBe('b');
+    expect(Math.abs(run.state.tilt.neutral - 30)).toBeLessThan(1);
+
+    // Far enough from the old neutral to be a lewat, but not from the new one.
+    run = drive(run, keys([shownBy, 30], [shownBy + 200, 42], [shownBy + 700, 42]));
+    expect(phase(run).name).toBe('kartu');
+    expect(outcomes(run)).toEqual(['benar']);
+  });
+
   it('the same through gravity readings with the inverted sign (57.2 Hz, neutral 8.9)', () => {
     const inverted = (tilt: number) => {
       const [x, y, z] = landscapeUp(tilt);

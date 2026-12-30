@@ -52,9 +52,9 @@ const keys = (cards: readonly PileCard[]) => cards.map((c) => c.key);
 // The first card is dealt at 3000, so with the base config its timer ends at 63000.
 const inKartu = (pile: PileCard[], config = base, initial?: Sense): SessionState =>
   after(createSession(pile, config, 0), ...(initial ? [sense(initial, 0)] : []), lanjut(0), tick(3000));
-// Passed by tilt with the phone still tilted: jeda starts at 5800 and waits for neutral.
+// Passed by tilt with the phone still tilted far back: jeda starts at 5800 and waits for neutral.
 const inJeda = (): SessionState =>
-  after(inKartu([a, b], base, ON), sense(TILTED, 4900), lewat('tilt', 5000), tick(5800));
+  after(inKartu([a, b], base, ON), sense(LOWERED, 4900), lewat('tilt', 5000), tick(5800));
 const inJawaban = (pile = [a, b]): SessionState => after(inKartu(pile, showAnswer), benar('tilt', 5000), tick(5800));
 
 const x = card('x', ['Budi']);
@@ -209,7 +209,7 @@ it('ends the session after lewat on the last card', () => {
 });
 it('waits 1.5 s in jeda after a tilt when the phone is near neutral', () => {
   const jeda = after(inKartu([a, b], base, ON), lewat('tilt', 5000), tick(5800));
-  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, endsAt: 7300 });
+  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, uprightSince: 5800, endsAt: 7300 });
   expect(jeda.current).toBeNull();
   const before = after(jeda, tick(7299));
   expect(before.phase.name).toBe('jeda');
@@ -219,25 +219,25 @@ it('waits 1.5 s in jeda after a tilt when the phone is near neutral', () => {
 });
 it('waits for neutral first in jeda if the phone is still tilted', () => {
   const jeda = inJeda();
-  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, endsAt: null });
+  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, uprightSince: null, endsAt: null });
   const tilted = after(jeda, tick(9000));
-  expect(tilted.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, endsAt: null });
+  expect(tilted.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, uprightSince: null, endsAt: null });
   const neutral = after(tilted, sense(ON, 9000));
-  expect(neutral.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, endsAt: 10500 });
+  expect(neutral.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, uprightSince: 9000, endsAt: 10500 });
   const before = after(neutral, tick(10499));
   expect(before.phase.name).toBe('jeda');
   expect(after(before, tick(10500)).phase.name).toBe('kartu');
 });
 it('starts the 1.5 s over when the phone leaves neutral during jeda', () => {
   const jeda = after(inKartu([a, b], base, ON), lewat('tilt', 5000), tick(5800));
-  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, endsAt: 7300 });
-  const lowered = after(jeda, sense(TILTED, 6500));
-  expect(lowered.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, endsAt: null });
+  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, uprightSince: 5800, endsAt: 7300 });
+  const lowered = after(jeda, sense(LOWERED, 6500));
+  expect(lowered.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, uprightSince: null, endsAt: null });
   const waiting = after(lowered, tick(7300), tick(9000));
-  expect(waiting.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, endsAt: null });
+  expect(waiting.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, uprightSince: null, endsAt: null });
   expect(after(waiting, lanjut(9000)).current).toEqual(b);
   const raised = after(waiting, sense(ON, 9000));
-  expect(raised.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, endsAt: 10500 });
+  expect(raised.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, uprightSince: 9000, endsAt: 10500 });
   const before = after(raised, tick(10499));
   expect(before.phase.name).toBe('jeda');
   const next = after(before, tick(10500));
@@ -246,12 +246,12 @@ it('starts the 1.5 s over when the phone leaves neutral during jeda', () => {
 });
 it('lets the 1.5 s run out when the sensor stops during it', () => {
   const jeda = after(inKartu([a, b], base, ON), lewat('tilt', 5000), tick(5800), sense(OFF, 6500));
-  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, endsAt: 7300 });
+  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, uprightSince: null, endsAt: 7300 });
   expect(after(jeda, tick(7300)).current).toEqual(b);
 });
 it('waits for the forehead pose in jeda after a button', () => {
   const jeda = after(inKartu([a, b], base, ON), sense(LOWERED, 4900), lewat('button', 5000), tick(5800));
-  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'pose', since: 5800, endsAt: null });
+  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'pose', since: 5800, uprightSince: null, endsAt: null });
   const lowered = after(jeda, tick(6900));
   expect(lowered.phase.name).toBe('jeda');
   const raised = after(lowered, sense(ON, 7000), tick(7599));
@@ -312,7 +312,7 @@ it('shows the card at once on a tap during jeda', () => {
 });
 it('goes on to the next card by itself after benar by tilt, and asks for a new neutral', () => {
   const jeda = after(inKartu([a, b], base, ON), benar('tilt', 5000), tick(5800));
-  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, endsAt: 7300 });
+  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, uprightSince: 5800, endsAt: 7300 });
   const before = after(jeda, tick(7299));
   expect(before.phase.name).toBe('jeda');
   const { state, effects } = run(before, [tick(7300)]);
@@ -322,7 +322,7 @@ it('goes on to the next card by itself after benar by tilt, and asks for a new n
 });
 it('goes on to the next card by itself after waktu abis, and asks for a new neutral', () => {
   const jeda = after(inKartu([a, b], base, ON), tick(63000), tick(63800));
-  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 63800, endsAt: 65300 });
+  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 63800, uprightSince: 63800, endsAt: 65300 });
   const { state, effects } = run(jeda, [tick(65300)]);
   expect(state.phase).toEqual({ name: 'kartu', endsAt: 125300 });
   expect(state.current).toEqual(b);
@@ -330,7 +330,7 @@ it('goes on to the next card by itself after waktu abis, and asks for a new neut
 });
 it('goes on after benar by button once the pose is held for 0.6 s, and asks for a new neutral', () => {
   const jeda = after(inKartu([a, b], base, ON), sense(LOWERED, 4900), benar('button', 5000), tick(5800));
-  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'pose', since: 5800, endsAt: null });
+  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'pose', since: 5800, uprightSince: null, endsAt: null });
   const raised = after(jeda, sense(ON, 7000), tick(7599));
   expect(raised.phase.name).toBe('jeda');
   // Whichever comes first once the time is up, a tick or a reading, ends the cover the same way.
@@ -341,13 +341,81 @@ it('goes on after benar by button once the pose is held for 0.6 s, and asks for 
     expect(effects).toEqual([{ type: 'calibrate' }]);
   }
 });
-it('does not ask for a new neutral when jeda is ended by lanjut', () => {
-  const kartu = inKartu([a, b], base, ON);
+it('asks for a new neutral when jeda is ended by lanjut with the phone upright', () => {
+  for (const reading of [ON, TILTED]) {
+    for (const source of ['tilt', 'button'] as const) {
+      const jeda = after(inKartu([a, b], base, ON), sense(reading, 4900), benar(source, 5000), tick(5800));
+      const { state, effects } = run(jeda, [lanjut(6000)]);
+      expect(state.phase.name).toBe('kartu');
+      expect(state.current).toEqual(b);
+      expect(effects).toEqual([{ type: 'calibrate' }]);
+    }
+  }
+});
+it('does not ask for a new neutral when jeda is ended by lanjut with the phone not upright', () => {
   for (const source of ['tilt', 'button'] as const) {
-    const { state, effects } = run(after(kartu, benar(source, 5000), tick(5800)), [lanjut(6000)]);
-    expect(state.phase.name).toBe('kartu');
+    const jeda = after(inKartu([a, b], base, ON), sense(LOWERED, 4900), benar(source, 5000), tick(5800));
+    const { state, effects } = run(jeda, [lanjut(6000)]);
     expect(state.current).toEqual(b);
     expect(effects).toEqual([]);
+  }
+});
+it('does not ask for a new neutral when lanjut ends a jeda that waits for time, upright or not', () => {
+  for (const reading of [OFF, LOWERED, TILTED]) {
+    const jeda = after(inKartu([a, b], base, LOWERED), benar('button', 5000), tick(5800), sense(reading, 5900));
+    expect(jeda.phase).toMatchObject({ name: 'jeda', wait: 'time' });
+    const { state, effects } = run(jeda, [lanjut(6000)]);
+    expect(state.current).toEqual(b);
+    expect(effects).toEqual([]);
+  }
+});
+it.each([
+  ['neutral', 'tilt'],
+  ['pose', 'button'],
+] as const)('ends a %s wait after 3 s upright away from neutral, and asks for a new one', (wait, source) => {
+  const jeda = after(inKartu([a, b], base, ON), sense(TILTED, 4900), benar(source, 5000), tick(5800));
+  expect(jeda.phase).toMatchObject({ name: 'jeda', wait });
+  const before = after(jeda, tick(8799));
+  expect(before.phase.name).toBe('jeda');
+  for (const event of [tick(8800), sense(TILTED, 8800)]) {
+    const { state, effects } = run(before, [event]);
+    expect(state.phase).toEqual({ name: 'kartu', endsAt: 68800 });
+    expect(state.current).toEqual(b);
+    expect(effects).toEqual([{ type: 'calibrate' }]);
+  }
+});
+it('starts the 3 s upright over when the phone leaves upright during jeda', () => {
+  for (const source of ['tilt', 'button'] as const) {
+    const jeda = after(inKartu([a, b], base, ON), sense(TILTED, 4900), benar(source, 5000), tick(5800));
+    const back = after(jeda, sense(LOWERED, 7800), tick(8800), sense(TILTED, 9000), tick(11999));
+    expect(back.phase.name).toBe('jeda');
+    const { state, effects } = run(back, [tick(12000)]);
+    expect(state.current).toEqual(b);
+    expect(effects).toEqual([{ type: 'calibrate' }]);
+  }
+});
+it('starts the 3 s upright over when the sensor stops for a moment during jeda', () => {
+  const jeda = after(inKartu([a, b], base, ON), benar('tilt', 5000), tick(5800), sense(OFF, 6500));
+  const back = after(jeda, sense(TILTED, 7000), tick(9999));
+  expect(back.phase.name).toBe('jeda');
+  expect(after(back, tick(10000)).current).toEqual(b);
+});
+it('does not count time near neutral while the phone is not upright', () => {
+  const sideways: Sense = { ...ON, upright: false };
+  const jeda = after(inKartu([a, b], base, ON), sense(sideways, 4900), benar('tilt', 5000), tick(5800));
+  const waiting = after(jeda, tick(7300), sense(sideways, 7400), tick(9000));
+  expect(waiting.phase.name).toBe('jeda');
+  const raised = after(waiting, sense(ON, 10000), tick(11499));
+  expect(raised.phase.name).toBe('jeda');
+  expect(after(raised, tick(11500)).current).toEqual(b);
+});
+it('returns the same state in jeda when nothing changed', () => {
+  for (const reading of [ON, TILTED, LOWERED]) {
+    for (const source of ['tilt', 'button'] as const) {
+      const jeda = after(inKartu([a, b], base, ON), sense(reading, 4900), benar(source, 5000), tick(5800));
+      expect(step(jeda, tick(6000)).state).toBe(jeda);
+      expect(step(jeda, sense({ ...reading }, 6000)).state).toBe(jeda);
+    }
   }
 });
 it('does not ask for a new neutral when jeda runs out without a sensor', () => {
@@ -358,10 +426,10 @@ it('does not ask for a new neutral when jeda runs out without a sensor', () => {
   expect(state.current).toEqual(b);
   expect(effects).toEqual([]);
 });
-it('stays in jeda for as long as the phone does not come near neutral', () => {
-  const jeda = after(inKartu([a, b], base, ON), sense(TILTED, 4900), benar('tilt', 5000), tick(5800));
+it('stays in jeda for as long as the phone is neither near neutral nor upright', () => {
+  const jeda = after(inKartu([a, b], base, ON), sense(LOWERED, 4900), benar('tilt', 5000), tick(5800));
   const state = after(jeda, ...Array.from({ length: 240 }, (_, i) => tick(6050 + i * 250)));
-  expect(state.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, endsAt: null });
+  expect(state.phase).toEqual({ name: 'jeda', wait: 'neutral', since: 5800, uprightSince: null, endsAt: null });
 });
 it('goes from the benar flash straight to the next card with jeda off', () => {
   const flash = after(inKartu([a, b], { ...base, jeda: false }, ON), benar('tilt', 5000));
@@ -538,7 +606,7 @@ it('does not take a repeated upright reading for a new pose', () => {
 it('counts the pose from the start of jeda when it was forgotten but never left', () => {
   const kartu = after(inKartu([a, b], base, ON), hidden(20000), lanjut(30000), tick(33000));
   const jeda = after(kartu, lewat('key', 35000), tick(35800));
-  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'pose', since: 35800, endsAt: null });
+  expect(jeda.phase).toEqual({ name: 'jeda', wait: 'pose', since: 35800, uprightSince: 35800, endsAt: null });
   const before = after(jeda, tick(36399));
   expect(before.phase.name).toBe('jeda');
   const state = after(before, tick(36400));
@@ -578,12 +646,12 @@ it('keeps a pose that is near neutral when the neutral is measured', () => {
 });
 it('does not take a lowered but upright phone for a forehead in jeda', () => {
   const lowered = after(inKartu([a, b], base, ON), sense(TILTED, 4000), lewat('button', 5000), tick(5800));
-  expect(lowered.phase).toEqual({ name: 'jeda', wait: 'pose', since: 5800, endsAt: null });
-  const waiting = after(lowered, ...Array.from({ length: 100 }, (_, i) => tick(5900 + i * 100)));
+  expect(lowered.phase).toEqual({ name: 'jeda', wait: 'pose', since: 5800, uprightSince: 5800, endsAt: null });
+  const waiting = after(lowered, ...Array.from({ length: 20 }, (_, i) => tick(5900 + i * 100)));
   expect(waiting.phase.name).toBe('jeda');
-  const raised = after(waiting, sense(ON, 16000), tick(16599));
+  const raised = after(waiting, sense(ON, 8000), tick(8599));
   expect(raised.phase.name).toBe('jeda');
-  const next = after(raised, tick(16600));
+  const next = after(raised, tick(8600));
   expect(next.phase.name).toBe('kartu');
   expect(next.current).toEqual(b);
 });
