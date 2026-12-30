@@ -2,16 +2,18 @@
   import { onMount } from 'svelte';
   import { unseenCount } from '../core/play/view';
   import { unguessed, type SessionState } from '../core/session/machine';
-  import { tally } from '../core/session/results';
+  import { scoreboard, tally, type Outcome } from '../core/session/results';
   import { t } from '../i18n';
 
   interface Props {
     session: SessionState;
+    writing: boolean; // players with names write cards of their own
     onagain: (which: 'all' | 'unguessed') => void;
+    onnewcards: () => void;
     onback: () => void;
   }
 
-  const { session, onagain, onback }: Props = $props();
+  const { session, writing, onagain, onnewcards, onback }: Props = $props();
 
   let title: HTMLElement;
 
@@ -26,9 +28,17 @@
       { outcome: 'waktu-abis', count: waktuAbis },
     ] as const;
   });
+  const players = $derived(session.config.players);
+  const scores = $derived(scoreboard(session.results, players));
   const unseen = $derived(unseenCount(session));
   const hasUnguessed = $derived(unguessed(session).length > 0);
 </script>
+
+{#snippet outcomeWord(outcome: Outcome)}
+  <span class={['shrink-0 font-mono text-sm', outcome === 'benar' ? 'font-bold text-cobalt' : 'text-muted']}>
+    {t(`rekap.${outcome}`)}
+  </span>
+{/snippet}
 
 <main class="page-gutter mx-auto flex w-full max-w-[46rem] flex-1 flex-col pt-6 roomy:pt-16">
   <h1
@@ -48,17 +58,48 @@
     {/each}
   </dl>
 
+  {#if players.length > 0}
+    <section class="mt-10">
+      <h2 id="scores" class="mb-2 font-mono text-sm text-muted">{t('rekap.scores')}</h2>
+      <ol role="list" aria-labelledby="scores" class="border-b border-hairline">
+        {#each scores as { player, tally: score } (player)}
+          <li class="flex items-baseline justify-between gap-6 border-t border-hairline py-3">
+            <span class="min-w-0 font-display text-xl leading-snug font-medium wrap-anywhere">{player}</span>
+            <span class="flex shrink-0 flex-col items-end gap-1 font-mono text-sm">
+              <span>{t('rekap.score', { n: score.benar })}</span>
+              {#if score.lewat > 0 || score.waktuAbis > 0}
+                <span class="flex flex-col items-end gap-x-4 gap-y-1 text-muted sm:flex-row">
+                  {#if score.lewat > 0}
+                    <span>{t('rekap.score.lewat', { n: score.lewat })}</span>
+                  {/if}
+                  {#if score.waktuAbis > 0}
+                    <span>{t('rekap.score.waktu-abis', { n: score.waktuAbis })}</span>
+                  {/if}
+                </span>
+              {/if}
+            </span>
+          </li>
+        {/each}
+      </ol>
+    </section>
+  {/if}
+
   <div class="mt-10 mb-8">
     {#if session.results.length === 0}
       <p class="text-lg text-muted">{t('rekap.none')}</p>
     {:else}
       <ol role="list" class="border-b border-hairline">
-        {#each session.results as { card, outcome }, index (index)}
+        {#each session.results as { card, outcome, player }, index (index)}
           <li class="flex items-baseline justify-between gap-6 border-t border-hairline py-3">
             <span class="min-w-0 font-display text-xl leading-snug font-medium wrap-anywhere">{card.text}</span>
-            <span class={['shrink-0 font-mono text-sm', outcome === 'benar' ? 'font-bold text-cobalt' : 'text-muted']}>
-              {t(`rekap.${outcome}`)}
-            </span>
+            {#if player === null}
+              {@render outcomeWord(outcome)}
+            {:else}
+              <span class="flex max-w-1/2 shrink-0 flex-col items-end gap-x-4 sm:flex-row sm:items-baseline">
+                <span class="text-right font-mono text-sm wrap-anywhere text-muted">{player}</span>
+                {@render outcomeWord(outcome)}
+              </span>
+            {/if}
           </li>
         {/each}
       </ol>
@@ -85,6 +126,15 @@
         onclick={() => onagain('unguessed')}
       >
         {t('rekap.unguessed')}
+      </button>
+    {/if}
+    {#if players.length > 0 && writing}
+      <button
+        type="button"
+        class="min-h-12 cursor-pointer rounded-md border border-ink px-3 sm:px-4 font-mono text-sm hover:bg-ink hover:text-paper"
+        onclick={onnewcards}
+      >
+        {t('rekap.newCards')}
       </button>
     {/if}
     <button

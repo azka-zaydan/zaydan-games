@@ -202,6 +202,13 @@
     writing = false;
   }
 
+  /** From the recap to a fresh round of secret cards; giving that up leads to the names. */
+  function writeAgain(): void {
+    naming = true;
+    writing = true;
+    runtime.close();
+  }
+
   // Must reach the runtime inside the tap itself: browsers only unlock sensors and sound there.
   function start(): void {
     const session = written === null ? pickedDecks : [...pickedDecks, written];
@@ -273,7 +280,13 @@
     }}
   />
 {:else if screen === 'rekap'}
-  <Rekap session={play.session} onagain={(which) => void runtime.again(which)} onback={() => runtime.close()} />
+  <Rekap
+    session={play.session}
+    writing={settings.cardsEach !== 0}
+    onagain={(which) => void runtime.again(which)}
+    onnewcards={writeAgain}
+    onback={() => runtime.close()}
+  />
 {:else}
   <Stage
     {play}
