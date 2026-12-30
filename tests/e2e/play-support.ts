@@ -59,7 +59,7 @@ export const card = (page: Page) => page.locator('[data-card]');
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
 // Presses the main button of a screen that has just come up, once it listens.
-export async function goOn(page: Page, name: 'mulai' | 'lanjut') {
+export async function goOn(page: Page, name: 'mulai' | 'lanjut' | 'oke') {
   await expect(button(page, name)).toBeVisible();
   await page.clock.runFor(SETTLE);
   await button(page, name).click();
@@ -138,6 +138,25 @@ export async function denySensors(page: Page) {
       Reflect.set(window, name, type);
     }
   });
+}
+
+// Call before the page is opened. The question about the sensors stays open until the returned function allows them.
+export async function holdSensors(page: Page): Promise<() => Promise<void>> {
+  await page.addInitScript(() => {
+    const answer = new Promise((resolve) => Reflect.set(window, 'allow', () => resolve('granted')));
+    for (const name of ['DeviceOrientationEvent', 'DeviceMotionEvent']) {
+      const type = Reflect.get(window, name) ?? class extends Event {};
+      Reflect.set(type, 'requestPermission', () => {
+        Reflect.set(window, 'asked', true);
+        return answer;
+      });
+      Reflect.set(window, name, type);
+    }
+  });
+  return async () => {
+    expect(await page.evaluate(() => Reflect.get(window, 'asked'))).toBe(true);
+    await page.evaluate(() => Reflect.get(window, 'allow')());
+  };
 }
 
 export async function pickAndStart(page: Page) {

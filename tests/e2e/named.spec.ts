@@ -15,6 +15,7 @@ import {
   expectPhase,
   expectTotals,
   goOn,
+  holdSensors,
   holdStore,
   namedSwitch,
   openPlayers,
@@ -652,24 +653,13 @@ test.describe('secret cards', () => {
   });
 
   test('batal also calls off a start that waits for the sensors', async ({ page }) => {
-    await page.addInitScript(() => {
-      const answer = new Promise((resolve) => Reflect.set(window, 'allow', () => resolve('granted')));
-      for (const name of ['DeviceOrientationEvent', 'DeviceMotionEvent']) {
-        const type = Reflect.get(window, name) ?? class extends Event {};
-        Reflect.set(type, 'requestPermission', () => {
-          Reflect.set(window, 'asked', true);
-          return answer;
-        });
-        Reflect.set(window, name, type);
-      }
-    });
+    const allow = await holdSensors(page);
     await openEntry(page);
     await writeCards(page, 'Ani', ANI);
     await writeCards(page, 'Budi', BUDI);
     await goOn(page, 'mulai');
-    expect(await page.evaluate(() => Reflect.get(window, 'asked'))).toBe(true);
     await button(page, 'batal').click();
-    await page.evaluate(() => Reflect.get(window, 'allow')());
+    await allow();
     await page.clock.runFor(FRAMES);
     await expect(heading(page)).toHaveText('siapa aja yang main');
     await expect(stage(page)).toHaveCount(0);

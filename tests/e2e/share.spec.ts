@@ -11,17 +11,22 @@ import { DB_NAME, STORES } from '../../src/data/db';
 import { PRESETS } from '../../src/presets';
 import klipyItems from './fixtures/klipy-items.json' with { type: 'json' };
 import {
+  SETTLE,
   addPhotoCard,
+  addPlayers,
   button,
   cardCount,
+  cardsChoice,
   deckBox,
   expectPhase,
   goOn,
+  holdSensors,
   holdStore,
   makeDeck,
   newCard,
   noise,
   openNewDeck,
+  openPlayers,
   openSetup,
   refuseDeckSaves,
   stored,
@@ -603,7 +608,7 @@ test.describe('taking a deck in', () => {
     await expect(page.getByText(/gak keambil/)).toHaveCount(0);
     await expect(button(page, 'oke')).toBeFocused();
     await expectNoCards(page);
-    await button(page, 'oke').click();
+    await goOn(page, 'oke');
     await expect(setup(page)).toBeFocused();
     await expect(deckBox(page, 'deck 1 Jan 2026')).toBeChecked();
     const [deck] = await decksOf(page);
@@ -681,11 +686,11 @@ test.describe('taking a deck in', () => {
     const fragment = await fragmentOf(PLAIN);
     await openLink(page, fragment);
     await button(page, 'simpen deck ini').click();
-    await button(page, 'oke').click();
+    await goOn(page, 'oke');
     await setHash(page, fragment);
     await button(page, 'simpen deck ini').click();
     await expect(line(page, `kesimpen sebagai "${NAME} (2)".`)).toBeVisible();
-    await button(page, 'oke').click();
+    await goOn(page, 'oke');
     await expect(deckBox(page, NAME)).toHaveCount(2);
     await expect(deckBox(page, `${NAME} (2)`)).toBeChecked();
   });
@@ -709,7 +714,7 @@ test.describe('taking a deck in', () => {
     await expect(line(page, '1 pake foto')).toBeVisible();
     await expectNoCards(page);
     await button(page, 'simpen deck ini').click();
-    await button(page, 'oke').click();
+    await goOn(page, 'oke');
     expect((await decksOf(page))[0]?.cards.map(({ media }) => media)).toEqual([gif, preset]);
 
     await button(page, `ubah ${NAME}`).click();
@@ -830,6 +835,7 @@ test.describe('taking a deck in', () => {
     await button(page, 'gak jadi').click();
     await setHash(page, fragment); // the same one again
     await expect(preview(page)).toBeFocused();
+    await page.clock.runFor(SETTLE);
     await button(page, 'gak jadi').click();
     await button(page, 'balik').click();
 
@@ -861,12 +867,137 @@ test.describe('taking a deck in', () => {
     await setHash(page, await fragmentOf({ ...PLAIN, name: 'yang baru' }));
     await expect.poll(() => new URL(page.url()).hash).toBe('');
     answer();
+    await goOn(page, 'oke');
+    await expect(preview(page)).toBeFocused();
+    await expect(line(page, 'yang baru')).toBeVisible();
+    await page.clock.runFor(SETTLE);
+    await button(page, 'gak jadi').click();
+    await button(page, 'balik').click();
+    await expect(deckBox(page, NAME)).toBeChecked();
+  });
+
+  /** Sets a second link on the open page, which has to wait. */
+  async function setWaiting(page: Page) {
+    await setHash(page, await fragmentOf({ ...PLAIN, name: 'yang baru' }));
+    await expect.poll(() => new URL(page.url()).hash).toBe('');
+  }
+
+  async function expectWaitingAfter(page: Page, name: 'gak jadi' | 'balik') {
+    await button(page, name).click();
+    await expect(preview(page)).toBeFocused();
+    await expect(line(page, 'yang baru')).toBeVisible();
+  }
+
+  test('a refused save stays on the screen while another link waits', async ({ page }) => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await answerWiki(page, async (route, image) => {
+      await held;
+      await route.fulfill({ headers: withCors('image/jpeg'), body: image });
+    });
+    await openLink(page, await fragmentOf(PICTURED));
+    await refuseDeckSaves(page);
+    await button(page, 'simpen deck ini').click();
+    await expect(button(page, 'batal')).toBeVisible();
+    await setWaiting(page);
+    answer();
+    await expect(page.getByRole('alert')).toHaveText('gagal nyimpen di perangkat ini. gak ada yang disimpen.');
+    await expect(line(page, NAME)).toBeVisible();
+    await expect(line(page, 'yang baru')).toHaveCount(0);
+    await expectWaitingAfter(page, 'gak jadi');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('batal leads back to the same deck while another link waits', async ({ page }) => {
+    await answerWiki(page, () => new Promise(() => {}));
+    await openLink(page, await fragmentOf(PICTURED));
+    await button(page, 'simpen deck ini').click();
+    await expect(button(page, 'batal')).toBeVisible();
+    await setWaiting(page);
+    await button(page, 'batal').click();
+    await expect(preview(page)).toBeFocused();
+    await expect(button(page, 'simpen deck ini')).toBeVisible();
+    await expect(line(page, NAME)).toBeVisible();
+    await expect(line(page, 'yang baru')).toHaveCount(0);
+    await expectWaitingAfter(page, 'gak jadi');
+  });
+
+  test('a link waits while another one is looked at, and a double tap does not dismiss both', async ({ page }) => {
+    await openLink(page, await fragmentOf(PLAIN));
+    await setWaiting(page);
+    await expect(line(page, NAME)).toBeVisible();
+    await expectWaitingAfter(page, 'gak jadi');
+    await button(page, 'gak jadi').click();
+    await button(page, 'simpen deck ini').click();
+    await page.clock.runFor(SETTLE - 1);
+    await button(page, 'gak jadi').click();
+    await expect(line(page, 'yang baru')).toBeVisible();
+    await expectNothingStored(page);
+    await page.clock.runFor(1);
+    await button(page, 'gak jadi').click();
+    await expect(ask(page)).toBeFocused();
+  });
+
+  test('a double tap on simpen deck ini does not close the result', async ({ page }) => {
+    await openLink(page, await fragmentOf(PLAIN));
+    await button(page, 'simpen deck ini').click();
     await button(page, 'oke').click();
+    await page.clock.runFor(SETTLE - 1);
+    await button(page, 'oke').click();
+    await expect(line(page, `kesimpen sebagai "${NAME}".`)).toBeVisible();
+    await page.clock.runFor(1);
+    await button(page, 'oke').click();
+    await expect(deckBox(page, NAME)).toBeChecked();
+  });
+
+  test('a link waits while the browser asks about the sensors, and for the round after it', async ({ page }) => {
+    const allow = await holdSensors(page);
+    await openSetup(page);
+    await deckBox(page, /Jajan Mulu/).check();
+    await goOn(page, 'mulai');
+    await setWaiting(page);
+    await expect(setup(page)).toBeVisible();
+    await expect(preview(page)).toHaveCount(0);
+    await allow();
+    await expectPhase(page, 'siap');
+    await button(page, 'udahan').click();
+    await expectWaitingAfter(page, 'balik');
+  });
+
+  test('a link does not interrupt the editor', async ({ page }) => {
+    await openSetup(page);
+    await makeDeck(page, ['satu']);
+    await newCard(page).fill('dua');
+    await setWaiting(page);
+    await expect(newCard(page)).toHaveValue('dua');
+    await expect(newCard(page)).toBeFocused();
+    await button(page, 'selesai').click();
     await expect(preview(page)).toBeFocused();
     await expect(line(page, 'yang baru')).toBeVisible();
     await button(page, 'gak jadi').click();
     await button(page, 'balik').click();
-    await expect(deckBox(page, NAME)).toBeChecked();
+    await expect(deckBox(page, 'deck 1 Jan 2026')).toBeChecked();
+  });
+
+  test('a link does not interrupt the names or the writing of secret cards', async ({ page }) => {
+    const title = page.getByRole('heading', { level: 1 });
+    const secret = page.getByRole('textbox', { name: 'kartu buat ditebak yang lain', exact: true });
+    await openSetup(page);
+    await openPlayers(page);
+    await addPlayers(page, ['Ani', 'Budi']);
+    await cardsChoice(page, '3 kartu').check();
+    await setWaiting(page);
+    await expect(title).toHaveText('siapa aja yang main');
+    await goOn(page, 'lanjut');
+    await button(page, 'gua Ani, mulai nulis').click();
+    await secret.fill('rahasia');
+    await setHash(page, await fragmentOf({ ...PLAIN, name: 'yang baru' }));
+    await expect.poll(() => new URL(page.url()).hash).toBe('');
+    await expect(title).toHaveText('Ani, kartu 1 dari 3');
+    await expect(secret).toHaveValue('rahasia');
+    await button(page, 'batal').click();
+    await expect(title).toHaveText('siapa aja yang main');
+    await expectWaitingAfter(page, 'balik');
   });
 
   test('gak jadi and balik lead back and store nothing', async ({ page }) => {

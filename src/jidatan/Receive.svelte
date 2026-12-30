@@ -14,6 +14,7 @@
   import { isStandalone } from '../pwa/prompt';
   import { browserLinks, browserWikiDownloads } from './devices';
   import type { Pictures } from './pictures';
+  import { SETTLE_MS } from './settle';
   import { readLink, type ReadLink } from './share';
   import { fetchSharedPictures } from './shared-pictures';
 
@@ -60,6 +61,7 @@
   let okButton = $state<HTMLButtonElement>();
 
   let turns = 0; // how many links were opened, so that a late answer for an earlier one is dropped
+  let turnedAt = -Infinity; // when a tap put other buttons in the place of the tapped one
   let gone = false; // this screen was left
   onDestroy(() => {
     gone = true;
@@ -69,9 +71,10 @@
   // The button that led here is gone, and the focus with it.
   $effect(() => untrack(() => void focusOn(() => title)));
 
-  // Also a link that arrives while this is open, except that a deck being saved is brought to its end first.
+  // A link that arrives while a deck is on the screen waits until the player leaves that one: how its saving
+  // turned out has to be seen.
   $effect(() => {
-    if (arrived === null || saving || saved !== null) return;
+    if (arrived === null || preview !== null) return;
     const text = arrived;
     untrack(() => {
       onopened();
@@ -87,6 +90,9 @@
     await tick();
     if (!gone) find()?.focus();
   }
+
+  /** Whether a tap is meant for the button it lands on, and is not the second one of a double tap. */
+  const isSettled = () => performance.now() - turnedAt >= SETTLE_MS;
 
   /** Back to the start, with an empty box. */
   function askAgain(): void {
@@ -141,7 +147,7 @@
   }
 
   async function save(): Promise<void> {
-    if (preview === null || saving) return;
+    if (preview === null || saving || !isSettled()) return;
     const { shared } = preview;
     const files = wikiFilesOf(shared);
     saving = true;
@@ -158,6 +164,7 @@
     saving = false;
     progress = null;
     if (kept) {
+      turnedAt = performance.now();
       saved = { id: deck.id, name: deck.name, missing: files.length - stored.size };
       void focusOn(() => okButton);
     } else {
@@ -202,13 +209,16 @@
   }
 
   function dismiss(): void {
-    if (saving) return;
+    if (saving || !isSettled()) return;
+    turnedAt = performance.now(); // a link that waited comes up at once
     askAgain();
     void focusOn(() => title);
   }
 
-  function close(): void {
-    const id = saved?.id ?? null;
+  function finish(): void {
+    if (saved === null || !isSettled()) return;
+    const { id } = saved;
+    turnedAt = performance.now();
     // A link that arrived meanwhile keeps this screen up, and is opened now.
     saved = null;
     askAgain();
@@ -217,11 +227,11 @@
 
   const LINE = 'mt-2 leading-relaxed text-pretty';
   const NOTE = 'mt-2 text-sm leading-relaxed text-pretty';
-  const BUTTON =
-    'min-h-12 shrink-0 cursor-pointer rounded-md border border-ink px-4 font-mono text-sm hover:bg-ink hover:text-paper';
-  const QUIET =
-    'min-h-11 min-w-11 shrink-0 cursor-pointer text-left font-mono text-sm text-cobalt underline decoration-1 underline-offset-4 hover:text-ink';
-  const FIELD = 'min-h-12 w-full min-w-0 rounded-md border border-ink bg-card px-3';
+  // Keeps a focused control clear of a notice at the bottom.
+  const CLEAR_OF_BAR = 'scroll-mb-40';
+  const BUTTON = `${CLEAR_OF_BAR} min-h-12 shrink-0 cursor-pointer rounded-md border border-ink px-4 font-mono text-sm hover:bg-ink hover:text-paper`;
+  const QUIET = `${CLEAR_OF_BAR} min-h-11 min-w-11 shrink-0 cursor-pointer text-left font-mono text-sm text-cobalt underline decoration-1 underline-offset-4 hover:text-ink`;
+  const FIELD = `${CLEAR_OF_BAR} min-h-12 w-full min-w-0 rounded-md border border-ink bg-card px-3`;
 </script>
 
 {#snippet heading(text: string)}
@@ -248,7 +258,7 @@
       type="button"
       aria-describedby="received"
       class={[BUTTON, 'mt-6 self-start']}
-      onclick={close}
+      onclick={finish}
     >
       {t('receive.ok')}
     </button>
@@ -304,7 +314,7 @@
       </div>
     {/if}
   {:else}
-    <button type="button" class="link-quiet min-w-11 cursor-pointer self-start" onclick={close}>
+    <button type="button" class="link-quiet min-w-11 scroll-mb-40 cursor-pointer self-start" onclick={() => onclose(null)}>
       {t('receive.back')}
     </button>
     {@render heading(t('receive.title'))}

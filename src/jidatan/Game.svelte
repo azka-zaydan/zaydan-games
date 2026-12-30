@@ -121,6 +121,7 @@
 
   let arrived = $state<string | null>(null); // a link to a deck that came with the address and is not opened yet
   let receiving = $state(false); // taking in a deck from a link
+  let starting = $state.raw<object | null>(null); // the latest "mulai", until its round is there or was called off
 
   // Which way led to the message about installing: only the first own deck goes on to the editor.
   let nudging = $state<'deck' | 'link' | null>(null);
@@ -134,7 +135,8 @@
       if (editing !== null) return 'editor';
       if (entering) return 'entry';
       if (naming) return 'players';
-      return receiving || arrived !== null ? 'receive' : 'setup';
+      // The browser may be asking about the sensors, and the round comes right after.
+      return receiving || (arrived !== null && starting === null) ? 'receive' : 'setup';
     }
     return play.session.phase.name === 'rekap' ? 'rekap' : 'stage';
   });
@@ -457,6 +459,7 @@
 
   function cancelWriting(): void {
     runtime.close(); // also calls off a start that waits for the sensors
+    starting = null;
     pictures.close(); // which had its pictures made ready
     calledOff += 1;
     if (writtenId !== null) void (replaced === null ? library.remove(writtenId) : library.put(replaced));
@@ -484,7 +487,10 @@
   function start(): void {
     clipPlayer.startOver();
     const session = secretDeck === null ? pickedDecks : [...pickedDecks, secretDeck];
+    const mine = {};
+    starting = mine;
     void runtime.start(session, $state.snapshot(settings), players).then((started) => {
+      if (starting === mine) starting = null;
       if (!started) return;
       // Until then the screen stays, also while the browser asks about the sensors. The recap leads back to the setup.
       naming = false;
