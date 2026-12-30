@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSession, step, type SessionConfig, type SessionEvent, type SessionState } from '../session/machine';
 import { card } from '../test-support';
-import { answerHint, countdown, SENSOR_WAIT_MS, sensorNote, timerFraction, unseenCount } from './view';
+import { answerHint, answerLine, countdown, SENSOR_WAIT_MS, sensorNote, timerFraction, unseenCount } from './view';
 
 const base: SessionConfig = { secondsPerCard: 60, jeda: true, jawaban: false, players: [] };
 const pile = [card('a'), card('b'), card('c')];
@@ -150,5 +150,16 @@ describe('answerHint', () => {
     const off = { ...input, sensorLive: true, tiltOff: true };
     expect(answerHint({ ...off, finePointer: true })).toBe('keys');
     expect(answerHint(off)).toBe('buttons');
+  });
+});
+
+describe('answerLine', () => {
+  it.each([
+    [true, false, 'play.jawaban.tap'],
+    [false, false, 'play.jawaban.tap.last'],
+    [true, true, 'play.jawaban.click'],
+    [false, true, 'play.jawaban.click.last'],
+  ])('with more cards %s and only a mouse %s is %s', (hasMore, mouseOnly, key) => {
+    expect(answerLine(hasMore, mouseOnly)).toBe(key);
   });
 });

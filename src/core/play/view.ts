@@ -4,6 +4,7 @@ import type { TiltMeans } from '../settings';
 export type SensorAccess = 'granted' | 'denied' | 'unsupported';
 export type SensorNote = 'denied' | 'silent' | null;
 export type AnswerHint = 'nunduk' | 'dongak' | 'keys' | 'buttons' | null;
+export type AnswerLine = `play.jawaban.${'tap' | 'click'}${'' | '.last'}`;
 
 // How long a sensor may take to report before it is taken to be silent.
 export const SENSOR_WAIT_MS = 1500;
@@ -46,6 +47,12 @@ export function answerHint(input: {
   if (isPending(access, sensorLive, sinceStartMs)) return null;
   if (sensorLive && !tiltOff) return tiltMeans === 'nunduk-benar' ? 'nunduk' : 'dongak';
   return finePointer ? 'keys' : 'buttons';
+}
+
+// What a tap on the answer screen leads to, as a key of the dictionary.
+export function answerLine(hasMore: boolean, mouseOnly: boolean): AnswerLine {
+  if (mouseOnly) return hasMore ? 'play.jawaban.click' : 'play.jawaban.click.last';
+  return hasMore ? 'play.jawaban.tap' : 'play.jawaban.tap.last';
 }
 
 function isPending(access: SensorAccess, sensorLive: boolean, sinceStartMs: number): boolean {

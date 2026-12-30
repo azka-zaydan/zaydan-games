@@ -7,6 +7,7 @@ import {
   centreOf,
   denySensors,
   expectPhase,
+  expectTotals,
   passCountdown,
   stage,
   startSession,
@@ -144,6 +145,17 @@ test('a card and its answer fit the screen', async ({ page }) => {
 
   await page.touchscreen.tap(...(await centreOf(card(page))));
   await expectPhase(page, 'siap');
+});
+
+test('udahan on the answer goes to the recap', async ({ page }) => {
+  await startSessionWithAnswers(page);
+  await stage(page).click();
+  await passCountdown(page);
+  await button(page, 'benar').click();
+  await page.clock.runFor(KILAS);
+  await expectPhase(page, 'jawaban');
+  await button(page, 'udahan').tap();
+  await expectTotals(page, 1, 0, 0);
 });
 
 test('the cover fits the screen', async ({ page }) => {

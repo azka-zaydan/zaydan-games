@@ -173,7 +173,7 @@ test('liat jawaban dulu stops on the answer and a tap anywhere goes on', async (
     await expectPhase(page, 'jawaban');
     await expect(card(page)).toHaveText(shown);
     await expect(page.getByText('ketebak', { exact: true })).toBeVisible();
-    await expect(page.getByText('klik layar atau pencet spasi buat kartu berikutnya', { exact: true })).toBeVisible();
+    await expect(page.getByText('klik layar atau pencet enter buat kartu berikutnya', { exact: true })).toBeVisible();
   };
 
   await answerNextCard();
@@ -205,7 +205,7 @@ test('the cover says click on a laptop', async ({ page }) => {
   await button(page, 'benar').click();
   await page.clock.runFor(KILAS);
   await expectPhase(page, 'jeda');
-  await expect(page.getByText('klik layar atau pencet spasi buat lanjut', { exact: true })).toBeVisible();
+  await expect(page.getByText('klik layar atau pencet enter buat lanjut', { exact: true })).toBeVisible();
   // The clock stands still, so only the key can end the cover.
   await page.keyboard.press('Space');
   expect(await readCard(page)).not.toBe(first);
@@ -218,6 +218,34 @@ test('a held key counts once', async ({ page }) => {
   // Still held: on a card a new press of Space would answer it.
   await page.keyboard.down('Space');
   await expectPhase(page, 'kartu');
+});
+
+test('a held key presses the focused tap layer once', async ({ page }) => {
+  await startSessionWithAnswers(page);
+  await stage(page).click();
+  await passCountdown(page);
+  await button(page, 'benar').click();
+  await page.clock.runFor(KILAS);
+  await expectPhase(page, 'jawaban');
+  // Backwards, since the browser goes on from where the button was that is gone now.
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByRole('button', { name: /^klik layar/ })).toBeFocused();
+
+  await page.keyboard.down('Enter');
+  await expectPhase(page, 'siap');
+  // The next screen has a tap layer as well, and the key is still down.
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await page.clock.runFor(FRAMES);
+  await expectPhase(page, 'siap');
+
+  // Space presses when it is let go, also after it was held.
+  await page.keyboard.down('Space');
+  await page.keyboard.down('Space');
+  await expectPhase(page, 'siap');
+  await page.keyboard.up('Space');
+  await expectPhase(page, 'hitung');
 });
 
 test('mulai stays off without a deck', async ({ page }) => {
@@ -233,7 +261,7 @@ test('no sensor here', async ({ page }) => {
   await expect(page.getByText('sensor gak kebaca, pake tombol aja')).toHaveCount(0);
   await page.clock.runFor(1600);
   await expect(page.getByText('↓ atau spasi: benar · ↑: lewat · esc: udahan')).toBeVisible();
-  await expect(page.getByText('atau klik layar, atau pencet spasi')).toBeVisible();
+  await expect(page.getByText('atau klik layar, atau pencet enter')).toBeVisible();
   // Nobody misses a sensor on a laptop.
   await expect(page.getByText('sensor gak kebaca, pake tombol aja')).toHaveCount(0);
 });

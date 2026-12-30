@@ -3,7 +3,7 @@
   import type { PlayState } from '../core/play/controller';
   import { keyAction, type PlayAction } from '../core/play/keys';
   import { isFlipped, stageRotation, toggleFlip, type Flip } from '../core/play/stage';
-  import { answerHint, countdown, sensorNote, timerFraction, type SensorAccess } from '../core/play/view';
+  import { answerHint, answerLine, countdown, sensorNote, timerFraction, type SensorAccess } from '../core/play/view';
   import { hasNext } from '../core/session/machine';
   import { hasCoarsePointer, hasFinePointer, isIOS, onPortrait } from '../device/platform';
   import { t } from '../i18n';
@@ -67,10 +67,6 @@
   const cardText = $derived(session.current?.text ?? '');
   const flashWord = $derived(phase.name === 'kilas' ? t(`play.flash.${phase.outcome}`) : '');
   const hasMore = $derived(hasNext(session));
-  const answerLine = $derived.by(() => {
-    if (mouseOnly) return hasMore ? 'play.jawaban.click' : 'play.jawaban.click.last';
-    return hasMore ? 'play.jawaban.tap' : 'play.jawaban.tap.last';
-  });
   const lastOutcome = $derived(session.results.at(-1)?.outcome);
 
   $effect(() =>
@@ -86,11 +82,13 @@
   });
 
   function onkeydown(event: KeyboardEvent): void {
-    if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
     const target = event.target instanceof Element ? event.target : null;
-    if (target?.closest('input, select, textarea')) return;
     // The browser presses a focused button by itself.
-    if ((event.key === ' ' || event.key === 'Enter') && target?.closest('button, a')) return;
+    const pressesTarget = (event.key === ' ' || event.key === 'Enter') && Boolean(target?.closest('button, a'));
+    // It does so again for a key that is held, which would reach the button of the next screen.
+    if (event.repeat && pressesTarget) event.preventDefault();
+    if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (pressesTarget || target?.closest('input, select, textarea')) return;
     const action = keyAction(phase.name, event.key);
     if (action === null) return;
     event.preventDefault();
@@ -234,7 +232,7 @@
         {#if hasMore}
           {@render udahan()}
         {/if}
-        <p id="tap" class={['ml-auto text-right font-mono text-cobalt', SMALL]}>{t(answerLine)}</p>
+        <p id="tap" class={['ml-auto text-right font-mono text-cobalt', SMALL]}>{t(answerLine(hasMore, mouseOnly))}</p>
       {/if}
     </div>
   </div>
