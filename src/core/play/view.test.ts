@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createSession, step, type SessionConfig, type SessionEvent, type SessionState } from '../session/machine';
+import { createSession, currentPlayer, step, type SessionConfig, type SessionEvent, type SessionState } from '../session/machine';
 import { card } from '../test-support';
 import {
   answerHint,
@@ -207,6 +207,22 @@ describe('nextPlayer', () => {
     const answer = run(kartu(named('Budi', 'Sari')), { type: 'benar', now: 5000, source: 'button' }, tick(5800));
     expect(answer.phase.name).toBe('jawaban');
     expect(nextPlayer(answer)).toBe('Sari');
+  });
+
+  it('is who has the turn once the answer screen is left', () => {
+    const cards = [card('a'), card('b', ['Sari']), card('c', ['Sari'])];
+    let state = createSession(cards, named('Budi', 'Sari', 'Tono'), 0);
+    const turns: (string | null)[] = [];
+    for (let at = 0; state.phase.name !== 'rekap'; at += 10_000) {
+      state = run(state, lanjut(at), tick(at + 3000), { type: 'benar', now: at + 4000, source: 'button' }, tick(at + 4800));
+      expect(state.phase.name).toBe('jawaban');
+      const next = nextPlayer(state);
+      state = run(state, lanjut(at + 5000));
+      if (next === null) expect(state.phase.name).toBe('rekap');
+      else expect(currentPlayer(state)).toBe(next);
+      turns.push(next);
+    }
+    expect(turns).toEqual(['Tono', 'Budi', null]); // never Sari, who wrote what is left
   });
 
   it('skips a player who wrote every card that is left', () => {

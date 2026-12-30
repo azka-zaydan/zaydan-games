@@ -9,6 +9,7 @@ import {
   button,
   card,
   cardsChoice,
+  centreOf,
   deckBox,
   expectPhase,
   expectTotals,
@@ -410,16 +411,15 @@ test.describe('secret cards', () => {
     await expect(heading(page)).toBeFocused();
     await expect(page.getByText('6 kartu siap dimainin', { exact: true })).toBeVisible();
     await goOn(page, 'mulai');
-    await expect(page.getByText('giliran Ani', { exact: true })).toBeVisible();
-    await stage(page).click();
-    expect(BUDI).toContain(await passCountdown(page));
-    await button(page, 'benar').click();
-    await page.clock.runFor(KILAS);
-    await expectPhase(page, 'jawaban');
-    await stage(page).click();
-    await expect(page.getByText('giliran Budi', { exact: true })).toBeVisible();
-    await stage(page).click();
-    expect(ANI).toContain(await passCountdown(page));
+    const got: Record<string, string[]> = { Ani: [], Budi: [] };
+    for (const name of ['Ani', 'Budi', 'Ani', 'Budi', 'Ani', 'Budi']) {
+      await expect(page.getByText(`giliran ${name}`, { exact: true })).toBeVisible();
+      got[name].push(await guessCard(page));
+      await stage(page).click();
+    }
+    await expectTotals(page, 6, 0, 0);
+    expect(got.Ani.sort()).toEqual(BUDI);
+    expect(got.Budi.sort()).toEqual(ANI);
   });
 
   test('what was written stays closed', async ({ page }) => {
@@ -649,6 +649,11 @@ test.describe('secret cards', () => {
       expect(box.x + box.width).toBeLessThanOrEqual(320);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    // Two rows, so that the bar leaves room for the cards.
+    const middle = async (name: string) => (await centreOf(button(page, name)))[1];
+    expect(await middle('isi kartu baru')).toBeCloseTo(await middle('main lagi'), 0);
+    expect(await middle('balik')).toBeCloseTo(await middle('yang belom ketebak aja'), 0);
+    expect(await middle('balik')).toBeGreaterThan(await middle('main lagi'));
   });
 
   test('the choice is remembered', async ({ page }) => {

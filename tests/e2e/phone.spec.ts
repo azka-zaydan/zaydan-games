@@ -429,7 +429,21 @@ test('handing over, writing and the named recap fit the screen', async ({ page }
   await button(page, 'udahan').click();
   await expectTotals(page, 0, 1, 1);
   for (const name of ['yang belom ketebak aja', 'isi kartu baru']) await expect(button(page, name)).toBeVisible();
+  const scores = page.getByRole('list', { name: 'skor', exact: true }).getByRole('listitem');
+  await expect(scores).toHaveCount(names.length);
+  for (const name of names) await expect(scores.filter({ hasText: name })).toHaveCount(1);
   await expectScreenFits(page);
+
+  const viewport = page.viewportSize();
+  if (viewport === null || viewport.width > viewport.height) return;
+  // Next to the longest name on the narrowest phone, a long card still has more than half of the row.
+  await page.setViewportSize(PORTRAIT_SIZES[0]);
+  const row = page.getByRole('list').last().getByRole('listitem').first();
+  const text = row.locator('> span').first();
+  await text.evaluate((node, long) => {
+    node.textContent = long;
+  }, cards[0]);
+  expect((await boxOf(text)).width).toBeGreaterThan((await boxOf(row)).width / 2);
 });
 
 test.describe('landscape', () => {
