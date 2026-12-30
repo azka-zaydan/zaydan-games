@@ -14,6 +14,8 @@
   // Read once: the button stays in place while the browser's own question is open.
   const installable = canPromptInstall();
 
+  let asking = $state(false); // the browser's own question is open
+
   let title: HTMLElement;
 
   // The button that led here is gone, and the focus with it.
@@ -21,10 +23,13 @@
 
   // The browser's question has to be asked inside the tap itself.
   function install(): void {
+    if (asking) return;
+    asking = true;
     void promptInstall().then(oncontinue);
   }
 
-  const MAIN = 'min-h-12 shrink-0 cursor-pointer rounded-md bg-cobalt px-8 font-mono font-bold text-paper hover:bg-ink';
+  const MAIN =
+    'min-h-12 shrink-0 cursor-pointer rounded-md bg-cobalt px-8 font-mono font-bold text-paper hover:bg-ink disabled:cursor-default disabled:bg-hairline disabled:text-muted';
   const QUIET =
     'min-h-11 min-w-11 cursor-pointer text-left font-mono text-sm text-cobalt underline decoration-1 underline-offset-4 hover:text-ink';
 </script>
@@ -52,7 +57,7 @@
       {t('nudge.continue')}
     </button>
     {#if installable}
-      <button type="button" class={MAIN} onclick={install}>{t('nudge.install')}</button>
+      <button type="button" disabled={asking} class={MAIN} onclick={install}>{t('nudge.install')}</button>
     {/if}
   </div>
 </main>

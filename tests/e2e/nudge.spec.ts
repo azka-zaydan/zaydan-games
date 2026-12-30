@@ -9,6 +9,8 @@ const SEPARATE = 'browser sama aplikasi yang dipasang nyimpennya misah. deck yan
 
 const message = (page: Page) => page.getByRole('heading', { level: 1, name: 'pasang dulu, biar deck lu awet', exact: true });
 
+const editorTitle = (page: Page) => page.getByRole('heading', { level: 1, name: 'deck 1 Jan 2026', exact: true });
+
 async function expectEditor(page: Page) {
   await expect(newCard(page)).toBeVisible();
   await expect(message(page)).toHaveCount(0);
@@ -25,6 +27,7 @@ test('the first bikin deck in a tab explains installing, once', async ({ page })
   await expect(newCard(page)).toHaveCount(0);
   await button(page, 'lanjut di sini aja').click();
   await expectEditor(page);
+  await expect(editorTitle(page)).toBeFocused();
 
   await button(page, 'balik').click();
   await button(page, 'bikin deck').click();
@@ -71,11 +74,15 @@ test("pasang shows the browser's own offer", async ({ page }) => {
   await button(page, 'bikin deck').click();
   await expect(button(page, 'lanjut di sini aja')).toBeVisible();
   expect(await prompts(page)).toBe(0);
-  await button(page, 'pasang').click();
+  await button(page, 'pasang').dblclick();
   expect(await prompts(page)).toBe(1);
+  await expect(button(page, 'pasang')).toBeDisabled();
+  // The second click has not opened the editor: only the answer does.
   await expect(message(page)).toBeVisible();
+  await expect(newCard(page)).toHaveCount(0);
   await answerOffer(page);
   await expectEditor(page);
+  await expect(editorTitle(page)).toBeFocused();
   expect(await prompts(page)).toBe(1);
 });
 

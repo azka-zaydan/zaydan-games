@@ -1,6 +1,4 @@
 import { type BrowserContext, type Locator, type Page, expect, test as base } from '@playwright/test';
-import { DB_NAME, DB_VERSION, STORES } from '../../src/data/db';
-import { KEYS } from '../../src/data/prefs';
 
 // Every test fails on an uncaught error or anything logged as one.
 export const test = base.extend<{ errors: string[] }>({
@@ -163,38 +161,22 @@ export async function holdStore(context: BrowserContext, name: string): Promise<
   return () => holder.evaluate(() => void Reflect.set(window, 'released', true));
 }
 
-// Call before the page is opened: the message about installing then counts as shown.
-export async function skipNudge(page: Page) {
-  await page.addInitScript(
-    ({ name, version, stores, key }) => {
-      // Asked for before the page asks, so on a first visit this is what makes the database.
-      const opening = indexedDB.open(name, version);
-      opening.onupgradeneeded = () => {
-        opening.result.createObjectStore(stores.kv);
-        opening.result.createObjectStore(stores.decks, { keyPath: 'id' });
-        opening.result.createObjectStore(stores.media, { keyPath: 'id' });
-      };
-      opening.onsuccess = () => {
-        const db = opening.result;
-        const reading = db.transaction(stores.kv).objectStore(stores.kv).get(key);
-        reading.onsuccess = () => {
-          // Only once: a write would wait for a store that `holdStore` holds, and the page's reads for the write.
-          if (reading.result !== true) db.transaction(stores.kv, 'readwrite').objectStore(stores.kv).put(true, key);
-          db.close();
-        };
-      };
-    },
-    { name: DB_NAME, version: DB_VERSION, stores: STORES, key: KEYS.nudge },
-  );
-}
-
 export const deckBox = (page: Page, name: string | RegExp) => page.getByRole('checkbox', { name });
 export const newCard = (page: Page) => page.getByRole('textbox', { name: 'kartu baru', exact: true });
 export const cardCount = (page: Page, n: number) => page.getByText(`${n} kartu`, { exact: true });
 
+// From the setup to the editor on a new deck, past the message about installing when it shows.
+export async function openNewDeck(page: Page) {
+  const goOn = button(page, 'lanjut di sini aja');
+  await button(page, 'bikin deck').click();
+  await expect(goOn.or(newCard(page))).toBeVisible();
+  if (await goOn.isVisible()) await goOn.click();
+  await expect(newCard(page)).toBeVisible();
+}
+
 // From the setup to an editor that holds these cards, which are saved.
 export async function makeDeck(page: Page, cards: readonly string[]) {
-  await button(page, 'bikin deck').click();
+  await openNewDeck(page);
   for (const text of cards) {
     await newCard(page).fill(text);
     await newCard(page).press('Enter');

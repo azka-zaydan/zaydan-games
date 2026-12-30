@@ -9,10 +9,10 @@ import {
   holdStore,
   makeDeck,
   newCard,
+  openNewDeck,
   openSettings,
   openSetup,
   passCountdown,
-  skipNudge,
   stage,
   stored,
   test,
@@ -38,8 +38,6 @@ async function reload(page: Page) {
   await page.reload();
   await expect(button(page, 'bikin deck')).toBeVisible();
 }
-
-test.beforeEach(({ page }) => skipNudge(page));
 
 test('a new deck is made, saved and played', async ({ page }) => {
   const cards = ['nasi uduk', 'pak rt', 'odong-odong'];
@@ -193,7 +191,7 @@ test('a full deck takes no more cards', async ({ page }) => {
 
 test('leaving adds the card that is still being typed', async ({ page }) => {
   await openSetup(page);
-  await button(page, 'bikin deck').click();
+  await openNewDeck(page);
   await newCard(page).fill('satu');
   await button(page, 'selesai').click();
   await expect(ownRows(page)).toContainText('1 kartu');
@@ -218,7 +216,7 @@ test('leaving adds the card that is still being typed', async ({ page }) => {
 test('a paste with line breaks is one card', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await openSetup(page);
-  await button(page, 'bikin deck').click();
+  await openNewDeck(page);
   await page.evaluate(() => navigator.clipboard.writeText('nasi\nuduk'));
   await newCard(page).focus();
   await page.keyboard.press('ControlOrMeta+V');
@@ -252,7 +250,7 @@ test('the name can be changed', async ({ page }) => {
 
 test('a name and style chosen before the first card are kept with it', async ({ page }) => {
   await openSetup(page);
-  await button(page, 'bikin deck').click();
+  await openNewDeck(page);
   await nameField(page).fill('arisan');
   await page.getByRole('radio', { name: 'peragain', exact: true }).check();
   await newCard(page).fill('satu');
@@ -264,7 +262,7 @@ test('a name and style chosen before the first card are kept with it', async ({ 
 
 test('a deck that never had a card leaves nothing behind', async ({ page }) => {
   await openSetup(page);
-  await button(page, 'bikin deck').click();
+  await openNewDeck(page);
   await nameField(page).fill('kosong');
   await button(page, 'balik').click();
   await expect(page.getByText(NO_OWN_DECK)).toBeVisible();
@@ -277,7 +275,7 @@ test('a deck that never had a card leaves nothing behind', async ({ page }) => {
 test('salin fills a new deck from a built-in one', async ({ page }) => {
   const source = jajanMulu();
   await openSetup(page);
-  await button(page, 'bikin deck').click();
+  await openNewDeck(page);
   const choice = page.getByRole('combobox', { name: 'deck bawaan', exact: true });
   await expect(choice.getByRole('option')).toHaveText(PRESETS.map((preset) => preset.name));
   await choice.selectOption('Jajan Mulu');
@@ -415,7 +413,7 @@ test('saving that fails says so', async ({ page }) => {
     };
   });
   await openSetup(page);
-  await button(page, 'bikin deck').click();
+  await openNewDeck(page);
   await expect(page.getByText(FAILED)).toHaveCount(0);
   await newCard(page).fill('satu');
   await newCard(page).press('Enter');
