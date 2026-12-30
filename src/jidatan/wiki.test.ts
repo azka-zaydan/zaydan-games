@@ -3,7 +3,7 @@ import commons from '../core/media/fixtures/commons.json';
 import searchEn from '../core/media/fixtures/search-en.json';
 import searchId from '../core/media/fixtures/search-id.json';
 import type { Candidate } from '../core/media/wiki';
-import { downloadPicture, findPictures, type WikiDeps } from './wiki';
+import { downloadPicture, findPictures, lookUpPictures, type WikiDeps } from './wiki';
 
 const EMPTY = { batchcomplete: true };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -116,6 +116,40 @@ describe('findPictures', () => {
       const { deps } = setUp([() => json(searchId), () => json(commons), ...before, answer]);
       expect(titlesOf(await findPictures('x', deps))).toEqual(['Rendang Padang', 'Rendang ayam']);
     }
+  });
+});
+
+describe('lookUpPictures', () => {
+  it('gives the files that pass the filter, by the name asked with', async () => {
+    const { deps, calls, hosts } = setUp([() => json(commons)]);
+    const found = await lookUpPictures(['Rendang Padang.jpg', 'Lisensi lama.jpg'], deps);
+    expect([...found.keys()]).toEqual(['Rendang Padang.jpg']);
+    const picture = found.get('Rendang Padang.jpg');
+    expect(new URL(picture?.download ?? '').host).toBe('thumb.wikimedia.org');
+    expect(picture?.credit).toMatchObject({
+      license: 'CC BY-SA 4.0',
+      source: 'https://commons.wikimedia.org/wiki/File:Rendang_Padang.jpg',
+    });
+    expect(hosts()).toEqual([COMMONS]);
+    expect(new URL(calls[0]?.url ?? '').searchParams.get('titles')).toBe('File:Rendang Padang.jpg|File:Lisensi lama.jpg');
+    expect(calls[0]?.init).toStrictEqual({ credentials: 'omit' });
+  });
+  it('asks for fifty files at a time, in order, and goes on after a request that fails', async () => {
+    const { files } = many(120);
+    const pages = files.query.pages;
+    const names = pages.map(({ title }) => title.slice('File:'.length).replace('_', ' '));
+    const some = (from: number, to: number) => () => json({ query: { pages: pages.slice(from, to) } });
+    const { deps, calls } = setUp([some(0, 50), () => json({}, 500), some(100, 120)]);
+    const found = await lookUpPictures(names, deps);
+    const asked = calls.map(({ url }) => new URL(url).searchParams.get('titles')?.split('|'));
+    const titles = names.map((name) => `File:${name}`);
+    expect(asked).toEqual([titles.slice(0, 50), titles.slice(50, 100), titles.slice(100)]);
+    expect([...found.keys()]).toEqual([...names.slice(0, 50), ...names.slice(100)]);
+  });
+  it('sends nothing while offline', async () => {
+    const { deps, calls } = setUp([], false);
+    expect(await lookUpPictures(['Rendang Padang.jpg'], deps)).toStrictEqual(new Map());
+    expect(calls).toEqual([]);
   });
 });
 

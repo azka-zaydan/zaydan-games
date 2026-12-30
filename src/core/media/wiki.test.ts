@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { deepFreeze } from '../test-support';
 import commons from './fixtures/commons.json';
 import searchId from './fixtures/search-id.json';
-import { LICENSE_OK, WIKI_QUERY_MAX, infoUrl, parseInfo, parseSearch, searchUrl, type PageHit } from './wiki';
+import { LICENSE_OK, WIKI_LOOKUP_MAX, WIKI_QUERY_MAX, fileHits, infoUrl, parseInfo, parseSearch, searchUrl, type PageHit } from './wiki';
 
 deepFreeze(searchId);
 deepFreeze(commons);
@@ -111,6 +111,21 @@ describe('infoUrl', () => {
       iiextmetadatafilter:
         'Artist|Attribution|AttributionRequired|LicenseShortName|LicenseUrl|NonFree|DeletionReason|Restrictions',
     });
+  });
+});
+
+describe('fileHits', () => {
+  it('stands each file for a page without texts, in the order given', () => {
+    expect(WIKI_LOOKUP_MAX).toBe(50);
+    expect(fileHits(Object.freeze(['Rendang Padang.jpg', 'Nasi Padang.png']))).toStrictEqual([
+      { index: 0, title: '', description: '', file: 'Rendang Padang.jpg', thumb: '' },
+      { index: 1, title: '', description: '', file: 'Nasi Padang.png', thumb: '' },
+    ]);
+  });
+  it('gives hits that Commons can be asked about and its reply read with', () => {
+    const hits = fileHits(['Rendang Padang.jpg', 'Lisensi lama.jpg']);
+    expect(paramsOf(infoUrl(hits)).titles).toBe('File:Rendang Padang.jpg|File:Lisensi lama.jpg');
+    expect(parseInfo(commons, hits, toText).map(({ credit }) => credit.title)).toEqual(['Rendang Padang']);
   });
 });
 
