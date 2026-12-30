@@ -28,10 +28,10 @@ function many(count: number) {
 /** Answers the requests with `answers`, in that order. */
 function setUp(answers: (() => Response)[], online = true) {
   const left = [...answers];
-  const calls: { host: string; init: RequestInit | undefined }[] = [];
+  const calls: { url: string; init: RequestInit | undefined }[] = [];
   const deps: WikiDeps = {
     fetch: async (input, init) => {
-      calls.push({ host: new URL(String(input)).host, init });
+      calls.push({ url: String(input), init });
       const answer = left.shift();
       if (!answer) throw new Error('one request too many');
       return answer();
@@ -39,7 +39,7 @@ function setUp(answers: (() => Response)[], online = true) {
     online: () => online,
     toText: (html) => html.replace(/<[^>]*>/g, ''),
   };
-  return { deps, calls, hosts: () => calls.map(({ host }) => host) };
+  return { deps, calls, hosts: () => calls.map(({ url }) => new URL(url).host) };
 }
 
 const throwing = (): Response => {
@@ -56,6 +56,18 @@ describe('findPictures', () => {
     expect(titlesOf(await findPictures('rendang', deps))).toEqual(['Rendang Padang', 'Rendang ayam', 'Nasi Padang']);
     expect(hosts()).toEqual([ID, COMMONS, EN, COMMONS]);
     for (const { init } of calls) expect(init).toStrictEqual({ credentials: 'omit' });
+  });
+  it('sends the typed query to both wikis, and the files each one found to Commons', async () => {
+    const { deps, calls } = setUp([() => json(searchId), () => json(commons), () => json(searchEn), () => json(commons)]);
+    await findPictures('sate & lontong', deps);
+    const sent = calls.map(({ url }) => new URL(url).searchParams);
+    expect(sent.map((params) => params.get('gsrsearch'))).toEqual(['sate & lontong', null, 'sate & lontong', null]);
+    expect(sent.map((params) => params.get('titles'))).toEqual([
+      null,
+      'File:Rendang_Padang.jpg|File:Rendang_ayam.jpg',
+      null,
+      'File:Rendang_Padang.jpg|File:Nasi_Padang.png',
+    ]);
   });
   it('leaves the second wiki alone once there are enough', async () => {
     const { search, files } = many(4);
@@ -123,7 +135,7 @@ describe('downloadPicture', () => {
     const { deps, calls } = setUp([reply('image/jpeg')]);
     const blob = await downloadPicture(candidate, deps);
     expect(await blob?.text()).toBe('abc');
-    expect(calls).toStrictEqual([{ host: 'upload.wikimedia.org', init: { credentials: 'omit' } }]);
+    expect(calls).toStrictEqual([{ url: candidate.download, init: { credentials: 'omit' } }]);
   });
   it.each([
     ['a page', reply('text/html')],

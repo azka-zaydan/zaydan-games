@@ -160,7 +160,7 @@ export const id = {
 
   'wiki.query': 'kata pencarian',
   'wiki.search': 'cari',
-  'wiki.close': 'batal',
+  'wiki.close': 'tutup pencarian',
   'wiki.source': 'fotonya dari Wikipedia dan Wikimedia Commons. kata yang lu cari dikirim ke sana.',
   'wiki.loading': 'lagi nyari',
   'wiki.pick': 'pake foto {title}',

@@ -1,4 +1,5 @@
 // Asks Wikipedia and Commons for pictures. The network and the browser arrive through `WikiDeps`.
+import { isObject } from '../core/media/types';
 import {
   WIKI_SHOWN,
   WIKI_WANTED,
@@ -71,8 +72,7 @@ async function getJson(url: string, deps: WikiDeps): Promise<Reply> {
     if (!response.ok) return { ok: false, reason: 'failed' };
     const reply: unknown = await response.json();
     // The API reports its own failures with a status of 200.
-    const refused = typeof reply === 'object' && reply !== null && 'error' in reply;
-    return refused ? { ok: false, reason: 'failed' } : { ok: true, reply };
+    return isObject(reply) && 'error' in reply ? { ok: false, reason: 'failed' } : { ok: true, reply };
   } catch {
     return { ok: false, reason: 'failed' };
   }

@@ -4,6 +4,9 @@ export function htmlToText(html: string): string {
   const { body } = new DOMParser().parseFromString(html, 'text/html');
   for (const element of body.querySelectorAll('script, style')) element.remove();
   // Lines and blocks are apart on a page, so their texts must not run together.
-  for (const element of body.querySelectorAll('br, p, div, li, td, th')) element.before(' ');
+  for (const element of body.querySelectorAll('br, p, div, li, td, th')) {
+    element.before(' ');
+    element.after(' ');
+  }
   return (body.textContent ?? '').replace(/\s+/g, ' ').trim();
 }

@@ -91,19 +91,19 @@
     >
       {t('wiki.search')}
     </button>
-    <button
-      type="button"
-      disabled={busy}
-      class={[
-        CLEAR_OF_BAR,
-        'min-h-11 min-w-11 shrink-0 cursor-pointer font-mono text-sm text-cobalt underline decoration-1 underline-offset-4 hover:text-ink disabled:cursor-default disabled:text-muted disabled:no-underline',
-      ]}
-      onclick={onclose}
-    >
-      {t('wiki.close')}
-    </button>
   </div>
   <p id="{idPrefix}-wiki-source" class="mt-2 text-sm leading-relaxed text-pretty text-muted">{t('wiki.source')}</p>
+  <button
+    type="button"
+    disabled={busy}
+    class={[
+      CLEAR_OF_BAR,
+      'min-h-11 min-w-11 shrink-0 cursor-pointer font-mono text-sm text-cobalt underline decoration-1 underline-offset-4 hover:text-ink disabled:cursor-default disabled:text-muted disabled:no-underline',
+    ]}
+    onclick={onclose}
+  >
+    {t('wiki.close')}
+  </button>
 </form>
 <!-- The live region stays in the page so that filling it gets announced. -->
 <p bind:this={statusLine} role="status" tabindex="-1" class="font-mono text-sm">

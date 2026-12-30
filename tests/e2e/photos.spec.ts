@@ -834,7 +834,7 @@ const LARGE = '/960px-'; // in the address of the picture that is downloaded, an
 
 /** What stands in for Wikipedia. The answers can be changed during a test. */
 interface Wiki {
-  asked: string[]; // the hosts of the requests so far, in order
+  asked: URL[]; // the requests so far, in order
   search: 'found' | 'nothing' | 'limit';
   download: (route: Route) => Promise<void>;
 }
@@ -852,8 +852,9 @@ async function answerWiki(context: BrowserContext, home: string, wiki: Wiki, str
   await context.route(
     (url) => url.protocol.startsWith('http') && url.origin !== home,
     (route) => {
-      const { host, pathname } = new URL(route.request().url());
-      wiki.asked.push(host);
+      const url = new URL(route.request().url());
+      const { host, pathname } = url;
+      wiki.asked.push(url);
       switch (host) {
         case 'id.wikipedia.org':
           return search(route, searchId);
@@ -893,7 +894,7 @@ const wikiTest = test.extend<{ wiki: Wiki }>({
 
 wikiTest.describe('a picture from Wikipedia', () => {
   const FILE_PAGE = 'https://commons.wikimedia.org/wiki/File:Rendang_Padang.jpg';
-  const CREDIT = '"Rendang Padang" oleh Nama, CC BY-SA 4.0, via Wikimedia Commons';
+  const CREDIT = '"Rendang Padang" oleh Nama Studio, CC BY-SA 4.0, via Wikimedia Commons';
   const FAILED = 'gagal ngambil foto. coba lagi bentar.';
   const query = (page: Page) => page.getByRole('textbox', { name: 'kata pencarian', exact: true });
   const picks = (page: Page) => page.getByRole('button', { name: /^pake foto / });
@@ -944,7 +945,7 @@ wikiTest.describe('a picture from Wikipedia', () => {
     await button(page, 'cari').click();
     await expect(picks(page)).toHaveText(['Rendang', 'Rendang ayam', 'Padang cuisine']);
     await expect(button(page, 'cari')).toBeFocused();
-    expect(wiki.asked.filter((host) => host !== 'upload.wikimedia.org')).toEqual([
+    expect(wiki.asked.map(({ host }) => host).filter((host) => host !== 'upload.wikimedia.org')).toEqual([
       'id.wikipedia.org',
       'commons.wikimedia.org',
       'en.wikipedia.org',
@@ -972,7 +973,7 @@ wikiTest.describe('a picture from Wikipedia', () => {
       height: 640,
       credit: {
         title: 'Rendang Padang',
-        author: 'Nama',
+        author: 'Nama Studio',
         license: 'CC BY-SA 4.0',
         licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0',
         source: FILE_PAGE,
@@ -1000,7 +1001,11 @@ wikiTest.describe('a picture from Wikipedia', () => {
     await expect(query(page)).toBeFocused();
     await expect(newCard(page)).toHaveValue('rendang');
     await expect(cardCount(page, 0)).toBeVisible();
-    expect(wiki.asked[0]).toBe('id.wikipedia.org');
+    const searches = wiki.asked.filter(({ host }) => host.endsWith('.wikipedia.org'));
+    expect(searches.map(({ host, searchParams }) => [host, searchParams.get('gsrsearch')])).toEqual([
+      ['id.wikipedia.org', 'sate'],
+      ['en.wikipedia.org', 'sate'],
+    ]);
   });
 
   wikiTest('goes onto a card that is being changed', async ({ page, wiki }) => {
@@ -1046,9 +1051,9 @@ wikiTest.describe('a picture from Wikipedia', () => {
     for (const name of ['tambah', 'selesai', 'balik']) await expect(button(page, name)).toBeEnabled();
   });
 
-  wikiTest('batal closes the search', async ({ page, wiki }) => {
+  wikiTest('tutup pencarian closes the search', async ({ page, wiki }) => {
     await openSearch(page);
-    await button(page, 'batal').click();
+    await button(page, 'tutup pencarian').click();
     await expect(query(page)).toHaveCount(0);
     await expect(button(page, 'cari foto')).toBeFocused();
     expect(wiki.asked).toEqual([]);

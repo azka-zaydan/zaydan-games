@@ -9,7 +9,7 @@ deepFreeze(commons);
 
 const hit = (file: string, title = file): PageHit => ({ index: 1, title, description: '', file, thumb: `thumb of ${file}` });
 /** Enough of a stand-in for these fixtures; the real one needs a page. */
-const toText = (html: string) => html.replace(/<script>.*?<\/script>|<[^>]*>/g, '');
+const toText = (html: string) => html.replace(/<script>.*?<\/script>|<[^>]*>/g, ' ');
 const paramsOf = (url: string) => Object.fromEntries(new URL(url).searchParams);
 const JUNK = [null, undefined, 'x', 7, [], {}, { query: null }, { query: {} }, { query: { pages: 'x' } }, { query: { pages: [null, 'x', {}] } }];
 
@@ -119,7 +119,7 @@ describe('parseInfo', () => {
         download: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/33/Rendang_Padang.jpg/960px-Rendang_Padang.jpg',
         credit: {
           title: 'Rendang Padang',
-          author: 'Nama',
+          author: 'Nama Studio',
           license: 'CC BY-SA 4.0',
           licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0',
           source: 'https://commons.wikimedia.org/wiki/File:Rendang_Padang.jpg',
@@ -145,7 +145,7 @@ describe('parseInfo', () => {
   });
   it('names the attribution before the artist', () => {
     expect(read('Nasi_Padang.png')[0]?.credit.author).toBe('Dapur Contoh');
-    expect(readWith({}, { Attribution: '<br> \u200B' })[0]?.credit.author).toBe('Nama');
+    expect(readWith({}, { Attribution: '<br> \u200B' })[0]?.credit.author).toBe('Nama Studio');
   });
   it.each([
     ['only under the GFDL', 'Lisensi_lama.jpg'],
