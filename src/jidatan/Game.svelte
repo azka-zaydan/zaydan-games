@@ -10,6 +10,7 @@
   import type { Flip } from '../core/play/stage';
   import { shownMedia, type Visual } from '../core/play/view';
   import { DEFAULT_SETTINGS, type CardsEach, type Settings } from '../core/settings';
+  import { findLinkData } from '../core/share/link';
   import {
     loadDeckIds,
     loadNudgeSeen,
@@ -190,6 +191,9 @@
     const take = (fragment: string) => {
       if (!fragment.startsWith('#d=')) return;
       arrived = fragment;
+      const link = findLinkData(fragment);
+      // One of a later version stays in the address: once the game is updated, a reload brings the deck up.
+      if (!link.ok && link.reason === 'version') return;
       clearFragment(); // so that a reload does not bring the deck up again
     };
     take(readFragment());

@@ -22,9 +22,11 @@ export type LinkData =
 export function findLinkData(text: string): LinkData {
   const run = /#d=([A-Za-z0-9_-]+)/.exec(text)?.[1];
   if (run === undefined) return { ok: false, reason: 'none' };
-  if (!run.startsWith(LINK_VERSION)) return { ok: false, reason: 'version' };
-  const data = run.slice(LINK_VERSION.length, -LINK_END.length);
-  if (!run.endsWith(LINK_END) || data === '') return { ok: false, reason: 'broken' };
+  // Versions are digits, so anything else in that place is no link of a later one.
+  if (!run.startsWith(LINK_VERSION)) return { ok: false, reason: /^\d/.test(run) ? 'version' : 'broken' };
+  const link = run.replace(/0[_-]+$/, LINK_END); // a message in italics puts a `_` right behind the link
+  const data = link.slice(LINK_VERSION.length, -LINK_END.length);
+  if (!link.endsWith(LINK_END) || data === '') return { ok: false, reason: 'broken' };
   if (data.length > LINK_DATA_MAX) return { ok: false, reason: 'too-long' };
   return { ok: true, data };
 }

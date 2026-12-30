@@ -12,6 +12,11 @@ export function isAndroid(): boolean {
   return /Android/.test(userAgent());
 }
 
+/** false only when the device is sure to have no connection. */
+export function isOnline(): boolean {
+  return navigator.onLine;
+}
+
 function matches(query: string): boolean {
   return typeof matchMedia === 'function' && matchMedia(query).matches;
 }

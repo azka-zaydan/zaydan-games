@@ -22,11 +22,20 @@ describe('findLinkData', () => {
   it('tells a link of another version', () => {
     expect(findLinkData('https://x.test/jidatan/#d=2abc0')).toEqual({ ok: false, reason: 'version' });
     expect(findLinkData('#d=2abc')).toEqual({ ok: false, reason: 'version' });
+    expect(findLinkData('#d=0abc0')).toEqual({ ok: false, reason: 'version' });
+  });
+  it.each(['#d=hello', '#d=_2abc0', '#d=-0'])('does not take %j for a link of another version', (text) => {
+    expect(findLinkData(text)).toEqual({ ok: false, reason: 'broken' });
+  });
+  it.each(['_', '__', '-', '_-'])('leaves out %j right behind a link, which a message can put there', (mark) => {
+    expect(findLinkData(`_https://x.test/jidatan/#d=1AbC-_0${mark}`)).toEqual({ ok: true, data: 'AbC-_' });
   });
   it.each([
     ['cut by one character', linkFragment('AbC').slice(0, -1)],
     ['cut right after the version', '#d=1'],
     ['with nothing between the version and the end mark', '#d=10'],
+    ['with nothing between them and a mark of the message behind it', '#d=10_'],
+    ['with a word right behind it', '#d=1AbC0cobain'],
   ])('tells a link %s', (_, text) => {
     expect(findLinkData(text)).toEqual({ ok: false, reason: 'broken' });
   });

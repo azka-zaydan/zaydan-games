@@ -12,7 +12,7 @@
   import { copyText } from '../device/hand-out';
   import { importPhoto, measurePhoto } from '../device/photo';
   import { pickedFile } from '../device/picked-file';
-  import { isIOS } from '../device/platform';
+  import { isIOS, isOnline } from '../device/platform';
   import { t, type MessageKey } from '../i18n';
   import { isStandalone } from '../pwa/prompt';
   import { openDeckFile, storeFilePhotos, type OpenedFile, type PickedFile } from './deck-file';
@@ -261,10 +261,25 @@
     void focusOn(() => title); // the button to give up goes away
   }
 
-  /** Downloads and stores the Commons pictures of a deck from a link. null when the player gave up. */
+  /** Back to the preview, since pictures that are not fetched now would be missing from the deck for good. */
+  function stayOffline(): null {
+    saving = false;
+    progress = null;
+    problem = 'receive.error.offline';
+    return null;
+  }
+
+  /**
+   * Downloads and stores the Commons pictures of a deck from a link. null when the player gave up, or when some are
+   * missing because there is no connection, which is said here.
+   */
   async function fetchPictures(shared: SharedDeck): Promise<Got | null> {
     const files = wikiFilesOf(shared);
     if (files.length === 0) return { stored: new Map(), missing: 0 };
+    if (!isOnline()) {
+      await tick(); // takes the line of an earlier try away, so that the new one is announced
+      return stayOffline();
+    }
     const { signal, deps } = startStoring(files.length);
     const stored = await fetchSharedPictures(files, { ...deps, wiki: browserWikiDownloads(signal), importPhoto });
     if (signal.aborted) {
@@ -273,6 +288,10 @@
       return null;
     }
     endStoring();
+    if (stored.size < files.length && !isOnline()) {
+      onrelease([...stored.values()]);
+      return stayOffline();
+    }
     return { stored, missing: files.length - stored.size };
   }
 

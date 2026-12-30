@@ -215,10 +215,12 @@ export const id = {
   'receive.file.note': 'filenya berakhiran .zip. jangan dibuka dulu di aplikasi File: langsung pilih dari sini.',
   'receive.checking': 'ngecek',
   'receive.error.none': 'gak nemu link deck di situ.',
-  'receive.error.version': 'link ini dari versi game yang lebih baru. muat ulang halamannya, terus coba lagi.',
+  'receive.error.version': 'link ini dari versi game yang lebih baru. tutup semua tab game ini, buka lagi linknya.',
   'receive.error.tooLong': 'linknya kepanjangan, kayaknya bukan link deck.',
   'receive.error.broken': 'linknya rusak atau kepotong. minta dikirim ulang, atau minta file-nya.',
   'receive.error.unsupported': 'browser ini belom bisa buka link deck. minta file-nya aja.',
+  'receive.error.offline':
+    'lagi gak ada sambungan. foto Wikipedia di deck ini cuma bisa diunduh pas online, jadi belom disimpen.',
   'receive.error.tooBig': 'filenya kegedean (maksimal 128 MB).',
   'receive.error.notDeck': 'ini bukan file deck, atau filenya udah diubah. minta file aslinya.',
   'receive.error.unreadable': 'filenya gak kebaca. simpen dulu ke HP, terus pilih lagi.',

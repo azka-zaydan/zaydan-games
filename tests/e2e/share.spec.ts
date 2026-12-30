@@ -5,8 +5,11 @@ import commons from '../../src/core/media/fixtures/commons.json' with { type: 'j
 import type { Deck } from '../../src/core/deck/types';
 import type { MediaRecord } from '../../src/core/media/types';
 import { toBase64Url } from '../../src/core/share/base64url';
+import { crc32 } from '../../src/core/share/crc32';
+import { encodeFileDeck } from '../../src/core/share/deck-file';
 import { findLinkData, linkFragment, packLink } from '../../src/core/share/link';
 import { encodeShared, type SharedDeck } from '../../src/core/share/shared';
+import { MANIFEST_NAME, photoName, zipHeaders } from '../../src/core/share/zip';
 import { DB_NAME, STORES } from '../../src/data/db';
 import { PRESETS } from '../../src/presets';
 import klipyItems from './fixtures/klipy-items.json' with { type: 'json' };
@@ -589,6 +592,9 @@ test.describe('as a file', () => {
 test.describe('taking a deck in', () => {
   const NAME = 'jajan pasar';
   const BROKEN = 'linknya rusak atau kepotong. minta dikirim ulang, atau minta file-nya.';
+  const NEWER = 'link ini dari versi game yang lebih baru. tutup semua tab game ini, buka lagi linknya.';
+  const OFFLINE =
+    'lagi gak ada sambungan. foto Wikipedia di deck ini cuma bisa diunduh pas online, jadi belom disimpen.';
   const PLAIN: SharedDeck = { name: NAME, style: 'peragain', cards: CARDS.map((text) => ({ text })) };
   const FILES = ['Rendang Padang.jpg', 'Tidak ada.jpg']; // the second one is answered as missing
   const PICTURED: SharedDeck = {
@@ -742,7 +748,8 @@ test.describe('taking a deck in', () => {
     await expect(box(page)).toBeFocused();
     for (const [text, reason] of [
       ['halo', 'gak nemu link deck di situ.'],
-      ['#d=2abc0', 'link ini dari versi game yang lebih baru. muat ulang halamannya, terus coba lagi.'],
+      ['#d=2abc0', NEWER],
+      ['#d=hello', BROKEN],
       [linkFragment('A'.repeat(16_001)), 'linknya kepanjangan, kayaknya bukan link deck.'],
     ] as const) {
       await box(page).fill(text);
@@ -759,6 +766,25 @@ test.describe('taking a deck in', () => {
     await expect(box(page)).toHaveValue('');
     expect(new URL(page.url()).hash).toBe('');
     await expectNothingStored(page);
+  });
+
+  test('a link of a later version stays in the address, for after the update', async ({ page }) => {
+    await page.goto('/jidatan/#d=2abc0');
+    await expect(page.getByRole('alert')).toHaveText(NEWER);
+    await expect(ask(page)).toBeFocused();
+    expect(new URL(page.url()).hash).toBe('#d=2abc0');
+    await page.reload();
+    await expect(page.getByRole('alert')).toHaveText(NEWER);
+    await button(page, 'balik').click();
+    await expect(setup(page)).toBeFocused();
+    expect(new URL(page.url()).hash).toBe('#d=2abc0');
+    await expectNothingStored(page);
+  });
+
+  test('what is no link at all is not taken for one of a later version', async ({ page }) => {
+    await page.goto('/jidatan/#d=hello');
+    await expect(page.getByRole('alert')).toHaveText(BROKEN);
+    expect(new URL(page.url()).hash).toBe('');
   });
 
   test('says so when the browser cannot open links', async ({ page }) => {
@@ -857,6 +883,65 @@ test.describe('taking a deck in', () => {
       { text: 'cilok', media: { kind: 'wiki', mediaId: picture?.id } },
       { text: 'kuda lumping', media: undefined },
     ]);
+  });
+
+  test('a link with photos from Wikipedia is not saved while offline', async ({ page, context }) => {
+    const asked = await answerWiki(page);
+    await openLink(page, await fragmentOf(PICTURED));
+    await context.setOffline(true);
+    await button(page, 'simpen deck ini').click();
+    await expect(page.getByRole('alert')).toHaveText(OFFLINE);
+    await expect(preview(page)).toBeVisible();
+    await expect(button(page, 'simpen deck ini')).toBeFocused();
+    // Said again after another try: only a line that is new in the page is announced.
+    const first = await page.getByRole('alert').elementHandle();
+    await button(page, 'simpen deck ini').click();
+    await expect.poll(() => first?.evaluate((node) => node.isConnected)).toBe(false);
+    await expect(page.getByRole('alert')).toHaveText(OFFLINE);
+    expect(asked).toEqual([]);
+    await expectNothingStored(page);
+
+    await context.setOffline(false);
+    await button(page, 'simpen deck ini').click();
+    await expect(line(page, `kesimpen sebagai "${NAME}".`)).toBeVisible();
+    expect(await picturesOf(page)).toHaveLength(1);
+  });
+
+  test('a connection that goes while the photos are downloaded leaves nothing behind', async ({ page, context, errors }) => {
+    let cut = () => {};
+    const held = new Promise<void>((resolve) => (cut = resolve));
+    let downloads = 0;
+    await answerWiki(page, async (route, image) => {
+      downloads += 1;
+      if (downloads === 1) return route.fulfill({ headers: withCors('image/jpeg'), body: image });
+      await held;
+      await route.abort('internetdisconnected');
+    });
+    const cards = ['Rendang Padang.jpg', 'Rendang ayam.jpg'].map((file, i) => ({
+      text: CARDS[i] ?? '',
+      media: { kind: 'wiki', file } as const,
+    }));
+    await openLink(page, await fragmentOf({ ...PLAIN, cards }));
+    await button(page, 'simpen deck ini').click();
+    await expect(page.getByRole('status')).toHaveText('ngunduh foto 1 dari 2');
+    await expect.poll(() => downloads).toBe(2);
+    await context.setOffline(true);
+    cut();
+    await expect(page.getByRole('alert')).toHaveText(OFFLINE);
+    await expect(preview(page)).toBeFocused();
+    await expect(button(page, 'simpen deck ini')).toBeVisible();
+    await expectNothingStored(page);
+    // The browser writes a request that was cut off to the console by itself.
+    await expect.poll(() => errors).toEqual([expect.stringContaining('ERR_INTERNET_DISCONNECTED')]);
+    errors.length = 0;
+  });
+
+  test('a link without photos from Wikipedia is saved offline', async ({ page, context }) => {
+    await openLink(page, await fragmentOf(PLAIN));
+    await context.setOffline(true);
+    await button(page, 'simpen deck ini').click();
+    await expect(line(page, `kesimpen sebagai "${NAME}".`)).toBeVisible();
+    expect(await decksOf(page)).toHaveLength(1);
   });
 
   test('batal gives a download up and stores nothing', async ({ page }) => {
@@ -1272,6 +1357,38 @@ test.describe('taking a deck in', () => {
       await input(page).setInputFiles(path);
       await expect(preview(page)).toBeFocused();
       await expect(alert(page)).toHaveCount(0);
+    });
+
+    /** A file with these pictures, one on each card, and nothing wrong around them. */
+    async function fileWith(path: string, photos: readonly Buffer[]): Promise<string> {
+      const cards = photos.map((_, i) => ({
+        text: `kartu ${i}`,
+        media: { kind: 'photo', file: photoName(i) } as const,
+      }));
+      const manifest = Buffer.from(encodeFileDeck({ name: NAME, style: 'jelasin', cards }));
+      const contents = [manifest, ...photos];
+      const { locals, tail } = zipHeaders(
+        contents.map((bytes, i) => ({
+          name: i === 0 ? MANIFEST_NAME : photoName(i - 1),
+          size: bytes.length,
+          crc: crc32(bytes),
+        })),
+      );
+      await writeFile(path, Buffer.concat([...locals.flatMap((local, i) => [local, contents[i] ?? local]), tail]));
+      return path;
+    }
+
+    const jpeg = (width: number, height: number) =>
+      sharp({ create: { width, height, channels: 3, background: '#0a7' } }).jpeg().toBuffer();
+
+    test('is saved offline, with its photo', async ({ page, context }, testInfo) => {
+      await openSetup(page);
+      await pickFile(page, await fileWith(testInfo.outputPath('deck.zip'), [await jpeg(60, 40)]));
+      await expect(preview(page)).toBeFocused();
+      await context.setOffline(true);
+      await button(page, 'simpen deck ini').click();
+      await expect(line(page, `kesimpen sebagai "${NAME}".`)).toBeVisible();
+      expect(await picturesOf(page)).toHaveLength(1);
     });
 
     test('says why a file cannot be opened', async ({ page }, testInfo) => {
