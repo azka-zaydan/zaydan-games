@@ -3,6 +3,7 @@ import { deleteDeck, loadDecks, saveDeck } from '../data/decks';
 import { deleteMedia, listMedia, loadMedia, saveMedia } from '../data/media';
 import { keepStorage } from '../data/persist';
 import { vibrate } from '../device/haptics';
+import { htmlToText } from '../device/html-text';
 import { enterLandscape, leaveLandscape } from '../device/landscape';
 import { isIOS } from '../device/platform';
 import { listenToSensors, requestSensorAccess } from '../device/sensors';
@@ -11,6 +12,7 @@ import { createWakeLock } from '../device/wake-lock';
 import type { DeckStore } from './library';
 import type { MediaStore, UrlMaker } from './pictures';
 import type { Devices } from './runtime';
+import type { WikiDeps } from './wiki';
 
 function everyFrame(run: (now: number) => void): () => void {
   // The next frame is booked first, so that `run` can still cancel it.
@@ -65,5 +67,14 @@ export function browserUrlMaker(): UrlMaker {
         .then((response) => response.blob())
         .catch(() => {});
     },
+  };
+}
+
+/** Every request is given up once `signal` says so. */
+export function browserWiki(signal: AbortSignal): WikiDeps {
+  return {
+    fetch: (input, init) => fetch(input, { ...init, signal }),
+    online: () => navigator.onLine,
+    toText: htmlToText,
   };
 }

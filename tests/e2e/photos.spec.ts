@@ -1,5 +1,8 @@
-import { type Locator, type Page, expect } from '@playwright/test';
+import { type BrowserContext, type Locator, type Page, type Route, expect } from '@playwright/test';
 import sharp from 'sharp';
+import commons from '../../src/core/media/fixtures/commons.json' with { type: 'json' };
+import searchEn from '../../src/core/media/fixtures/search-en.json' with { type: 'json' };
+import searchId from '../../src/core/media/fixtures/search-id.json' with { type: 'json' };
 import { DB_NAME, STORES } from '../../src/data/db';
 import { button, cardCount, deckBox, makeDeck, newCard, openNewDeck, openSetup, test } from './play-support';
 
@@ -21,11 +24,12 @@ interface StoredPicture {
   width: number;
   height: number;
   bytes: Buffer;
+  credit?: unknown;
 }
 
 const cardField = (page: Page) => page.getByRole('textbox', { name: 'isi kartu', exact: true });
-const draftForm = (page: Page) => page.locator('form').filter({ has: newCard(page) });
-const rowForm = (page: Page) => page.locator('form').filter({ has: cardField(page) });
+const draftForm = (page: Page) => page.getByRole('group', { name: 'kartu baru', exact: true });
+const rowForm = (page: Page) => page.getByRole('group', { name: 'isi kartu', exact: true });
 const row = (page: Page, text: string) => page.getByRole('listitem').filter({ hasText: text });
 const inside = (part: Locator, name: string) => part.getByRole('button', { name, exact: true });
 
@@ -80,7 +84,7 @@ const orphan = (id: string, createdAt: number) => ({ id, type: 'image/jpeg', wid
 async function storedPictures(page: Page): Promise<StoredPicture[]> {
   const records = await page.evaluate(
     ({ name, store }) =>
-      new Promise<{ id: string; type: string; width: number; height: number; bytes: number[] }[]>((resolve, reject) => {
+      new Promise<{ id: string; type: string; width: number; height: number; bytes: number[]; credit?: unknown }[]>((resolve, reject) => {
         const opening = indexedDB.open(name);
         opening.onerror = () => reject(opening.error);
         opening.onsuccess = () => {
@@ -581,5 +585,296 @@ test.describe('on Android', () => {
     await chooser.setFiles(await jpeg());
     await expectDrawn(draftForm(page).locator('img'));
     await expect(button(page, 'kamera')).toBeFocused();
+  });
+});
+
+const LARGE = '/960px-'; // in the address of the picture that is downloaded, and not in that of a thumbnail
+
+/** What stands in for Wikipedia. The answers can be changed during a test. */
+interface Wiki {
+  asked: string[]; // the hosts of the requests so far, in order
+  search: 'found' | 'nothing' | 'limit';
+  download: (route: Route) => Promise<void>;
+}
+
+const withCors = (contentType: string) => ({ 'access-control-allow-origin': '*', 'content-type': contentType });
+
+async function answerWiki(context: BrowserContext, home: string, wiki: Wiki, strays: string[]) {
+  const thumbnail = (await jpeg()).buffer;
+  const reply = (route: Route, body: unknown) =>
+    route.fulfill({ status: 200, headers: withCors('application/json'), body: JSON.stringify(body) });
+  const search = (route: Route, found: unknown) => {
+    if (wiki.search === 'limit') return route.fulfill({ status: 429, headers: withCors('text/plain'), body: 'slow down' });
+    return reply(route, wiki.search === 'found' ? found : { batchcomplete: true });
+  };
+  await context.route(
+    (url) => url.protocol.startsWith('http') && url.origin !== home,
+    (route) => {
+      const { host, pathname } = new URL(route.request().url());
+      wiki.asked.push(host);
+      switch (host) {
+        case 'id.wikipedia.org':
+          return search(route, searchId);
+        case 'en.wikipedia.org':
+          return search(route, searchEn);
+        case 'commons.wikimedia.org':
+          return reply(route, commons);
+        case 'upload.wikimedia.org':
+          if (pathname.includes(LARGE)) return wiki.download(route);
+          return route.fulfill({ headers: withCors('image/jpeg'), body: thumbnail });
+        default:
+          strays.push(host);
+          return route.abort();
+      }
+    },
+  );
+}
+
+const wikiTest = test.extend<{ wiki: Wiki }>({
+  // For every test, so that none reaches the network by leaving it out.
+  wiki: [
+    async ({ context, baseURL }, use) => {
+      const { buffer } = await jpeg(1600, 800);
+      const wiki: Wiki = {
+        asked: [],
+        search: 'found',
+        download: (route) => route.fulfill({ headers: withCors('image/jpeg'), body: buffer }),
+      };
+      const strays: string[] = [];
+      await answerWiki(context, new URL(baseURL ?? '').origin, wiki, strays);
+      await use(wiki);
+      expect(strays).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+wikiTest.describe('a picture from Wikipedia', () => {
+  const FILE_PAGE = 'https://commons.wikimedia.org/wiki/File:Rendang_Padang.jpg';
+  const CREDIT = '"Rendang Padang" oleh Nama, CC BY-SA 4.0, via Wikimedia Commons';
+  const FAILED = 'gagal ngambil foto. coba lagi bentar.';
+  const query = (page: Page) => page.getByRole('textbox', { name: 'kata pencarian', exact: true });
+  const picks = (page: Page) => page.getByRole('button', { name: /^pake foto / });
+
+  async function openSearch(page: Page, text = 'rendang') {
+    await openSetup(page);
+    await openNewDeck(page);
+    await newCard(page).fill(text);
+    await button(page, 'cari foto').click();
+    await expect(query(page)).toBeFocused();
+  }
+
+  async function find(page: Page) {
+    await openSearch(page);
+    await button(page, 'cari').click();
+    await expect(picks(page)).toHaveCount(3);
+  }
+
+  async function expectCredit(part: Locator) {
+    await expect(part.getByText(CREDIT, { exact: true })).toBeVisible();
+    const link = part.getByRole('link', { name: 'Rendang Padang', exact: true });
+    await expect(link).toHaveAttribute('href', FILE_PAGE);
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(link).toHaveAttribute('target', '_blank');
+  }
+
+  /** Holds the download until the returned function is called. */
+  function holdDownload(wiki: Wiki): () => void {
+    const { download } = wiki;
+    let go = () => {};
+    const released = new Promise<void>((resolve) => (go = resolve));
+    wiki.download = async (route) => {
+      await released;
+      await download(route);
+    };
+    return go;
+  }
+
+  wikiTest('goes onto a card with its credit', async ({ page, wiki }) => {
+    await page.addInitScript(() => {
+      window.alert = () => void Reflect.set(window, 'alerted', true);
+    });
+    await openSearch(page);
+    await expect(query(page)).toHaveValue('rendang');
+    await expect(page.getByText('kata yang lu cari dikirim ke sana.')).toBeVisible();
+    expect(wiki.asked).toEqual([]);
+
+    await button(page, 'cari').click();
+    await expect(picks(page)).toHaveText(['Rendang', 'Rendang ayam', 'Padang cuisine']);
+    await expect(button(page, 'cari')).toBeFocused();
+    expect(wiki.asked.filter((host) => host !== 'upload.wikimedia.org')).toEqual([
+      'id.wikipedia.org',
+      'commons.wikimedia.org',
+      'en.wikipedia.org',
+      'commons.wikimedia.org',
+    ]);
+    await expectDrawn(picks(page).first().locator('img'));
+    await expect(picks(page).first().locator('img')).toHaveAttribute('alt', '');
+
+    await button(page, 'pake foto Rendang').click();
+    await expect(query(page)).toHaveCount(0);
+    await expect(button(page, 'cari foto')).toBeFocused();
+    await expectDrawn(draftForm(page).locator('img'));
+    await expectCredit(draftForm(page));
+    const link = await draftForm(page).getByRole('link').boundingBox();
+    expect(link?.width).toBeGreaterThanOrEqual(44);
+    expect(link?.height).toBeGreaterThanOrEqual(44);
+
+    await button(page, 'tambah').click();
+    await expect(cardCount(page, 1)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Rendang Padang' })).toHaveCount(0);
+    await expect(page.getByText('kesimpen di perangkat ini')).toBeVisible();
+    expect(await onlyPicture(page)).toMatchObject({
+      type: 'image/jpeg',
+      width: 1280,
+      height: 640,
+      credit: {
+        title: 'Rendang Padang',
+        author: 'Nama',
+        license: 'CC BY-SA 4.0',
+        licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0',
+        source: FILE_PAGE,
+      },
+    });
+
+    await reload(page);
+    expect(await page.content()).not.toContain('Rendang Padang');
+    await button(page, `ubah ${TODAY}`).click();
+    await expect(cardCount(page, 1)).toBeVisible();
+    expect(await page.content()).not.toContain('Rendang Padang');
+    await button(page, 'intip').click();
+    await expectDrawn(row(page, 'rendang').locator('img'));
+    await expectCredit(row(page, 'rendang'));
+    await button(page, 'ubah kartu rendang').click();
+    await expectCredit(rowForm(page));
+    expect(await page.evaluate(() => Reflect.get(window, 'alerted'))).toBeUndefined();
+  });
+
+  wikiTest('is searched for with Enter, without touching the card', async ({ page, wiki }) => {
+    await openSearch(page);
+    await query(page).fill('sate');
+    await query(page).press('Enter');
+    await expect(picks(page)).toHaveCount(3);
+    await expect(query(page)).toBeFocused();
+    await expect(newCard(page)).toHaveValue('rendang');
+    await expect(cardCount(page, 0)).toBeVisible();
+    expect(wiki.asked[0]).toBe('id.wikipedia.org');
+  });
+
+  wikiTest('goes onto a card that is being changed', async ({ page, wiki }) => {
+    const id = await makePictured(page, 'rendang');
+    await openForm(page, 'rendang');
+    await inside(rowForm(page), 'cari foto').click();
+    await expect(query(page)).toHaveValue('rendang');
+    await button(page, 'cari').click();
+    const release = holdDownload(wiki);
+    await button(page, 'pake foto Rendang').click();
+    for (const name of ['simpen', 'selesai', 'balik']) await expect(button(page, name)).toBeDisabled();
+    release();
+    await expectCredit(rowForm(page));
+    await button(page, 'simpen').click();
+    await expectCredit(row(page, 'rendang'));
+    await expect.poll(() => storedIds(page)).toHaveLength(1);
+    expect(await storedIds(page)).not.toContain(id);
+  });
+
+  wikiTest('holds the card back while it is being fetched, and not while it is searched for', async ({ page, wiki }) => {
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    await page.route('https://id.wikipedia.org/**', async (route) => {
+      await answered;
+      await route.fallback();
+    });
+    await openSearch(page);
+    await button(page, 'cari').click();
+    const loading = page.getByRole('status').filter({ hasText: 'lagi nyari' });
+    await expect(loading).toBeFocused();
+    await expect(button(page, 'cari')).toBeDisabled();
+    for (const name of ['tambah', 'selesai', 'balik']) await expect(button(page, name)).toBeEnabled();
+    answer();
+    await expect(picks(page)).toHaveCount(3);
+    await expect(loading).toHaveCount(0);
+
+    const release = holdDownload(wiki);
+    await button(page, 'pake foto Rendang').click();
+    await expect(page.getByRole('status').filter({ hasText: 'lagi nyiapin foto' })).toBeFocused();
+    for (const name of ['tambah', 'selesai', 'balik', 'cari']) await expect(button(page, name)).toBeDisabled();
+    release();
+    await expectCredit(draftForm(page));
+    for (const name of ['tambah', 'selesai', 'balik']) await expect(button(page, name)).toBeEnabled();
+  });
+
+  wikiTest('batal closes the search', async ({ page, wiki }) => {
+    await openSearch(page);
+    await button(page, 'batal').click();
+    await expect(query(page)).toHaveCount(0);
+    await expect(button(page, 'cari foto')).toBeFocused();
+    expect(wiki.asked).toEqual([]);
+  });
+
+  wikiTest('the search closes with the card it was for', async ({ page }) => {
+    await find(page);
+    await button(page, 'tambah').click();
+    await expect(cardCount(page, 1)).toBeVisible();
+    await expect(query(page)).toHaveCount(0);
+    await expect(picks(page)).toHaveCount(0);
+    await expect(newCard(page)).toBeFocused();
+  });
+
+  wikiTest('says so when there is none', async ({ page, wiki }) => {
+    wiki.search = 'nothing';
+    await openSearch(page);
+    await button(page, 'cari').click();
+    await expect(page.getByText('gak nemu foto yang bebas dipake. coba kata lain.')).toBeVisible();
+    await expect(picks(page)).toHaveCount(0);
+  });
+
+  wikiTest('says so when too much was asked', async ({ page, wiki, errors }) => {
+    wiki.search = 'limit';
+    await openSearch(page);
+    await button(page, 'cari').click();
+    await expect(page.getByRole('alert')).toHaveText('kebanyakan nyari. tunggu semenit, terus coba lagi.');
+    // The browser writes a refused request to the console by itself.
+    await expect.poll(() => errors).toEqual([expect.stringContaining('429')]);
+    errors.length = 0;
+  });
+
+  wikiTest('is not asked for while offline', async ({ page, context, wiki }) => {
+    await openSearch(page);
+    await context.setOffline(true);
+    await button(page, 'cari').click();
+    await expect(page.getByRole('alert')).toHaveText('lagi offline. cari foto butuh internet.');
+    expect(wiki.asked).toEqual([]);
+  });
+
+  wikiTest('one that cannot be fetched says so and leaves the card as text', async ({ page, wiki }) => {
+    await find(page);
+    wiki.download = (route) => route.fulfill({ headers: withCors('text/html'), body: 'maaf' });
+    await button(page, 'pake foto Rendang').click();
+    await expect(draftForm(page).getByRole('alert')).toHaveText(FAILED);
+    await expect(query(page)).toHaveCount(0);
+    await expect(button(page, 'cari foto')).toBeFocused();
+    await expectNoneStored(page);
+    await button(page, 'tambah').click();
+    await expect(cardCount(page, 1)).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
+  wikiTest('one that is no picture after all says so', async ({ page, wiki }) => {
+    await find(page);
+    wiki.download = (route) => route.fulfill({ headers: withCors('image/jpeg'), body: 'bukan foto' });
+    await button(page, 'pake foto Rendang').click();
+    await expect(draftForm(page).getByRole('alert')).toHaveText(UNREADABLE);
+    await expect(query(page)).toHaveCount(0);
+    await expectNoneStored(page);
+  });
+
+  wikiTest('one whose thumbnail does not load is left out', async ({ page }) => {
+    await page.route('https://upload.wikimedia.org/**/330px-Rendang_ayam.jpg', (route) =>
+      route.fulfill({ headers: withCors('image/jpeg'), body: 'bukan foto' }),
+    );
+    await openSearch(page);
+    await button(page, 'cari').click();
+    await expect(picks(page)).toHaveText(['Rendang', 'Padang cuisine']);
   });
 });

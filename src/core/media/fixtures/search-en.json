@@ -1,0 +1,33 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "pages": [
+      {
+        "pageid": 201,
+        "ns": 0,
+        "title": "Rendang",
+        "index": 1,
+        "thumbnail": {
+          "source": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/33/Rendang_Padang.jpg/330px-Rendang_Padang.jpg",
+          "width": 330,
+          "height": 220
+        },
+        "pageimage": "Rendang_Padang.jpg",
+        "description": "Minangkabau meat dish"
+      },
+      {
+        "pageid": 202,
+        "ns": 0,
+        "title": "Padang cuisine",
+        "index": 2,
+        "thumbnail": {
+          "source": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/66/Nasi_Padang.png/330px-Nasi_Padang.png",
+          "width": 330,
+          "height": 220
+        },
+        "pageimage": "Nasi_Padang.png",
+        "description": "Cuisine of West Sumatra"
+      }
+    ]
+  }
+}

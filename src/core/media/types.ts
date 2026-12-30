@@ -60,11 +60,11 @@ export function sanitizeCredit(value: unknown): Credit | null {
   return credit;
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
+export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function isPhotoType(value: unknown): value is MediaRecord['type'] {
+export function isPhotoType(value: unknown): value is MediaRecord['type'] {
   return PHOTO_TYPES.some((type) => type === value);
 }
 

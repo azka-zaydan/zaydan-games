@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest';
+import { deepFreeze } from '../test-support';
+import commons from './fixtures/commons.json';
+import searchId from './fixtures/search-id.json';
+import { LICENSE_OK, WIKI_QUERY_MAX, infoUrl, parseInfo, parseSearch, searchUrl, type PageHit } from './wiki';
+
+deepFreeze(searchId);
+deepFreeze(commons);
+
+const hit = (file: string, title = file): PageHit => ({ index: 1, title, description: '', file, thumb: `thumb of ${file}` });
+/** Enough of a stand-in for these fixtures; the real one needs a page. */
+const toText = (html: string) => html.replace(/<script>.*?<\/script>|<[^>]*>/g, '');
+const paramsOf = (url: string) => Object.fromEntries(new URL(url).searchParams);
+const JUNK = [null, undefined, 'x', 7, [], {}, { query: null }, { query: {} }, { query: { pages: 'x' } }, { query: { pages: [null, 'x', {}] } }];
+
+describe('searchUrl', () => {
+  it.each(['id', 'en'] as const)('asks the %s wiki', (lang) => {
+    const url = new URL(searchUrl(lang, '  rendang '));
+    expect(url.origin + url.pathname).toBe(`https://${lang}.wikipedia.org/w/api.php`);
+    expect(paramsOf(url.href)).toStrictEqual({
+      action: 'query',
+      format: 'json',
+      formatversion: '2',
+      origin: '*',
+      generator: 'search',
+      gsrsearch: 'rendang',
+      gsrnamespace: '0',
+      gsrlimit: '10',
+      redirects: '1',
+      prop: 'pageimages|pageprops|description',
+      piprop: 'name|thumbnail',
+      pithumbsize: '330',
+      pilimit: '10',
+      pilicense: 'free',
+      ppprop: 'disambiguation',
+    });
+  });
+  it('cuts a long query', () => {
+    expect(WIKI_QUERY_MAX).toBe(300);
+    expect(paramsOf(searchUrl('id', 'a'.repeat(400))).gsrsearch).toBe('a'.repeat(300));
+  });
+  it('encodes what means something in a URL or to the API', () => {
+    const url = searchUrl('id', 'a|b&action=x');
+    expect(url).toContain('gsrsearch=a%7Cb%26action%3Dx');
+    expect(paramsOf(url)).toMatchObject({ gsrsearch: 'a|b&action=x', action: 'query' });
+  });
+});
+
+describe('parseSearch', () => {
+  it('keeps the pages with a usable picture, best match first', () => {
+    expect(parseSearch(searchId)).toStrictEqual([
+      {
+        index: 1,
+        title: 'Rendang',
+        description: 'masakan daging khas Minangkabau',
+        file: 'Rendang_Padang.jpg',
+        thumb: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/33/Rendang_Padang.jpg/330px-Rendang_Padang.jpg',
+      },
+      {
+        index: 2,
+        title: 'Rendang ayam',
+        description: '',
+        file: 'Rendang_ayam.jpg',
+        thumb: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/22/Rendang_ayam.jpg/330px-Rendang_ayam.jpg',
+      },
+    ]);
+  });
+  it('gives nothing for junk', () => {
+    for (const reply of JUNK) expect(parseSearch(reply)).toEqual([]);
+  });
+});
+
+describe('infoUrl', () => {
+  it('asks Commons for every file at once', () => {
+    const url = new URL(infoUrl([hit('Rendang_Padang.jpg'), hit('A&B.png')]));
+    expect(url.origin + url.pathname).toBe('https://commons.wikimedia.org/w/api.php');
+    expect(paramsOf(url.href)).toStrictEqual({
+      action: 'query',
+      format: 'json',
+      formatversion: '2',
+      origin: '*',
+      titles: 'File:Rendang_Padang.jpg|File:A&B.png',
+      prop: 'imageinfo',
+      iiprop: 'url|size|mime|sha1|extmetadata',
+      iiurlwidth: '960',
+      iiextmetadatalanguage: 'en',
+      iiextmetadatafilter:
+        'Artist|Attribution|AttributionRequired|LicenseShortName|LicenseUrl|NonFree|DeletionReason|Restrictions',
+    });
+  });
+});
+
+describe('LICENSE_OK', () => {
+  it.each(['CC0', 'Public domain', 'CC BY 2.0', 'CC BY-SA 4.0', 'cc by-sa 3.0 nl'])('takes %s', (name) => {
+    expect(LICENSE_OK.test(name)).toBe(true);
+  });
+  it.each(['GFDL', 'CC BY-NC 2.0', 'CC BY-ND 4.0', 'CC BY-NC-SA 4.0', 'CC BY', 'Fair use', ''])('refuses %j', (name) => {
+    expect(LICENSE_OK.test(name)).toBe(false);
+  });
+});
+
+describe('parseInfo', () => {
+  const read = (...files: string[]) => parseInfo(commons, files.map((file) => hit(file)), toText);
+  /** The good record with some of its values replaced; `undefined` takes one away. */
+  const readWith = (info: Record<string, unknown>, meta: Record<string, unknown> = {}) => {
+    const page = commons.query.pages.find(({ title }) => title === 'File:Rendang Padang.jpg');
+    const good = page?.imageinfo?.[0];
+    const values = Object.fromEntries(Object.entries(meta).map(([key, value]) => [key, { value }]));
+    const imageinfo = [{ ...good, extmetadata: { ...good?.extmetadata, ...values }, ...info }];
+    return parseInfo({ query: { pages: [{ title: page?.title, imageinfo }] } }, [hit('Rendang_Padang.jpg')], toText);
+  };
+
+  it('gives a good file with its credit, matched whether its name has underscores or spaces', () => {
+    expect(parseInfo(commons, parseSearch(searchId).slice(0, 1), toText)).toStrictEqual([
+      {
+        title: 'Rendang',
+        description: 'masakan daging khas Minangkabau',
+        thumb: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/33/Rendang_Padang.jpg/330px-Rendang_Padang.jpg',
+        download: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/33/Rendang_Padang.jpg/960px-Rendang_Padang.jpg',
+        credit: {
+          title: 'Rendang Padang',
+          author: 'Nama',
+          license: 'CC BY-SA 4.0',
+          licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0',
+          source: 'https://commons.wikimedia.org/wiki/File:Rendang_Padang.jpg',
+        },
+        sha1: 'a'.repeat(40),
+        restrictions: 'trademarked',
+      },
+    ]);
+    expect(read('Rendang Padang.jpg')).toHaveLength(1);
+  });
+  it('keeps the order of the hits', () => {
+    expect(read('Nasi_Padang.png', 'Rendang_Padang.jpg').map(({ title }) => title)).toEqual(['Nasi_Padang.png', 'Rendang_Padang.jpg']);
+  });
+  it('keeps CC0 without an author, and drops a license link that is not https', () => {
+    const [found] = read('Rendang_ayam.jpg');
+    expect(found?.credit).toStrictEqual({
+      title: 'Rendang ayam',
+      author: '',
+      license: 'CC0',
+      source: 'https://commons.wikimedia.org/wiki/File:Rendang_ayam.jpg',
+    });
+    expect(found?.restrictions).toBe('');
+  });
+  it('names the attribution before the artist', () => {
+    expect(read('Nasi_Padang.png')[0]?.credit.author).toBe('Dapur Contoh');
+    expect(readWith({}, { Attribution: '<br> \u200B' })[0]?.credit.author).toBe('Nama');
+  });
+  it.each([
+    ['only under the GFDL', 'Lisensi_lama.jpg'],
+    ['not free', 'Tidak_bebas.jpg'],
+    ['about to be deleted', 'Mau_dihapus.jpg'],
+    ['a TIFF', 'Pindaian.tif'],
+    ['in need of an author it does not have', 'Tanpa_nama.jpg'],
+    ['missing', 'Tidak_ada.jpg'],
+    ['not in the reply', 'Entah.jpg'],
+  ])('drops a file that is %s', (_, file) => {
+    expect(read(file)).toEqual([]);
+  });
+  it.each<[string, Record<string, unknown>]>([
+    ['no image to download', { thumburl: undefined }],
+    ['an image on another host', { thumburl: 'https://upload.wikimedia.org.example/a.jpg' }],
+    ['an image over http', { thumburl: 'http://upload.wikimedia.org/a.jpg' }],
+    ['a file page that is not https', { descriptionurl: 'javascript:alert(1)' }],
+    ['no metadata', { extmetadata: undefined }],
+  ])('drops a file with %s', (_, info) => {
+    expect(readWith({})).toHaveLength(1);
+    expect(readWith(info)).toEqual([]);
+  });
+  it('takes a file that does not say whether it needs attribution as one that does', () => {
+    expect(readWith({}, { AttributionRequired: undefined, Artist: '' })).toEqual([]);
+    expect(readWith({}, { AttributionRequired: 'false', Artist: '' })).toHaveLength(1);
+  });
+  it('leaves an absent hash empty', () => {
+    expect(readWith({ sha1: undefined })[0]?.sha1).toBe('');
+  });
+  it('gives nothing for junk', () => {
+    for (const reply of JUNK) expect(parseInfo(reply, [hit('Rendang_Padang.jpg')], toText)).toEqual([]);
+  });
+});

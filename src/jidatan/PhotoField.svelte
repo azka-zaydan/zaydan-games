@@ -2,36 +2,53 @@
   import { tick } from 'svelte';
   import { randomId } from '../core/deck/random';
   import type { CardMedia } from '../core/deck/types';
+  import type { Credit } from '../core/media/types';
+  import type { Candidate } from '../core/media/wiki';
   import { importPhoto, type PhotoError } from '../device/photo';
   import { isAndroid } from '../device/platform';
   import { t } from '../i18n';
+  import { browserWiki } from './devices';
+  import MediaCredit from './MediaCredit.svelte';
   import type { Pictures } from './pictures';
   import Thumbnail from './Thumbnail.svelte';
+  import { downloadPicture } from './wiki';
+  import WikiSearch from './WikiSearch.svelte';
 
   interface Props {
     media: CardMedia | undefined;
+    text: string; // of the card, which a search starts out with
     pictures: Pictures;
     idPrefix: string; // tells the ids of two fields on one screen apart
     onchange: (media: CardMedia | null) => void; // null takes the picture off
     onbusy: (busy: boolean) => void; // a picture is being prepared, or no longer
   }
 
-  const { media, pictures, idPrefix, onchange, onbusy }: Props = $props();
+  type Problem = PhotoError | 'save' | 'download';
+  type Kept = { ok: true; media: CardMedia } | { ok: false; reason: Problem };
+
+  // The editor cannot be left while a picture is being prepared, so a download that hangs has to end.
+  const DOWNLOAD_MS = 30_000;
+
+  const { media, text, pictures, idPrefix, onchange, onbusy }: Props = $props();
 
   // On an iPhone the picker offers the camera by itself.
   const camera = isAndroid();
 
   let busy = $state(false); // a picture is being prepared
-  let error = $state<PhotoError | 'save' | null>(null);
+  let error = $state<Problem | null>(null);
+  let searching = $state(false); // the search is open
 
   let galleryInput: HTMLInputElement;
   let cameraInput = $state<HTMLInputElement>();
   let galleryButton: HTMLButtonElement;
+  let searchButton = $state<HTMLButtonElement>();
+  let searchPanel = $state<HTMLElement>();
   let busyLine: HTMLElement;
 
-  /** For when the reason belongs to a card that is done. */
-  export function clearError(): void {
+  /** For when what is on the screen belongs to a card that is done. */
+  export function reset(): void {
     error = null;
+    searching = false;
   }
 
   // Has to happen inside the tap itself. Emptied first, or picking the same file again would not be noticed.
@@ -43,7 +60,16 @@
 
   async function take(event: Event & { currentTarget: HTMLInputElement }): Promise<void> {
     const file = event.currentTarget.files?.[0];
-    if (!file || busy) return;
+    if (file) await prepare((into) => keep(file, 'photo', into));
+  }
+
+  async function choose(candidate: Candidate): Promise<void> {
+    await prepare((into) => fetchPicture(candidate, into));
+    await closeSearch();
+  }
+
+  async function prepare(run: (into: Pictures) => Promise<Kept>): Promise<void> {
+    if (busy) return;
     // By the time the picture is ready this field may be gone.
     const report = onchange;
     const reportBusy = onbusy;
@@ -51,7 +77,7 @@
     error = null;
     busy = true;
     reportBusy(true);
-    const keeping = keep(file, pictures);
+    const keeping = run(pictures);
     await tick();
     // A button loses the focus when it is disabled, here or elsewhere on the screen, so the line about the
     // wait holds it in the meantime.
@@ -67,16 +93,34 @@
   }
 
   /** Makes a file ready to be shown and stores it. */
-  async function keep(
-    file: File,
-    into: Pictures,
-  ): Promise<{ ok: true; media: CardMedia } | { ok: false; reason: PhotoError | 'save' }> {
+  async function keep(file: Blob, kind: 'photo' | 'wiki', into: Pictures, credit?: Credit): Promise<Kept> {
     const photo = await importPhoto(file);
     if (!photo.ok) return photo;
     const { bytes, type, width, height } = photo;
     const id = randomId();
-    const saved = await into.add({ id, bytes, type, width, height, createdAt: Date.now() });
-    return saved ? { ok: true, media: { kind: 'photo', mediaId: id } } : { ok: false, reason: 'save' };
+    const record = { id, bytes, type, width, height, createdAt: Date.now() };
+    const saved = await into.add(credit ? { ...record, credit } : record);
+    return saved ? { ok: true, media: { kind, mediaId: id } } : { ok: false, reason: 'save' };
+  }
+
+  async function fetchPicture(candidate: Candidate, into: Pictures): Promise<Kept> {
+    const file = await downloadPicture(candidate, browserWiki(AbortSignal.timeout(DOWNLOAD_MS)));
+    return file ? keep(file, 'wiki', into, candidate.credit) : { ok: false, reason: 'download' };
+  }
+
+  async function openSearch(): Promise<void> {
+    searching = true;
+    await tick();
+    document.getElementById(`${idPrefix}-wiki-query`)?.focus();
+  }
+
+  async function closeSearch(): Promise<void> {
+    // Someone who went on typing elsewhere during a download stays there. Not every browser focuses a tapped button.
+    const at = document.activeElement;
+    const leaves = at === document.body || (searchPanel?.contains(at) ?? false);
+    searching = false;
+    await tick();
+    if (leaves) searchButton?.focus();
   }
 
   function remove(): void {
@@ -115,13 +159,30 @@
         {t('editor.photo.camera')}
       </button>
     {/if}
+    <button
+      id="{idPrefix}-photo-search"
+      type="button"
+      disabled={busy}
+      aria-describedby={error === null ? undefined : `${idPrefix}-photo-error`}
+      class={QUIET}
+      bind:this={searchButton}
+      onclick={openSearch}
+    >
+      {t('editor.photo.search')}
+    </button>
     {#if media}
       <button type="button" disabled={busy} class={QUIET} onclick={remove}>{t('editor.photo.remove')}</button>
     {/if}
   </div>
+  <MediaCredit {media} {pictures} />
   <input bind:this={galleryInput} type="file" accept="image/*" hidden onchange={take} />
   {#if camera}
     <input bind:this={cameraInput} type="file" accept="image/*" capture="environment" hidden onchange={take} />
+  {/if}
+  {#if searching}
+    <div bind:this={searchPanel}>
+      <WikiSearch {idPrefix} {text} {busy} onpick={choose} onclose={closeSearch} />
+    </div>
   {/if}
   <!-- The live region stays in the page so that filling it gets announced. -->
   <p bind:this={busyLine} role="status" tabindex="-1" class="font-mono text-sm">
@@ -129,7 +190,7 @@
   </p>
   {#if error !== null}
     <p id="{idPrefix}-photo-error" role="alert" class="mt-2 text-sm leading-relaxed text-pretty">
-      {t(`editor.photo.error.${error}`)}
+      {t(error === 'download' ? 'wiki.failed' : `editor.photo.error.${error}`)}
     </p>
   {/if}
 </div>

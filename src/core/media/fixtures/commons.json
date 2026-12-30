@@ -1,0 +1,335 @@
+{
+  "batchcomplete": true,
+  "query": {
+    "normalized": [
+      {
+        "fromencoded": false,
+        "from": "File:Rendang_Padang.jpg",
+        "to": "File:Rendang Padang.jpg"
+      }
+    ],
+    "pages": [
+      {
+        "pageid": 300,
+        "ns": 6,
+        "title": "File:Rendang ayam.jpg",
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "size": 2345678,
+            "width": 4000,
+            "height": 3000,
+            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/22/Rendang_ayam.jpg/960px-Rendang_ayam.jpg",
+            "thumbwidth": 960,
+            "thumbheight": 720,
+            "url": "https://upload.wikimedia.org/wikipedia/commons/2/22/Rendang_ayam.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Rendang_ayam.jpg",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=1",
+            "sha1": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "mime": "image/jpeg",
+            "extmetadata": {
+              "LicenseShortName": {
+                "value": "CC0",
+                "source": "commons-desc-page"
+              },
+              "LicenseUrl": {
+                "value": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+                "source": "commons-desc-page"
+              },
+              "AttributionRequired": {
+                "value": "false",
+                "source": "commons-desc-page"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "pageid": 301,
+        "ns": 6,
+        "title": "File:Rendang Padang.jpg",
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "size": 2345678,
+            "width": 4000,
+            "height": 3000,
+            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/33/Rendang_Padang.jpg/960px-Rendang_Padang.jpg",
+            "thumbwidth": 960,
+            "thumbheight": 720,
+            "url": "https://upload.wikimedia.org/wikipedia/commons/3/33/Rendang_Padang.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Rendang_Padang.jpg",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=1",
+            "sha1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "mime": "image/jpeg",
+            "extmetadata": {
+              "Artist": {
+                "value": "<a href=\"x\" onclick=\"alert(1)\">Nama</a><script>alert(2)</script>",
+                "source": "commons-desc-page"
+              },
+              "AttributionRequired": {
+                "value": "true",
+                "source": "commons-desc-page"
+              },
+              "Restrictions": {
+                "value": "trademarked",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "CC BY-SA 4.0",
+                "source": "commons-desc-page"
+              },
+              "LicenseUrl": {
+                "value": "https://creativecommons.org/licenses/by-sa/4.0",
+                "source": "commons-desc-page"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "pageid": 302,
+        "ns": 6,
+        "title": "File:Nasi Padang.png",
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "size": 2345678,
+            "width": 4000,
+            "height": 3000,
+            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/66/Nasi_Padang.png/960px-Nasi_Padang.png",
+            "thumbwidth": 960,
+            "thumbheight": 720,
+            "url": "https://upload.wikimedia.org/wikipedia/commons/6/66/Nasi_Padang.png",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Nasi_Padang.png",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=1",
+            "sha1": "cccccccccccccccccccccccccccccccccccccccc",
+            "mime": "image/png",
+            "extmetadata": {
+              "Artist": {
+                "value": "<b>Pembuat</b>",
+                "source": "commons-desc-page"
+              },
+              "Attribution": {
+                "value": "<i>Dapur Contoh</i>",
+                "source": "commons-desc-page"
+              },
+              "AttributionRequired": {
+                "value": "true",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "CC BY 2.0",
+                "source": "commons-desc-page"
+              },
+              "LicenseUrl": {
+                "value": "https://creativecommons.org/licenses/by/2.0",
+                "source": "commons-desc-page"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "pageid": 303,
+        "ns": 6,
+        "title": "File:Lisensi lama.jpg",
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "size": 2345678,
+            "width": 4000,
+            "height": 3000,
+            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/70/Lisensi_lama.jpg/960px-Lisensi_lama.jpg",
+            "thumbwidth": 960,
+            "thumbheight": 720,
+            "url": "https://upload.wikimedia.org/wikipedia/commons/7/70/Lisensi_lama.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Lisensi_lama.jpg",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=1",
+            "sha1": "",
+            "mime": "image/jpeg",
+            "extmetadata": {
+              "Artist": {
+                "value": "Nama",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "GFDL",
+                "source": "commons-desc-page"
+              },
+              "AttributionRequired": {
+                "value": "true",
+                "source": "commons-desc-page"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "pageid": 304,
+        "ns": 6,
+        "title": "File:Tidak bebas.jpg",
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "size": 2345678,
+            "width": 4000,
+            "height": 3000,
+            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/71/Tidak_bebas.jpg/960px-Tidak_bebas.jpg",
+            "thumbwidth": 960,
+            "thumbheight": 720,
+            "url": "https://upload.wikimedia.org/wikipedia/commons/7/71/Tidak_bebas.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Tidak_bebas.jpg",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=1",
+            "sha1": "",
+            "mime": "image/jpeg",
+            "extmetadata": {
+              "Artist": {
+                "value": "Nama",
+                "source": "commons-desc-page"
+              },
+              "NonFree": {
+                "value": "true",
+                "source": "commons-desc-page"
+              },
+              "AttributionRequired": {
+                "value": "true",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "CC BY-SA 4.0",
+                "source": "commons-desc-page"
+              },
+              "LicenseUrl": {
+                "value": "https://creativecommons.org/licenses/by-sa/4.0",
+                "source": "commons-desc-page"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "pageid": 305,
+        "ns": 6,
+        "title": "File:Mau dihapus.jpg",
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "size": 2345678,
+            "width": 4000,
+            "height": 3000,
+            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/72/Mau_dihapus.jpg/960px-Mau_dihapus.jpg",
+            "thumbwidth": 960,
+            "thumbheight": 720,
+            "url": "https://upload.wikimedia.org/wikipedia/commons/7/72/Mau_dihapus.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Mau_dihapus.jpg",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=1",
+            "sha1": "",
+            "mime": "image/jpeg",
+            "extmetadata": {
+              "Artist": {
+                "value": "Nama",
+                "source": "commons-desc-page"
+              },
+              "DeletionReason": {
+                "value": "No permission since 1 January 2026",
+                "source": "commons-desc-page"
+              },
+              "AttributionRequired": {
+                "value": "true",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "CC BY-SA 4.0",
+                "source": "commons-desc-page"
+              },
+              "LicenseUrl": {
+                "value": "https://creativecommons.org/licenses/by-sa/4.0",
+                "source": "commons-desc-page"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "pageid": 306,
+        "ns": 6,
+        "title": "File:Pindaian.tif",
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "size": 2345678,
+            "width": 4000,
+            "height": 3000,
+            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/73/Pindaian.tif/960px-Pindaian.tif",
+            "thumbwidth": 960,
+            "thumbheight": 720,
+            "url": "https://upload.wikimedia.org/wikipedia/commons/7/73/Pindaian.tif",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Pindaian.tif",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=1",
+            "sha1": "",
+            "mime": "image/tiff",
+            "extmetadata": {
+              "Artist": {
+                "value": "Nama",
+                "source": "commons-desc-page"
+              },
+              "AttributionRequired": {
+                "value": "true",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "CC BY-SA 4.0",
+                "source": "commons-desc-page"
+              },
+              "LicenseUrl": {
+                "value": "https://creativecommons.org/licenses/by-sa/4.0",
+                "source": "commons-desc-page"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "pageid": 307,
+        "ns": 6,
+        "title": "File:Tanpa nama.jpg",
+        "imagerepository": "local",
+        "imageinfo": [
+          {
+            "size": 2345678,
+            "width": 4000,
+            "height": 3000,
+            "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/74/Tanpa_nama.jpg/960px-Tanpa_nama.jpg",
+            "thumbwidth": 960,
+            "thumbheight": 720,
+            "url": "https://upload.wikimedia.org/wikipedia/commons/7/74/Tanpa_nama.jpg",
+            "descriptionurl": "https://commons.wikimedia.org/wiki/File:Tanpa_nama.jpg",
+            "descriptionshorturl": "https://commons.wikimedia.org/w/index.php?curid=1",
+            "sha1": "",
+            "mime": "image/jpeg",
+            "extmetadata": {
+              "Artist": {
+                "value": "<span></span>",
+                "source": "commons-desc-page"
+              },
+              "LicenseShortName": {
+                "value": "CC BY 4.0",
+                "source": "commons-desc-page"
+              },
+              "AttributionRequired": {
+                "value": "true",
+                "source": "commons-desc-page"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "ns": 6,
+        "title": "File:Tidak ada.jpg",
+        "missing": true
+      }
+    ]
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "batchcomplete": true,
+  "continue": { "gsroffset": 10, "continue": "gsroffset||" },
+  "query": {
+    "pages": [
+      {
+        "pageid": 103,
+        "ns": 0,
+        "title": "Rendang (disambiguasi)",
+        "index": 3,
+        "pageprops": { "disambiguation": "" },
+        "thumbnail": {
+          "source": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/11/Piring.jpg/330px-Piring.jpg",
+          "width": 330,
+          "height": 220
+        },
+        "pageimage": "Piring.jpg"
+      },
+      {
+        "pageid": 102,
+        "ns": 0,
+        "title": "Rendang ayam",
+        "index": 2,
+        "thumbnail": {
+          "source": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/22/Rendang_ayam.jpg/330px-Rendang_ayam.jpg",
+          "width": 330,
+          "height": 220
+        },
+        "pageimage": "Rendang_ayam.jpg"
+      },
+      {
+        "pageid": 104,
+        "ns": 0,
+        "title": "Daftar masakan",
+        "index": 4,
+        "description": "artikel daftar Wikimedia"
+      },
+      {
+        "pageid": 101,
+        "ns": 0,
+        "title": "Rendang",
+        "index": 1,
+        "thumbnail": {
+          "source": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/33/Rendang_Padang.jpg/330px-Rendang_Padang.jpg",
+          "width": 330,
+          "height": 220
+        },
+        "pageimage": "Rendang_Padang.jpg",
+        "description": "masakan daging khas Minangkabau",
+        "descriptionsource": "central"
+      },
+      {
+        "pageid": 105,
+        "ns": 0,
+        "title": "Rumah makan",
+        "index": 5,
+        "thumbnail": {
+          "source": "https://upload.wikimedia.org/wikipedia/id/thumb/4/44/Logo_rumah_makan.png/330px-Logo_rumah_makan.png",
+          "width": 330,
+          "height": 330
+        },
+        "pageimage": "Logo_rumah_makan.png"
+      },
+      {
+        "pageid": 106,
+        "ns": 0,
+        "title": "Sumatera Barat",
+        "index": 6,
+        "thumbnail": {
+          "source": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/55/Peta_Sumatera_Barat.SVG/330px-Peta_Sumatera_Barat.SVG.png",
+          "width": 330,
+          "height": 250
+        },
+        "pageimage": "Peta_Sumatera_Barat.SVG"
+      }
+    ]
+  }
+}

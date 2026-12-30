@@ -18,6 +18,7 @@
   import { isStored, mediaIds } from '../core/media/refs';
   import { t } from '../i18n';
   import { PRESETS } from '../presets';
+  import MediaCredit from './MediaCredit.svelte';
   import PhotoField from './PhotoField.svelte';
   import type { Pictures } from './pictures';
   import Thumbnail from './Thumbnail.svelte';
@@ -150,7 +151,7 @@
     if (added.ok) {
       change(added.deck);
       draft = newDraft();
-      draftPhoto.clearError();
+      draftPhoto.reset();
     }
     return added.ok;
   }
@@ -323,42 +324,45 @@
     </div>
   </fieldset>
 
-  <form
-    class="mt-8"
-    onsubmit={(event) => {
-      event.preventDefault();
-      add();
-    }}
-  >
-    <label for="draft" class={LABEL}>{t('editor.add')}</label>
-    <div class="mt-2 flex gap-2">
-      <!-- Without autocomplete the browser does not bring up the cards typed before. -->
-      <input
-        id="draft"
-        type="text"
-        autocomplete="off"
-        placeholder={t('editor.add.placeholder')}
-        bind:this={draftInput}
-        bind:value={draft.text}
-        oninput={() => (draft.error = null)}
-        aria-invalid={draft.error !== null}
-        aria-describedby={draft.error === null ? undefined : 'draft-error'}
-        class={[FIELD, CLEAR_OF_BAR]}
-      />
-      <button type="submit" disabled={draft.busy} class={BUTTON}>{t('editor.add.button')}</button>
-    </div>
-    {#if draft.error !== null}
-      {@render errorLine('draft-error', cardErrorText(draft.error))}
-    {/if}
+  <!-- The photo field has a form of its own, so it is next to this one and not in it. -->
+  <div role="group" aria-labelledby="draft-label" class="mt-8">
+    <form
+      onsubmit={(event) => {
+        event.preventDefault();
+        add();
+      }}
+    >
+      <label id="draft-label" for="draft" class={LABEL}>{t('editor.add')}</label>
+      <div class="mt-2 flex gap-2">
+        <!-- Without autocomplete the browser does not bring up the cards typed before. -->
+        <input
+          id="draft"
+          type="text"
+          autocomplete="off"
+          placeholder={t('editor.add.placeholder')}
+          bind:this={draftInput}
+          bind:value={draft.text}
+          oninput={() => (draft.error = null)}
+          aria-invalid={draft.error !== null}
+          aria-describedby={draft.error === null ? undefined : 'draft-error'}
+          class={[FIELD, CLEAR_OF_BAR]}
+        />
+        <button type="submit" disabled={draft.busy} class={BUTTON}>{t('editor.add.button')}</button>
+      </div>
+      {#if draft.error !== null}
+        {@render errorLine('draft-error', cardErrorText(draft.error))}
+      {/if}
+    </form>
     <PhotoField
       bind:this={draftPhoto}
       media={draft.media}
+      text={draft.text}
       {pictures}
       idPrefix="draft"
       onchange={pickFor(draft)}
       onbusy={holdFor(draft)}
     />
-  </form>
+  </div>
 
   <section class="mt-8">
     <div class="flex items-center justify-between gap-4 border-t border-hairline pt-2">
@@ -372,46 +376,51 @@
         {#each newestFirst as card (card.id)}
           <li class="border-t border-hairline py-2">
             {#if row?.id === card.id}
-              <form
-                class="py-2"
-                onsubmit={(event) => {
-                  event.preventDefault();
-                  saveRow();
-                }}
-              >
-                <label for="row-text" class={LABEL}>{t('editor.card.text')}</label>
-                <input
-                  id="row-text"
-                  type="text"
-                  autocomplete="off"
-                  bind:value={row.text}
-                  oninput={() => {
-                    if (row) row.error = null;
+              <div role="group" aria-labelledby="row-label" class="py-2">
+                <form
+                  id="row-form"
+                  onsubmit={(event) => {
+                    event.preventDefault();
+                    saveRow();
                   }}
-                  onkeydown={(event) => {
-                    if (event.key === 'Escape') closeRow(card.id);
-                  }}
-                  aria-invalid={row.error !== null}
-                  aria-describedby={row.error === null ? undefined : 'row-error'}
-                  class={[FIELD, ROOM_FOR_ROW, 'mt-2']}
-                />
-                {#if row.error !== null}
-                  {@render errorLine('row-error', cardErrorText(row.error))}
-                {/if}
+                >
+                  <label id="row-label" for="row-text" class={LABEL}>{t('editor.card.text')}</label>
+                  <input
+                    id="row-text"
+                    type="text"
+                    autocomplete="off"
+                    bind:value={row.text}
+                    oninput={() => {
+                      if (row) row.error = null;
+                    }}
+                    onkeydown={(event) => {
+                      if (event.key === 'Escape') closeRow(card.id);
+                    }}
+                    aria-invalid={row.error !== null}
+                    aria-describedby={row.error === null ? undefined : 'row-error'}
+                    class={[FIELD, ROOM_FOR_ROW, 'mt-2']}
+                  />
+                  {#if row.error !== null}
+                    {@render errorLine('row-error', cardErrorText(row.error))}
+                  {/if}
+                </form>
                 <PhotoField
                   media={row.media}
+                  text={row.text}
                   {pictures}
                   idPrefix="row"
                   onchange={pickFor(row)}
                   onbusy={holdFor(row)}
                 />
                 <div class="mt-2 flex items-center gap-4">
-                  <button type="submit" disabled={row.busy} class={BUTTON}>{t('editor.card.save')}</button>
+                  <button type="submit" form="row-form" disabled={row.busy} class={BUTTON}>
+                    {t('editor.card.save')}
+                  </button>
                   <button type="button" class={QUIET} onclick={() => closeRow(card.id)}>
                     {t('editor.card.cancel')}
                   </button>
                 </div>
-              </form>
+              </div>
             {:else}
               <div class="flex items-center justify-between gap-4">
                 <span class="flex min-w-0 items-center gap-3">
@@ -440,6 +449,7 @@
                   </button>
                 </span>
               </div>
+              <MediaCredit media={card.media} {pictures} />
             {/if}
           </li>
         {/each}

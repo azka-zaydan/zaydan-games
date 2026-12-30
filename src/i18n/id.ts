@@ -140,6 +140,7 @@ export const id = {
   'editor.card.remove.label': 'hapus kartu {text}',
   'editor.photo.gallery': 'foto dari galeri',
   'editor.photo.camera': 'kamera',
+  'editor.photo.search': 'cari foto',
   'editor.photo.remove': 'hapus foto',
   'editor.photo.busy': 'lagi nyiapin foto',
   'editor.photo.error.decode': 'fotonya gak kebaca. coba foto lain.',
@@ -156,6 +157,20 @@ export const id = {
   'editor.saved': 'kesimpen di perangkat ini',
   'editor.failed': 'gagal nyimpen di perangkat ini. coba tutup tab lain, atau cek ruang penyimpanan lu.',
   'editor.done': 'selesai',
+
+  'wiki.query': 'kata pencarian',
+  'wiki.search': 'cari',
+  'wiki.close': 'batal',
+  'wiki.source': 'fotonya dari Wikipedia dan Wikimedia Commons. kata yang lu cari dikirim ke sana.',
+  'wiki.loading': 'lagi nyari',
+  'wiki.pick': 'pake foto {title}',
+  'wiki.none': 'gak nemu foto yang bebas dipake. coba kata lain.',
+  'wiki.offline': 'lagi offline. cari foto butuh internet.',
+  'wiki.limit': 'kebanyakan nyari. tunggu semenit, terus coba lagi.',
+  'wiki.failed': 'gagal ngambil foto. coba lagi bentar.',
+
+  'credit.line': '"{title}" oleh {author}, {license}, via Wikimedia Commons',
+  'credit.line.noAuthor': '"{title}", {license}, via Wikimedia Commons',
 
   'nudge.title': 'pasang dulu, biar deck lu awet',
   'nudge.ios':
