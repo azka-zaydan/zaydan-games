@@ -21,3 +21,7 @@ Requires Node 24 or newer and pnpm. Run `pnpm install` once first.
 | `pnpm build` | Build the site into `dist/` |
 | `pnpm preview` | Serve the built `dist/` locally through `wrangler dev` on port 8788 |
 | `pnpm test:e2e` | Run the browser tests against the built site (run `pnpm build` first) |
+
+## License
+
+The source code is licensed under the [MIT License](LICENSE). The card decks, the names of the site and its games, the logo and the icons are not covered by it: all rights reserved, see [CONTENT-NOTICE.md](CONTENT-NOTICE.md). Fonts and libraries keep their own licenses, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
