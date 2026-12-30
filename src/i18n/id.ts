@@ -172,6 +172,24 @@ export const id = {
   'editor.saved': 'kesimpen di perangkat ini',
   'editor.failed': 'gagal nyimpen di perangkat ini. coba tutup tab lain, atau cek ruang penyimpanan lu.',
   'editor.done': 'selesai',
+  'editor.share': 'bagiin',
+
+  'share.title': 'bagiin deck ini',
+  'share.link.title': 'lewat link',
+  'share.link.note':
+    'isinya teks kartu, GIF, sama foto dari Wikipedia. gak ada yang diunggah: deck-nya ada di dalem link itu sendiri.',
+  'share.link.preparing': 'nyiapin link',
+  'share.link.left': '{n} foto dari galeri gak ikut di link. kalo mau fotonya ikut, kirim sebagai file.',
+  'share.link.long':
+    'linknya panjang ({n} karakter). di sebagian aplikasi chat bisa kepotong; kalo gak kebuka di sana, kirim sebagai file.',
+  'share.link.tooLong': 'deck ini kepanjangan buat jadi link. kirim sebagai file aja.',
+  'share.link.failed': 'gagal bikin link di browser ini. kirim sebagai file aja.',
+  'share.link.send': 'kirim link',
+  'share.link.copy': 'salin link',
+  'share.link.copied': 'link kesalin',
+  'share.link.manual': 'gak bisa nyalin otomatis. salin sendiri dari kotak ini.',
+  'share.link.field': 'link deck',
+  'share.close': 'tutup',
 
   'wiki.query': 'kata pencarian',
   'wiki.search': 'cari',

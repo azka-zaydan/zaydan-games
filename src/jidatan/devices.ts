@@ -2,6 +2,7 @@ import { randomSeed } from '../core/deck/random';
 import { deleteDeck, loadDecks, saveDeck } from '../data/decks';
 import { deleteMedia, listMedia, loadMedia, saveMedia } from '../data/media';
 import { keepStorage } from '../data/persist';
+import { deflateRaw, inflateRaw } from '../device/deflate';
 import { vibrate } from '../device/haptics';
 import { htmlToText } from '../device/html-text';
 import { enterLandscape, leaveLandscape } from '../device/landscape';
@@ -13,6 +14,7 @@ import { createGifs, type Gifs } from './gifs';
 import type { DeckStore } from './library';
 import type { MediaStore, UrlMaker } from './pictures';
 import type { Devices } from './runtime';
+import type { LinkDeps } from './share';
 import { withTimeLimit } from './time-limit';
 import type { WikiDeps } from './wiki';
 
@@ -76,6 +78,15 @@ export function browserUrlMaker(): UrlMaker {
         .catch(() => {});
     },
   };
+}
+
+export function browserLinks(credit: LinkDeps['credit']): LinkDeps {
+  return { deflate: deflateRaw, inflate: inflateRaw, credit };
+}
+
+/** The address of this page, without query and fragment. */
+export function pageAddress(): string {
+  return location.origin + location.pathname;
 }
 
 const GIF_REQUEST_MS = 10_000; // how long a provider has to answer

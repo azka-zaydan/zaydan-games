@@ -421,6 +421,21 @@ test('the editor with its cards open fits the screen', async ({ page }) => {
   await expectScreenFits(page);
 });
 
+test('the share panel fits the screen with everything it can say', async ({ page }) => {
+  await page.addInitScript(() => {
+    Reflect.set(navigator, 'share', () => Promise.resolve());
+    navigator.clipboard.writeText = () => Promise.reject(new DOMException('refused', 'NotAllowedError'));
+  });
+  await openSetup(page);
+  await makeDeck(page, wideTexts(2, 60));
+  await expectScreenFits(page);
+  await button(page, 'bagiin').click();
+  await button(page, 'salin link').click();
+  await expect(page.getByRole('textbox', { name: 'link deck', exact: true })).toBeVisible();
+  await expect(button(page, 'kirim link')).toBeVisible();
+  await expectScreenFits(page);
+});
+
 test('the players screen fits twelve long names', async ({ page }) => {
   const names = wideTexts(12, 20);
   await openSetup(page);

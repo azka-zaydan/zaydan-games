@@ -24,6 +24,7 @@
   import PhotoField from './PhotoField.svelte';
   import type { Pictures } from './pictures';
   import ProviderCredit from './ProviderCredit.svelte';
+  import ShareDeck from './ShareDeck.svelte';
   import Thumbnail from './Thumbnail.svelte';
 
   interface Props {
@@ -61,6 +62,7 @@
   let row = $state<Form | null>(null); // the card being changed
   let presetId = $state(PRESETS[0]?.id);
   let deleting = $state(false);
+  let sharing = $state(false);
 
   const newestFirst = $derived([...deck.cards].reverse());
   // Whose GIFs are among the cards.
@@ -75,6 +77,7 @@
   let nameInput: HTMLInputElement;
   let draftInput: HTMLInputElement;
   let draftPhoto: PhotoField;
+  let shareSpot = $state<HTMLElement>(); // around the share panel
 
   // Stored pictures that were picked and are not in the deck. Not reactive, so that it is up to date in `onDestroy`.
   const loose = new Set<string>();
@@ -101,6 +104,7 @@
   function change(next: Deck): void {
     if (next === deck) return;
     deck = next;
+    sharing = false; // the link in the panel holds the deck as it was
     for (const id of mediaIds(next)) loose.delete(id);
     if (!kept && next.cards.length === 0) return;
     kept = true;
@@ -150,6 +154,14 @@
   /** Saves the name, or puts the old one back next to the reason why not. */
   function settleName(): void {
     if (!saveName()) name = deck.name;
+  }
+
+  function leaveName(event: FocusEvent): void {
+    const next = event.relatedTarget;
+    const toPanel = next instanceof Node && (shareSpot?.contains(next) ?? false);
+    settleName();
+    // A new name closes the panel, and with it goes the button that was about to get the focus.
+    if (toPanel && !sharing) void focusOn('share');
   }
 
   /** Whether the typed card is in the deck now. */
@@ -225,6 +237,11 @@
     void focusOn('peek');
   }
 
+  function closeShare(): void {
+    sharing = false;
+    void focusOn('share');
+  }
+
   function askDelete(): void {
     deleting = true;
     void focusOn('delete-no');
@@ -297,7 +314,7 @@
       bind:this={nameInput}
       bind:value={name}
       oninput={() => (nameError = null)}
-      onblur={settleName}
+      onblur={leaveName}
       aria-describedby={nameError === null ? undefined : 'name-error'}
       class={[FIELD, CLEAR_OF_BAR, 'mt-2 py-2 font-display text-2xl font-medium']}
     />
@@ -491,10 +508,19 @@
     </section>
   {/if}
 
-  <div class="mt-8 mb-8 border-t border-hairline pt-2">
+  <div class="mt-8 mb-8 flex flex-wrap items-center justify-between gap-x-4 border-t border-hairline pt-2">
+    {#if sharing}
+      <div bind:this={shareSpot} class="w-full">
+        <ShareDeck {deck} {pictures} onclose={closeShare} />
+      </div>
+    {:else if deck.cards.length > 0}
+      <button id="share" type="button" class={[QUIET, 'text-left']} onclick={() => (sharing = true)}>
+        {t('editor.share')}
+      </button>
+    {/if}
     {#if deleting}
       <!-- The question takes the place of the button that asked it, so a double tap does not answer it. -->
-      <div role="group" aria-labelledby="delete-question">
+      <div role="group" aria-labelledby="delete-question" class="w-full">
         <p id="delete-question" class="flex min-h-11 items-center text-pretty">{t('editor.delete.confirm')}</p>
         <div class="mt-2 flex items-center gap-4">
           <button type="button" class={BUTTON} onclick={ondelete}>{t('editor.delete.yes')}</button>
