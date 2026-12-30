@@ -20,6 +20,7 @@
 
   interface Props {
     play: PlayState;
+    picture: string | null; // the URL of the picture on the card in play, once it is known
     access: SensorAccess;
     now: number;
     startedAt: number;
@@ -27,7 +28,7 @@
     onact: (action: PlayAction, source: 'button' | 'key') => void;
   }
 
-  let { play, access, now, startedAt, flip = $bindable(), onact }: Props = $props();
+  let { play, picture, access, now, startedAt, flip = $bindable(), onact }: Props = $props();
 
   const finePointer = hasFinePointer();
   const coarsePointer = hasCoarsePointer();
@@ -75,6 +76,8 @@
   // Plain strings, so the text is only measured again when it really changes.
   const cardText = $derived(session.current?.text ?? '');
   const flashWord = $derived(phase.name === 'kilas' ? t(`play.flash.${phase.outcome}`) : '');
+  let broken = $state<string | null>(null); // the picture that turned out not to be one
+  const shownPicture = $derived(picture === broken ? null : picture);
   const player = $derived(currentPlayer(session));
   // Who takes the phone now: the player by name, or anyone else once a turn without names ran out.
   const turnText = $derived.by(() => {
@@ -221,7 +224,28 @@
         <p id="tap" class={['mt-[5cqh] font-mono', SMALL]}>{t(coverLine)}</p>
       {:else}
         <!-- `kartu` and `jawaban` -->
-        <p data-card {@attach fitText(cardText)} class={FITTED}>{cardText}</p>
+        <!-- The text keeps its element when a picture joins or leaves it, so that it is not read out twice. Its box
+          changes size with that, which makes it fit again. -->
+        <div
+          class={[
+            'grid min-h-0 w-full flex-1 grid-rows-[minmax(0,1fr)]',
+            shownPicture === null ? 'grid-cols-[minmax(0,1fr)]' : 'grid-cols-2 gap-x-[3cqw]',
+          ]}
+        >
+          {#if shownPicture !== null}
+            <img
+              src={shownPicture}
+              alt=""
+              decoding="async"
+              draggable="false"
+              class="size-full min-h-0 min-w-0 object-contain"
+              onerror={() => (broken = shownPicture)}
+            />
+          {/if}
+          <div class="flex min-h-0 min-w-0 flex-col items-center justify-center">
+            <p data-card {@attach fitText(cardText)} class={FITTED}>{cardText}</p>
+          </div>
+        </div>
       {/if}
     </div>
 

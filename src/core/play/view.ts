@@ -1,3 +1,5 @@
+import type { CardMedia } from '../deck/types';
+import { isStored } from '../media/refs';
 import { nextTurn } from '../session/deal';
 import {
   HITUNG_MS,
@@ -44,6 +46,17 @@ export function unseenCount(session: SessionState): number {
   return unguessed(session).length - missed;
 }
 
+/** The media of the cards that came up, each once, in the order they came up. */
+export function shownMedia(session: SessionState): CardMedia[] {
+  const shown = new Map<string, CardMedia>();
+  for (const { card } of session.results) {
+    if (!card.media) continue;
+    const key = pictureKey(card.media);
+    if (!shown.has(key)) shown.set(key, card.media);
+  }
+  return [...shown.values()];
+}
+
 export function sensorNote(access: SensorAccess, sensorLive: boolean, sinceStartMs: number): SensorNote {
   if (access === 'denied') return 'denied';
   if (sensorLive || isPending(access, sensorLive, sinceStartMs)) return null;
@@ -80,6 +93,12 @@ export function answerLine(hasMore: boolean, mouseOnly: boolean, next: string | 
   const line = mouseOnly ? 'play.jawaban.click' : 'play.jawaban.tap';
   if (!hasMore) return `${line}.last`;
   return next === null ? line : `${line}.named`;
+}
+
+/** The same for two cards exactly when they show the same picture. */
+function pictureKey(media: CardMedia): string {
+  if (isStored(media)) return `stored:${media.mediaId}`;
+  return media.kind === 'preset' ? `preset:${media.file}` : `${media.provider}:${media.id}`;
 }
 
 function isPending(access: SensorAccess, sensorLive: boolean, sinceStartMs: number): boolean {

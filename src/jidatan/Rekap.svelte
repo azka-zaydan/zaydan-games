@@ -1,13 +1,16 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Deck } from '../core/deck/types';
+  import type { Credit } from '../core/media/types';
   import { unseenCount } from '../core/play/view';
   import { unguessed, type SessionState } from '../core/session/machine';
   import { scoreboard, tally, type Outcome } from '../core/session/results';
   import { t } from '../i18n';
+  import CreditLine from './CreditLine.svelte';
 
   interface Props {
     session: SessionState;
+    credits: readonly Credit[]; // of the pictures that came up, each source once
     writesCards: boolean; // players with names write cards of their own
     round: Deck | null; // where the cards written for this session are, while another round can overwrite them
     keptName: string | null; // the deck they were saved as
@@ -18,7 +21,8 @@
     onback: () => void;
   }
 
-  const { session, writesCards, round, keptName, failed, onagain, onnewcards, onback, onkeep }: Props = $props();
+  const { session, credits, writesCards, round, keptName, failed, onagain, onnewcards, onback, onkeep }: Props =
+    $props();
 
   let title: HTMLElement;
   let keptLine = $state<HTMLElement>();
@@ -129,6 +133,17 @@
       <p class="mt-4 font-mono text-sm text-muted">{t('rekap.unseen', { n: unseen })}</p>
     {/if}
   </div>
+
+  {#if credits.length > 0}
+    <section class="mb-8">
+      <h2 id="credits" class="font-mono text-sm text-muted">{t('rekap.credits')}</h2>
+      <ul role="list" aria-labelledby="credits">
+        {#each credits as credit (credit.source)}
+          <li><CreditLine {credit} /></li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 
   {#if keptName !== null || round !== null || failed}
     <div class="mb-8 flex flex-col gap-3">

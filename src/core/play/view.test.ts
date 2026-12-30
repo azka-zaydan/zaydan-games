@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSession, currentPlayer, step, type SessionConfig, type SessionEvent, type SessionState } from '../session/machine';
-import { card } from '../test-support';
+import type { CardMedia } from '../deck/types';
+import { card, deepFreeze } from '../test-support';
 import {
   answerHint,
   answerLine,
@@ -9,6 +10,7 @@ import {
   nextPlayer,
   SENSOR_WAIT_MS,
   sensorNote,
+  shownMedia,
   timerFraction,
   unseenCount,
 } from './view';
@@ -149,6 +151,45 @@ describe('unseenCount', () => {
     expect(done.phase.name).toBe('rekap');
     expect(done.results).toHaveLength(3);
     expect(unseenCount(done)).toBe(0);
+  });
+});
+
+describe('shownMedia', () => {
+  const photo = (mediaId: string): CardMedia => ({ kind: 'photo', mediaId });
+  const preset = (file: string): CardMedia => ({ kind: 'preset', file });
+  // Every card but the last is answered, and the last one is left in play.
+  const playedToLast = (...media: (CardMedia | undefined)[]) => {
+    const cards = media.map((one, i) => ({ ...card(`${i}`), ...(one && { media: one }) }));
+    let state = run(createSession(cards, { ...base, secondsPerCard: null }, 0), lanjut(1000), tick(4000));
+    for (let at = 5000; state.pile.length > 0; at += 10_000) {
+      state = run(state, { type: 'benar', now: at, source: 'button' }, tick(at + 800), tick(at + 3800));
+    }
+    expect(state.phase.name).toBe('kartu');
+    return deepFreeze(state);
+  };
+
+  it('is empty before a card came up', () => {
+    expect(shownMedia(siap())).toEqual([]);
+  });
+
+  it('lists the media of the cards that have some, in the order they came up', () => {
+    const state = playedToLast(photo('b'), undefined, preset('x/y.webp'), photo('a'), undefined);
+    expect(shownMedia(state)).toEqual([photo('b'), preset('x/y.webp'), photo('a')]);
+  });
+
+  it('lists the same picture once', () => {
+    const gif = (id: string): CardMedia => ({ kind: 'gif', provider: 'giphy', id });
+    const state = playedToLast(
+      photo('a'), preset('x/y.webp'), gif('a'), photo('a'), preset('x/y.webp'), gif('a'), gif('b'), undefined,
+    );
+    expect(shownMedia(state)).toEqual([photo('a'), preset('x/y.webp'), gif('a'), gif('b')]);
+  });
+
+  it('leaves out the card in play until it has a result', () => {
+    const state = playedToLast(photo('a'), photo('b'));
+    expect(shownMedia(state)).toEqual([photo('a')]);
+    const answered = run(state, { type: 'lewat', now: 50_000, source: 'button' });
+    expect(shownMedia(answered)).toEqual([photo('a'), photo('b')]);
   });
 });
 

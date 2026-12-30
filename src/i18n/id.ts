@@ -233,6 +233,7 @@ export const id = {
   'rekap.score.waktu-abis': '{n} waktu abis',
   'rekap.unseen': '{n} kartu belom keluar',
   'rekap.none': 'belom ada kartu yang keluar.',
+  'rekap.credits': 'kredit foto',
   'rekap.again': 'main lagi',
   'rekap.unguessed': 'yang belom ketebak aja',
   'rekap.newCards': 'isi kartu baru',

@@ -2,9 +2,11 @@
   import { OWN_PREFIX, newDeck, uniqueName } from '../core/deck/edit';
   import { randomId } from '../core/deck/random';
   import { LAST_ROUND_ID, isLastRound, keptRound, swapPick } from '../core/deck/round';
-  import type { Deck } from '../core/deck/types';
+  import type { CardMedia, Deck } from '../core/deck/types';
   import { mediaIds } from '../core/media/refs';
+  import type { Credit } from '../core/media/types';
   import type { Flip } from '../core/play/stage';
+  import { shownMedia } from '../core/play/view';
   import { DEFAULT_SETTINGS, type CardsEach, type Settings } from '../core/settings';
   import {
     loadDeckIds,
@@ -76,6 +78,12 @@
   let editing = $state.raw<{ deck: Deck; fresh: boolean } | null>(null);
   const pictures = createPictures(browserMediaStore(), browserUrlMaker());
 
+  const cardMedia = $derived(play?.session.current?.media);
+  // Kept with the media it belongs to, so that a card never shows the picture of the one before it.
+  let found = $state.raw<{ media: CardMedia; url: string | null } | null>(null);
+  const picture = $derived(found !== null && found.media === cardMedia ? found.url : null);
+  let credits = $state.raw<readonly Credit[]>([]); // of the pictures that came up, for the recap
+
   // Handed to the runtime as it is, so it is not made deeply reactive.
   let players = $state.raw<readonly string[]>([]);
   let playersChanged = false; // the player has added or removed a name
@@ -115,9 +123,36 @@
   $effect(() => () => runtime.close());
   $effect(() => () => pictures.close());
 
-  // The thumbnails go with the editor, and nothing else needs their URLs.
+  // Only the editor and a session show pictures, so the URLs go when either is left.
+  const showsPictures = $derived(editing !== null || play !== null);
   $effect(() => {
-    if (editing !== null) return () => pictures.close();
+    if (showsPictures) return () => pictures.close();
+  });
+
+  $effect(() => {
+    const media = cardMedia;
+    if (!media) return;
+    let current = true;
+    void pictures.url(media).then((url) => {
+      if (current) found = { media, url };
+    });
+    return () => {
+      current = false;
+      found = null; // the URL may be revoked before the same card comes up again
+    };
+  });
+
+  const ended = $derived(play?.session.phase.name === 'rekap' ? play.session : null);
+  $effect(() => {
+    if (ended === null) return;
+    let current = true;
+    void Promise.all(shownMedia(ended).map((media) => pictures.credit(media))).then((all) => {
+      if (current) credits = uniqueCredits(all);
+    });
+    return () => {
+      current = false;
+      credits = [];
+    };
   });
 
   $effect(() => {
@@ -174,6 +209,15 @@
     return () => {
       if (performance.now() - shownAt >= SETTLE_MS) run();
     };
+  }
+
+  /** The credits there are, each once: two cards can have copies of the same picture. */
+  function uniqueCredits(all: readonly (Credit | null)[]): Credit[] {
+    const bySource = new Map<string, Credit>();
+    for (const credit of all) {
+      if (credit !== null && !bySource.has(credit.source)) bySource.set(credit.source, credit);
+    }
+    return [...bySource.values()];
   }
 
   function isPlayable(id: string): boolean {
@@ -353,6 +397,7 @@
 
   function cancelWriting(): void {
     runtime.close(); // also calls off a start that waits for the sensors
+    pictures.close(); // which had its pictures made ready
     calledOff += 1;
     if (writtenId !== null) void (replaced === null ? library.remove(writtenId) : library.put(replaced));
     secretDeck = null;
@@ -382,6 +427,8 @@
       writtenId = null;
       replaced = null;
     });
+    // Not a device call, so it comes after those. Nothing waits for it.
+    pictures.warm(session.flatMap((deck) => deck.cards.map((card) => card.media)));
     void saveLastGame('jidatan');
   }
 </script>
@@ -452,6 +499,7 @@
 {:else if screen === 'rekap'}
   <Rekap
     session={play.session}
+    {credits}
     writesCards={settings.cardsEach !== 0}
     round={wrote && !apart ? lastRound : null}
     {keptName}
@@ -464,6 +512,7 @@
 {:else}
   <Stage
     {play}
+    {picture}
     access={snapshot.access}
     now={snapshot.now}
     startedAt={snapshot.startedAt}

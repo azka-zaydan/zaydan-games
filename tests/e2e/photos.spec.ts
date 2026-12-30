@@ -4,7 +4,27 @@ import commons from '../../src/core/media/fixtures/commons.json' with { type: 'j
 import searchEn from '../../src/core/media/fixtures/search-en.json' with { type: 'json' };
 import searchId from '../../src/core/media/fixtures/search-id.json' with { type: 'json' };
 import { DB_NAME, STORES } from '../../src/data/db';
-import { button, cardCount, deckBox, makeDeck, newCard, openNewDeck, openSetup, test } from './play-support';
+import {
+  KILAS,
+  answerSwitch,
+  boxOf,
+  button,
+  card,
+  cardCount,
+  deckBox,
+  expectPhase,
+  expectTotals,
+  goOn,
+  makeDeck,
+  newCard,
+  openNewDeck,
+  openSettings,
+  openSetup,
+  passCountdown,
+  passCover,
+  stage,
+  test,
+} from './play-support';
 
 const TODAY = 'deck 1 Jan 2026'; // the name a new deck gets, by the clock of `openSetup`
 const NOW = new Date('2026-01-01T11:00:00').getTime(); // where that clock stands
@@ -588,6 +608,228 @@ test.describe('on Android', () => {
   });
 });
 
+// From the setup, with the deck ticked, to the first card.
+async function playFirst(page: Page): Promise<string> {
+  await goOn(page, 'mulai');
+  await expectPhase(page, 'siap');
+  await stage(page).click();
+  return passCountdown(page);
+}
+
+async function answer(page: Page) {
+  await button(page, 'benar').click();
+  await page.clock.runFor(KILAS);
+}
+
+async function backToSetup(page: Page) {
+  await button(page, 'balik').click();
+  await expect(button(page, 'bikin deck')).toBeVisible();
+}
+
+/** How wide the room for the text is, and how large the text in it. */
+const textSize = (page: Page) =>
+  card(page).evaluate((node) => ({
+    width: node.getBoundingClientRect().width,
+    font: parseFloat(getComputedStyle(node).fontSize),
+  }));
+type TextSize = Awaited<ReturnType<typeof textSize>>;
+
+// Plays a deck with these two cards from the setup and back, in whatever order they come up.
+async function playBoth(page: Page, look: (text: string) => Promise<void>) {
+  const first = await playFirst(page);
+  await look(first);
+  await answer(page);
+  const second = await passCover(page);
+  expect(second).not.toBe(first);
+  await look(second);
+  await answer(page);
+  await expectTotals(page, 2, 0, 0);
+  await backToSetup(page);
+}
+
+// From the setup and back: gives the card `kucing` of the only deck a photo.
+async function addPhoto(page: Page) {
+  await button(page, `ubah ${TODAY}`).click();
+  await openForm(page);
+  await pickShown(page, rowForm(page), await jpeg());
+  await button(page, 'simpen').click();
+  await expect(page.getByText('kesimpen di perangkat ini')).toBeVisible();
+  await button(page, 'selesai').click();
+  await expect(deckBox(page, TODAY)).toBeChecked();
+}
+
+/** The picture is in the left half of the stage and the text in the right one. */
+async function expectSideBySide(page: Page) {
+  await expectDrawn(stage(page).locator('img'));
+  const [whole, picture, text] = [
+    await boxOf(stage(page)),
+    await boxOf(stage(page).locator('img')),
+    await boxOf(card(page)),
+  ];
+  const middle = whole.x + whole.width / 2;
+  expect(picture.x).toBeGreaterThanOrEqual(whole.x);
+  expect(picture.x + picture.width).toBeLessThanOrEqual(middle);
+  expect(text.x).toBeGreaterThanOrEqual(middle);
+  expect(text.x + text.width).toBeLessThanOrEqual(whole.x + whole.width);
+  for (const box of [picture, text]) {
+    expect(box.y).toBeGreaterThanOrEqual(whole.y);
+    expect(box.y + box.height).toBeLessThanOrEqual(whole.y + whole.height);
+  }
+  expect(picture.width).toBeGreaterThan(whole.width / 3);
+  expect(picture.height).toBeGreaterThan(whole.height / 2);
+}
+
+async function removeStored(page: Page, id: string) {
+  await page.evaluate(
+    ({ name, store, key }) =>
+      new Promise<void>((resolve, reject) => {
+        const opening = indexedDB.open(name);
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const removing = opening.result.transaction(store, 'readwrite');
+          removing.objectStore(store).delete(key);
+          removing.onerror = () => reject(removing.error);
+          removing.oncomplete = () => {
+            opening.result.close();
+            resolve();
+          };
+        };
+      }),
+    { name: DB_NAME, store: STORES.media, key: id },
+  );
+}
+
+test.describe('on the stage', () => {
+  test('a picture is next to its text, and a card without one has all the room', async ({ page }) => {
+    await page.addInitScript(() => {
+      const live = new Set<string>();
+      Reflect.set(window, 'liveUrls', live);
+      const { createObjectURL, revokeObjectURL } = URL;
+      URL.createObjectURL = (source) => {
+        const url = createObjectURL.call(URL, source);
+        live.add(url);
+        return url;
+      };
+      URL.revokeObjectURL = (url) => {
+        live.delete(url);
+        revokeObjectURL.call(URL, url);
+      };
+    });
+    const liveUrls = () => page.evaluate(() => (Reflect.get(window, 'liveUrls') as Set<string>).size);
+    await openSetup(page);
+    await makeDeck(page, ['kucing', 'anjing']);
+    await button(page, 'selesai').click();
+    const plain: Record<string, TextSize> = {};
+    await playBoth(page, async (text) => {
+      plain[text] = await textSize(page);
+    });
+
+    await addPhoto(page);
+    await expect.poll(liveUrls).toBe(0);
+    await playBoth(page, async (text) => {
+      if (text === 'kucing') {
+        await expectSideBySide(page);
+        const picture = stage(page).locator('img');
+        await expect(picture).toHaveAttribute('alt', '');
+        await expect(picture).toHaveAttribute('draggable', 'false');
+        expect(await picture.evaluate((img) => getComputedStyle(img).pointerEvents)).toBe('none');
+        // Fitted to the narrower room, and not left at the size it had before.
+        await expect.poll(async () => (await textSize(page)).width).toBeLessThan(plain[text].width / 2);
+        expect(await card(page).evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+        expect(await liveUrls()).toBe(1);
+      } else {
+        await expect(page.locator('img')).toHaveCount(0);
+        expect(await textSize(page)).toEqual(plain[text]);
+      }
+    });
+    await expect.poll(liveUrls).toBe(0);
+
+    // The URLs of the first session are gone, so the second one makes its own.
+    await playBoth(page, async (text) => {
+      if (text === 'kucing') await expectSideBySide(page);
+    });
+  });
+
+  test('the picture is on the answer, and on no screen between two cards', async ({ page }) => {
+    await makePictured(page);
+    await newCard(page).fill('anjing');
+    await button(page, 'tambah').click();
+    await button(page, 'selesai').click();
+    await openSettings(page);
+    await answerSwitch(page).check();
+    await goOn(page, 'mulai');
+    for (let n = 0; n < 2; n++) {
+      await expectPhase(page, 'siap');
+      await expect(page.locator('img')).toHaveCount(0);
+      await stage(page).click();
+      await expectPhase(page, 'hitung');
+      await expect(page.locator('img')).toHaveCount(0);
+      const text = await passCountdown(page);
+      if (text === 'kucing') await expectSideBySide(page);
+      await button(page, 'benar').click();
+      await expectPhase(page, 'kilas');
+      await expect(page.locator('img')).toHaveCount(0);
+      await page.clock.runFor(KILAS);
+      await expectPhase(page, 'jawaban');
+      await expect(card(page)).toHaveText(text);
+      if (text === 'kucing') await expectSideBySide(page);
+      else await expect(page.locator('img')).toHaveCount(0);
+      await stage(page).click();
+    }
+    await expectTotals(page, 2, 0, 0);
+    // A photo of one's own has no credit.
+    await expect(page.getByRole('heading', { name: 'kredit foto' })).toHaveCount(0);
+  });
+
+  const lost: [string, (page: Page, id: string) => Promise<void>, attempts: number][] = [
+    ['whose record is gone', removeStored, 0],
+    ['whose bytes are no picture', (page, id) => putRaw(page, STORES.media, orphan(id, NOW)), 1],
+  ];
+  for (const [name, spoil, attempts] of lost) {
+    test(`a card ${name} plays as text`, async ({ page }) => {
+      await page.addInitScript(() => {
+        Reflect.set(window, 'broken', 0);
+        const count = (event: Event) => {
+          if (event.target instanceof HTMLImageElement) Reflect.set(window, 'broken', Reflect.get(window, 'broken') + 1);
+        };
+        document.addEventListener('error', count, true); // which does not bubble
+      });
+      await openSetup(page);
+      await makeDeck(page, ['kucing']);
+      await button(page, 'selesai').click();
+      await playFirst(page);
+      const plain = await textSize(page);
+      await answer(page);
+      await backToSetup(page);
+
+      await addPhoto(page);
+      await spoil(page, (await onlyPicture(page)).id);
+      await playFirst(page);
+      // The browser has tried the picture by then, where there is one to try.
+      await expect.poll(() => page.evaluate(() => Reflect.get(window, 'broken'))).toBe(attempts);
+      await expect(page.locator('img')).toHaveCount(0);
+      await expect.poll(() => textSize(page)).toEqual(plain);
+      await answer(page);
+      await expectTotals(page, 1, 0, 0);
+    });
+  }
+
+  test('a photo shows offline after a reload', async ({ page, context }) => {
+    await makePictured(page);
+    await button(page, 'selesai').click();
+    await expect(deckBox(page, TODAY)).toBeChecked();
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+    });
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+    await context.setOffline(true);
+    await reload(page);
+    await expect(deckBox(page, TODAY)).toBeChecked();
+    await playFirst(page);
+    await expectSideBySide(page);
+  });
+});
+
 const LARGE = '/960px-'; // in the address of the picture that is downloaded, and not in that of a thumbnail
 
 /** What stands in for Wikipedia. The answers can be changed during a test. */
@@ -876,5 +1118,67 @@ wikiTest.describe('a picture from Wikipedia', () => {
     await openSearch(page);
     await button(page, 'cari').click();
     await expect(picks(page)).toHaveText(['Rendang', 'Padang cuisine']);
+  });
+
+  wikiTest.describe('on the recap', () => {
+    // From the editor on a new deck and back to it: a card with a picture that was found.
+    async function addFound(page: Page, text: string, title: string) {
+      await newCard(page).fill(text);
+      await button(page, 'cari foto').click();
+      await button(page, 'cari').click();
+      await button(page, `pake foto ${title}`).click();
+      await expect(draftForm(page).getByRole('link')).toBeVisible();
+      await button(page, 'tambah').click();
+      await expect(draftForm(page).getByRole('link')).toHaveCount(0);
+    }
+    const credits = (page: Page) => page.getByRole('list', { name: 'kredit foto', exact: true });
+
+    wikiTest('only a picture that came up is credited', async ({ page }) => {
+      await openSetup(page);
+      await openNewDeck(page);
+      const titles: Record<string, string> = { satu: 'Rendang Padang', dua: 'Rendang ayam' };
+      await addFound(page, 'satu', 'Rendang');
+      await addFound(page, 'dua', 'Rendang ayam');
+      await button(page, 'selesai').click();
+      const first = await playFirst(page);
+      await expectSideBySide(page);
+      await answer(page);
+      const second = await passCover(page);
+      await expectSideBySide(page);
+      await button(page, 'udahan').click();
+      await expectTotals(page, 1, 0, 0);
+
+      await expect(page.getByRole('heading', { name: 'kredit foto', exact: true })).toBeVisible();
+      await expect(credits(page).getByRole('listitem')).toHaveCount(1);
+      await expect(credits(page).getByRole('link')).toHaveText(titles[first]);
+      expect(await page.content()).not.toContain(titles[second]);
+      if (first === 'satu') await expectCredit(credits(page));
+      const [cards, section] = [await boxOf(page.getByText(first, { exact: true })), await boxOf(credits(page))];
+      expect(section.y).toBeGreaterThan(cards.y + cards.height);
+      const link = await boxOf(credits(page).getByRole('link'));
+      expect(link.height).toBeGreaterThanOrEqual(44);
+
+      // The next session starts without them.
+      await button(page, 'main lagi').click();
+      await expectPhase(page, 'siap');
+      await button(page, 'udahan').click();
+      await expectTotals(page, 0, 0, 0);
+      await expect(credits(page)).toHaveCount(0);
+    });
+
+    wikiTest('the same picture on two cards is credited once', async ({ page }) => {
+      await openSetup(page);
+      await openNewDeck(page);
+      await addFound(page, 'satu', 'Rendang');
+      await addFound(page, 'dua', 'Rendang');
+      await button(page, 'selesai').click();
+      await playFirst(page);
+      await answer(page);
+      await passCover(page);
+      await answer(page);
+      await expectTotals(page, 2, 0, 0);
+      await expectCredit(credits(page));
+      await expect(credits(page).getByRole('listitem')).toHaveCount(1);
+    });
   });
 });

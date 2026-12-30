@@ -1,4 +1,5 @@
 import { type Locator, type Page, expect } from '@playwright/test';
+import sharp from 'sharp';
 import {
   JEDA,
   KILAS,
@@ -13,6 +14,8 @@ import {
   expectTotals,
   goOn,
   makeDeck,
+  newCard,
+  openNewDeck,
   openPlayers,
   openSetup,
   passCountdown,
@@ -296,6 +299,39 @@ test('an answer that names the next player fits the screen', async ({ page }) =>
     button(page, 'udahan'),
     page.getByText(`tap layar, terus oper ke ${WIDE_NAME}`, { exact: true }),
   ];
+  const viewport = page.viewportSize();
+  const upright = viewport !== null && viewport.width < viewport.height;
+  for (const size of upright ? PORTRAIT_SIZES : LANDSCAPE_SIZES) {
+    await test.step(`${size.width}x${size.height}`, async () => {
+      await page.setViewportSize(size);
+      await expect.poll(() => overflowOfParent(card(page))).toBe(0);
+      await expectInViewport(page, ...parts);
+      await expectNoOverlap(parts);
+      await expectNoScroll(page);
+    });
+  }
+});
+
+test('a picture and the longest text fit next to each other', async ({ page }) => {
+  const text = 'orang yang selalu bilang otw padahal masih rebahan di kasur';
+  const longest = text.padEnd(60, 'r');
+  await openSetup(page);
+  await openNewDeck(page);
+  await newCard(page).fill(longest);
+  const buffer = await sharp({ create: { width: 900, height: 1200, channels: 3, background: '#0a7' } }).jpeg().toBuffer();
+  await page.locator('input[type=file]').first().setInputFiles({ name: 'foto.jpg', mimeType: 'image/jpeg', buffer });
+  await expect(page.locator('img')).toBeVisible();
+  await button(page, 'tambah').click();
+  await expect(page.getByText('kesimpen di perangkat ini')).toBeVisible();
+  await button(page, 'selesai').click();
+  await goOn(page, 'mulai');
+  await expectPhase(page, 'siap');
+  await stage(page).click();
+  expect(await passCountdown(page)).toBe(longest);
+
+  const picture = stage(page).locator('img');
+  await expect(picture).toBeVisible();
+  const parts = [picture, card(page), ...answerButtons(page)];
   const viewport = page.viewportSize();
   const upright = viewport !== null && viewport.width < viewport.height;
   for (const size of upright ? PORTRAIT_SIZES : LANDSCAPE_SIZES) {
