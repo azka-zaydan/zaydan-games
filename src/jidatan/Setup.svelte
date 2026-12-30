@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import UpdateNotice from '../components/UpdateNotice.svelte';
+  import { previewCards } from '../core/deck/preview';
+  import { createRng, randomSeed } from '../core/deck/random';
   import type { Deck } from '../core/deck/types';
   import type { Settings } from '../core/settings';
   import { t } from '../i18n';
@@ -33,6 +35,15 @@
 
   const pickedDecks = $derived(decks.filter((deck) => picked.includes(deck.id)));
   const cardCount = $derived(pickedDecks.reduce((sum, deck) => sum + deck.cards.length, 0));
+
+  // One seed for as long as the screen is open: the cards shown stay put, and the next visit shows others.
+  const seed = randomSeed();
+
+  function sampleLine(deck: Deck): string {
+    const shown = previewCards(deck.cards, createRng(seed));
+    const cards = shown.join(' · ');
+    return shown.length < deck.cards.length ? t('setup.sample.more', { cards }) : cards;
+  }
 </script>
 
 <main class="page-gutter mx-auto flex w-full max-w-[46rem] flex-1 flex-col pt-4 roomy:pt-10">
@@ -56,6 +67,7 @@
   <h2 id="decks" class="mt-10 mb-2 font-mono text-sm text-muted">{t('setup.decks')}</h2>
   <ul role="list" aria-labelledby="decks" class="mb-8 border-b border-hairline">
     {#each decks as deck (deck.id)}
+      {const sample = $derived(sampleLine(deck))}
       <li class="border-t border-hairline">
         <label class="group flex min-h-16 cursor-pointer items-center gap-4 py-3">
           <!-- The margin keeps a focused row clear of the bar at the bottom, also when that holds the update notice. -->
@@ -66,16 +78,21 @@
             onchange={onpick}
             class="size-5 shrink-0 scroll-mb-40 cursor-pointer accent-cobalt"
           />
-          <span class="flex flex-1 flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-            <span
-              class="font-display text-2xl leading-tight font-medium group-hover:text-cobalt group-has-checked:text-cobalt"
-            >
-              {deck.name}
+          <span class="flex min-w-0 flex-1 flex-col gap-1">
+            <span class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+              <span
+                class="font-display text-2xl leading-tight font-medium group-hover:text-cobalt group-has-checked:text-cobalt"
+              >
+                {deck.name}
+              </span>
+              <span class="flex gap-4 font-mono text-sm text-muted">
+                <span>{t('setup.cards', { n: deck.cards.length })}</span>
+                <span class="sm:w-[8ch] sm:text-right">{t(`style.${deck.style}`)}</span>
+              </span>
             </span>
-            <span class="flex gap-4 font-mono text-sm text-muted">
-              <span>{t('setup.cards', { n: deck.cards.length })}</span>
-              <span class="sm:w-[8ch] sm:text-right">{t(`style.${deck.style}`)}</span>
-            </span>
+            {#if sample}
+              <span data-sample class="text-sm leading-snug text-pretty text-muted">{sample}</span>
+            {/if}
           </span>
         </label>
       </li>

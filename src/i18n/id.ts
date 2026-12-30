@@ -18,6 +18,7 @@ export const id = {
 
   'setup.decks': 'deck',
   'setup.cards': '{n} kartu',
+  'setup.sample.more': '{cards} · dll.',
   'setup.total': '{decks} deck · {cards} kartu',
   'setup.none': 'pilih deck dulu',
   'setup.start': 'mulai',

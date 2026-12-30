@@ -1,4 +1,5 @@
 import { type Page, expect } from '@playwright/test';
+import { PRESETS } from '../../src/presets';
 import {
   FRAMES,
   answerSwitch,
@@ -69,7 +70,7 @@ test('choices survive a reload', async ({ page }) => {
   await deck(page, /Jalanan/).check();
   await openSettings(page);
   await page.getByRole('radio', { name: 'tanpa timer' }).check();
-  await page.getByRole('checkbox', { name: 'suara' }).uncheck();
+  await page.getByRole('checkbox', { name: 'suara', exact: true }).uncheck();
   await expect(summary(page)).toContainText(NO_TIMER_NO_SOUND);
   await expect.poll(() => stored(page, 'jidatan.settings')).toMatchObject({ secondsPerCard: null, sound: false });
   await expect.poll(() => stored(page, 'jidatan.decks')).toHaveLength(2);
@@ -245,4 +246,46 @@ test('settings from before load cleanly', async ({ page }) => {
   await expect(summary(page)).toContainText('30 detik · tilt normal');
   await openSettings(page);
   await expect(answerSwitch(page)).not.toBeChecked();
+});
+
+const deckRows = (page: Page) => page.getByRole('list', { name: 'deck' }).getByRole('listitem');
+
+test('every deck shows a few of its cards', async ({ page }) => {
+  await page.goto('/jidatan/');
+  await expect(deckRows(page)).toHaveCount(9);
+  for (const preset of PRESETS) {
+    const sample = deckRows(page).filter({ hasText: preset.name }).locator('[data-sample]');
+    await expect(sample).toHaveCount(1);
+    await expect(sample).toHaveText(/ · dll\.$/);
+    const shown = (await sample.innerText()).replace(/ · dll\.$/, '').split(' · ');
+    expect(shown.length).toBeGreaterThanOrEqual(2);
+    expect(shown.length).toBeLessThanOrEqual(5);
+    const texts = preset.cards.map((card) => card.text);
+    for (const text of shown) expect(texts).toContain(text);
+  }
+});
+
+test('a click on the cards ticks the deck', async ({ page }) => {
+  const jajan = PRESETS.find((preset) => preset.name === 'Jajan Mulu');
+  await page.goto('/jidatan/');
+  await deckRows(page).filter({ hasText: 'Jajan Mulu' }).locator('[data-sample]').click();
+  await expect(deck(page, /Jajan Mulu/)).toBeChecked();
+  await expect(page.getByRole('status').filter({ hasText: 'deck' })).toHaveText(`1 deck · ${jajan?.cards.length} kartu`);
+});
+
+test('the list fits a narrow phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/jidatan/');
+  const samples = page.locator('[data-sample]');
+  await expect(samples).toHaveCount(9);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  for (const sample of await samples.all()) {
+    const box = await sample.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box?.x).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? Infinity)).toBeLessThanOrEqual(320);
+  }
 });
