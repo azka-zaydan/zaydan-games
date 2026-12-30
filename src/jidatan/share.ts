@@ -1,9 +1,18 @@
-// Turns a deck into a link that holds the deck itself. What the browser does arrives through `LinkDeps`.
+// Turns a deck into a link that holds the deck itself, and such a link back into a deck. What the browser does arrives through `LinkDeps`.
 import type { Deck } from '../core/deck/types';
 import type { Credit } from '../core/media/types';
-import { toBase64Url } from '../core/share/base64url';
-import { LINK_DATA_MAX, LINK_LONG, linkFragment, packLink } from '../core/share/link';
-import { commonsFile, encodeShared, shareDeck } from '../core/share/shared';
+import { fromBase64Url, toBase64Url } from '../core/share/base64url';
+import { crc32 } from '../core/share/crc32';
+import {
+  LINK_DATA_MAX,
+  LINK_LONG,
+  SHARED_JSON_MAX,
+  findLinkData,
+  linkFragment,
+  packLink,
+  unpackLink,
+} from '../core/share/link';
+import { commonsFile, decodeShared, encodeShared, shareDeck, type SharedDeck } from '../core/share/shared';
 
 export interface LinkDeps {
   deflate(bytes: Uint8Array): Promise<Uint8Array>;
@@ -27,6 +36,28 @@ export async function makeLink(deck: Deck, base: string, deps: LinkDeps): Promis
   } catch {
     return { ok: false, reason: 'failed' };
   }
+}
+
+export type ReadLink =
+  | { ok: true; shared: SharedDeck }
+  | { ok: false; reason: 'none' | 'version' | 'too-long' | 'broken' };
+
+/** A shared deck from any text that holds a link. `broken` covers base64, inflate, CRC-32 and `decodeShared`. Never rejects. */
+export async function readLink(text: string, deps: LinkDeps): Promise<ReadLink> {
+  const found = findLinkData(text);
+  if (!found.ok) return found;
+  const shared = await unpackShared(found.data, deps).catch(() => null);
+  return shared ? { ok: true, shared } : { ok: false, reason: 'broken' };
+}
+
+async function unpackShared(data: string, deps: LinkDeps): Promise<SharedDeck | null> {
+  const bytes = fromBase64Url(data);
+  const parts = bytes && unpackLink(bytes);
+  if (!parts) return null;
+  const json = await deps.inflate(parts.deflated, SHARED_JSON_MAX);
+  if (!json || crc32(json) !== parts.crc) return null;
+  // Throws on what is not UTF-8, and keeps a byte order mark, which `decodeShared` then refuses.
+  return decodeShared(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(json));
 }
 
 /** The Commons files of the deck's Wikipedia pictures, by media id. One whose credit does not name its file is not in it. */

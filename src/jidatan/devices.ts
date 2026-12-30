@@ -15,7 +15,7 @@ import type { DeckStore } from './library';
 import type { MediaStore, UrlMaker } from './pictures';
 import type { Devices } from './runtime';
 import type { LinkDeps } from './share';
-import { withTimeLimit } from './time-limit';
+import { withTimeLimit, type LimitDeps } from './time-limit';
 import type { WikiDeps } from './wiki';
 
 function everyFrame(run: (now: number) => void): () => void {
@@ -84,15 +84,17 @@ export function browserLinks(credit: LinkDeps['credit']): LinkDeps {
   return { deflate: deflateRaw, inflate: inflateRaw, credit };
 }
 
+const browserFetch: LimitDeps<ReturnType<typeof setTimeout>> = {
+  fetch: (input, init) => fetch(input, init),
+  setTimeout: (run, ms) => setTimeout(run, ms),
+  clearTimeout: (timer) => clearTimeout(timer),
+};
+
 const GIF_REQUEST_MS = 10_000; // how long a provider has to answer
 
 export function browserGifs(): Gifs {
   return createGifs({
-    fetch: withTimeLimit(GIF_REQUEST_MS, {
-      fetch: (input, init) => fetch(input, init),
-      setTimeout: (run, ms) => setTimeout(run, ms),
-      clearTimeout: (timer) => clearTimeout(timer),
-    }),
+    fetch: withTimeLimit(GIF_REQUEST_MS, browserFetch),
     online: () => navigator.onLine,
     now: () => performance.now(),
     keys: {
@@ -115,4 +117,12 @@ export function browserWiki(signal: AbortSignal): WikiDeps {
     online: () => navigator.onLine,
     toText: htmlToText,
   };
+}
+
+const WIKI_REQUEST_MS = 30_000; // how long a lookup or a download of a received deck may take
+
+/** As `browserWiki`, with a time limit on every request: one that hangs costs only its own picture. */
+export function browserWikiDownloads(signal: AbortSignal): WikiDeps {
+  const limited = withTimeLimit(WIKI_REQUEST_MS, browserFetch);
+  return { ...browserWiki(signal), fetch: (input, init) => limited(input, { ...init, signal }) };
 }

@@ -21,6 +21,7 @@
     savePlayers,
     saveSettings,
   } from '../data/prefs';
+  import { clearFragment, onFragment, readFragment } from '../device/address';
   import { createClipVideo } from '../device/clip-video';
   import { isIOS, prefersReducedMotion } from '../device/platform';
   import { t } from '../i18n';
@@ -42,6 +43,7 @@
   import { dayName } from './names';
   import { createPictures } from './pictures';
   import Players from './Players.svelte';
+  import Receive from './Receive.svelte';
   import Rekap from './Rekap.svelte';
   import { createRuntime, type Snapshot } from './runtime';
   import { SETTLE_MS } from './settle';
@@ -116,6 +118,9 @@
   // The latest "simpen" was not stored. Taking its copy out again succeeds, which clears `own.failed`.
   let keepFailed = $state(false);
 
+  let arrived = $state<string | null>(null); // a link to a deck that came with the address and is not opened yet
+  let receiving = $state(false); // taking in a deck from a link
+
   // Which way led to the message about installing: only the first own deck goes on to the editor.
   let nudging = $state<'deck' | 'link' | null>(null);
   let offer = $state<InstallOffer | null>(null); // what the setup's install link does
@@ -127,7 +132,8 @@
       if (nudging !== null) return 'nudge';
       if (editing !== null) return 'editor';
       if (entering) return 'entry';
-      return naming ? 'players' : 'setup';
+      if (naming) return 'players';
+      return receiving || arrived !== null ? 'receive' : 'setup';
     }
     return play.session.phase.name === 'rekap' ? 'rekap' : 'stage';
   });
@@ -175,6 +181,16 @@
     };
     read(); // the browser may have offered before this component was there
     return onInstallChange(read);
+  });
+
+  $effect(() => {
+    const take = (fragment: string) => {
+      if (!fragment.startsWith('#d=')) return;
+      arrived = fragment;
+      clearFragment(); // so that a reload does not bring the deck up again
+    };
+    take(readFragment());
+    return onFragment(take);
   });
 
   $effect(() => {
@@ -350,6 +366,18 @@
     return saved;
   }
 
+  /** Keeps a deck that came from somebody else. One that storage does not take is taken out again. */
+  async function saveReceived(deck: Deck): Promise<boolean> {
+    if (await library.put(deck)) return true;
+    void library.remove(deck.id);
+    return false;
+  }
+
+  function leaveReceive(savedId: string | null): void {
+    receiving = false;
+    if (savedId !== null) pick([...picked, savedId]);
+  }
+
   /** Removes stored pictures, except those an own deck points at by now. */
   function release(ids: readonly string[]): void {
     void pictures.release(ids, library.state().decks);
@@ -518,6 +546,19 @@
       naming = false;
     }}
   />
+{:else if screen === 'receive'}
+  <Receive
+    {arrived}
+    taken={own.decks.map((deck) => deck.name)}
+    {pictures}
+    onopened={() => {
+      receiving = true;
+      arrived = null;
+    }}
+    onsave={saveReceived}
+    onrelease={release}
+    onclose={leaveReceive}
+  />
 {:else if play === null}
   <Setup
     {decks}
@@ -531,6 +572,9 @@
     oninstall={install}
     onpick={savePicks}
     oncreate={createDeck}
+    onreceive={() => {
+      receiving = true;
+    }}
     onedit={(deck) => {
       editing = { deck, fresh: false };
     }}

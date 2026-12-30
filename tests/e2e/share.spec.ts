@@ -1,6 +1,32 @@
-import { type Page, expect } from '@playwright/test';
-import { findLinkData } from '../../src/core/share/link';
-import { addPhotoCard, button, cardCount, makeDeck, newCard, noise, openNewDeck, openSetup, test } from './play-support';
+import { readFile } from 'node:fs/promises';
+import { type Browser, type Page, type Route, expect } from '@playwright/test';
+import sharp from 'sharp';
+import commons from '../../src/core/media/fixtures/commons.json' with { type: 'json' };
+import type { Deck } from '../../src/core/deck/types';
+import type { MediaRecord } from '../../src/core/media/types';
+import { toBase64Url } from '../../src/core/share/base64url';
+import { findLinkData, linkFragment, packLink } from '../../src/core/share/link';
+import { encodeShared, type SharedDeck } from '../../src/core/share/shared';
+import { DB_NAME, STORES } from '../../src/data/db';
+import { PRESETS } from '../../src/presets';
+import klipyItems from './fixtures/klipy-items.json' with { type: 'json' };
+import {
+  addPhotoCard,
+  button,
+  cardCount,
+  deckBox,
+  expectPhase,
+  goOn,
+  holdStore,
+  makeDeck,
+  newCard,
+  noise,
+  openNewDeck,
+  openSetup,
+  refuseDeckSaves,
+  stored,
+  test,
+} from './play-support';
 
 const CARDS = ['cilok', 'kuda lumping'];
 
@@ -255,4 +281,459 @@ test('shows none of the cards', async ({ page }) => {
   await openPanel(page);
   await expect(panel(page)).toContainText('lewat link');
   for (const text of CARDS) await expect(panel(page)).not.toContainText(text);
+});
+
+test.describe('taking a deck in', () => {
+  const NAME = 'jajan pasar';
+  const BROKEN = 'linknya rusak atau kepotong. minta dikirim ulang, atau minta file-nya.';
+  const PLAIN: SharedDeck = { name: NAME, style: 'peragain', cards: CARDS.map((text) => ({ text })) };
+  const FILES = ['Rendang Padang.jpg', 'Tidak ada.jpg']; // the second one is answered as missing
+  const PICTURED: SharedDeck = {
+    ...PLAIN,
+    cards: FILES.map((file, i) => ({ text: CARDS[i] ?? '', media: { kind: 'wiki', file } })),
+  };
+
+  const ask = (page: Page) => page.getByRole('heading', { level: 1, name: 'masukin deck', exact: true });
+  const preview = (page: Page) => page.getByRole('heading', { level: 1, name: 'deck kiriman', exact: true });
+  const setup = (page: Page) => page.getByRole('heading', { level: 1, name: 'Jidatan', exact: true });
+  const box = (page: Page) => page.getByRole('textbox', { name: 'tempel link deck', exact: true });
+  const line = (page: Page, text: string) => page.getByText(text, { exact: true });
+
+  /** The part of a link after the address, made without the editor. */
+  async function fragmentOf(shared: SharedDeck): Promise<string> {
+    const json = new TextEncoder().encode(encodeShared(shared));
+    const stream = new Blob([json]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    return linkFragment(toBase64Url(packLink(json, new Uint8Array(await new Response(stream).arrayBuffer()))));
+  }
+
+  /** The link another player copies from the editor. */
+  async function linkFromEditor(browser: Browser): Promise<string> {
+    const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
+    const sender = await context.newPage();
+    await openPanel(sender);
+    await button(sender, 'salin link').click();
+    await expect(panel(sender).getByRole('status')).toHaveText('link kesalin');
+    const link = await sender.evaluate(() => navigator.clipboard.readText());
+    await context.close();
+    return link;
+  }
+
+  // As `openSetup`, on an address with a deck in it.
+  async function openLink(page: Page, link: string) {
+    await page.clock.install({ time: new Date('2026-01-01T10:00:00') });
+    await page.goto(link.startsWith('#') ? `/jidatan/${link}` : link);
+    await expect(preview(page)).toBeFocused();
+    await page.clock.pauseAt(new Date('2026-01-01T11:00:00'));
+  }
+
+  const setHash = (page: Page, fragment: string) =>
+    page.evaluate((hash) => {
+      location.hash = hash;
+    }, fragment);
+
+  async function paste(page: Page, text: string) {
+    await button(page, 'masukin deck').click();
+    await expect(ask(page)).toBeFocused();
+    await box(page).fill(text);
+    await button(page, 'buka').click();
+  }
+
+  function everything<T>(page: Page, store: string): Promise<T[]> {
+    return page.evaluate(
+      ({ name, store }) =>
+        new Promise<T[]>((resolve, reject) => {
+          const opening = indexedDB.open(name);
+          opening.onerror = () => reject(opening.error);
+          opening.onsuccess = () => {
+            const reading = opening.result.transaction(store).objectStore(store).getAll();
+            reading.onerror = () => reject(reading.error);
+            reading.onsuccess = () => {
+              opening.result.close();
+              resolve(reading.result);
+            };
+          };
+        }),
+      { name: DB_NAME, store },
+    );
+  }
+  const decksOf = (page: Page) => everything<Deck>(page, STORES.decks);
+  const picturesOf = (page: Page) => everything<MediaRecord>(page, STORES.media);
+
+  async function expectNothingStored(page: Page) {
+    await expect.poll(() => picturesOf(page)).toEqual([]);
+    await expect.poll(() => decksOf(page)).toEqual([]);
+  }
+
+  async function expectNoCards(page: Page) {
+    for (const text of CARDS) await expect(page.locator('body')).not.toContainText(text);
+    await expect(page.locator('img')).toHaveCount(0);
+  }
+
+  const withCors = (contentType: string) => ({ 'access-control-allow-origin': '*', 'content-type': contentType });
+
+  /** Answers for Commons and its images. `asked` gets every address, `download` answers for a picture. */
+  async function answerWiki(page: Page, download?: (route: Route, image: Buffer) => Promise<void>): Promise<URL[]> {
+    const asked: URL[] = [];
+    const image = await sharp({ create: { width: 60, height: 40, channels: 3, background: '#a52' } }).jpeg().toBuffer();
+    await page.context().route(
+      (url) => /(^|\.)(wikimedia|wikipedia)\.org$/.test(url.hostname),
+      (route) => {
+        const url = new URL(route.request().url());
+        asked.push(url);
+        if (url.hostname === 'commons.wikimedia.org') {
+          return route.fulfill({ headers: withCors('application/json'), body: JSON.stringify(commons) });
+        }
+        if (download) return download(route, image);
+        return route.fulfill({ headers: withCors('image/jpeg'), body: image });
+      },
+    );
+    return asked;
+  }
+
+  test('a link that is opened shows what it holds but no card, and is saved when asked to', async ({ page, browser }) => {
+    const link = await linkFromEditor(browser);
+    await openLink(page, link);
+    expect(page.url()).toBe(new URL('/jidatan/', link).href);
+    await expect(line(page, 'deck 1 Jan 2026')).toBeVisible();
+    await expect(line(page, 'jelasin')).toBeVisible();
+    await expect(line(page, '2 kartu')).toBeVisible();
+    await expect(page.getByText(/ pake /)).toHaveCount(0);
+    await expect(button(page, 'salin link')).toHaveCount(0);
+    await expectNoCards(page);
+    await expectNothingStored(page);
+
+    await button(page, 'simpen deck ini').click();
+    await expect(line(page, 'kesimpen sebagai "deck 1 Jan 2026".')).toBeVisible();
+    await expect(page.getByText(/gak keambil/)).toHaveCount(0);
+    await expect(button(page, 'oke')).toBeFocused();
+    await expectNoCards(page);
+    await button(page, 'oke').click();
+    await expect(setup(page)).toBeFocused();
+    await expect(deckBox(page, 'deck 1 Jan 2026')).toBeChecked();
+    const [deck] = await decksOf(page);
+    await expect.poll(() => stored(page, 'jidatan.decks')).toEqual([deck?.id]);
+
+    await button(page, 'ubah deck 1 Jan 2026').click();
+    await expect(page.getByRole('listitem')).toHaveCount(0);
+    await button(page, 'intip').click();
+    await expect(page.getByRole('listitem')).toHaveText([/^kuda lumping/, /^cilok/]);
+  });
+
+  test('a link can be pasted with the message around it', async ({ page, browser }) => {
+    const link = await linkFromEditor(browser);
+    await openSetup(page);
+    await paste(page, `coba nih ${link}`);
+    await expect(preview(page)).toBeFocused();
+    await expect(line(page, 'deck 1 Jan 2026')).toBeVisible();
+    await expect(line(page, '2 kartu')).toBeVisible();
+    await expectNoCards(page);
+    await button(page, 'gak jadi').click();
+
+    // Words on the line after it do not become a part of it. Enter does what the button does.
+    await box(page).fill(`${link}\nseru`);
+    await box(page).press('Enter');
+    await expect(preview(page)).toBeFocused();
+  });
+
+  test('says why a link does not work, and keeps what was typed', async ({ page }) => {
+    const cut = (await fragmentOf(PLAIN)).replace(/.{10}0$/, '0');
+    await openSetup(page);
+    await paste(page, cut);
+    await expect(page.getByRole('alert')).toHaveText(BROKEN);
+    await expect(box(page)).toHaveValue(cut);
+    await expect(box(page)).toBeFocused();
+    for (const [text, reason] of [
+      ['halo', 'gak nemu link deck di situ.'],
+      ['#d=2abc0', 'link ini dari versi game yang lebih baru. muat ulang halamannya, terus coba lagi.'],
+      [linkFragment('A'.repeat(16_001)), 'linknya kepanjangan, kayaknya bukan link deck.'],
+    ] as const) {
+      await box(page).fill(text);
+      await button(page, 'buka').click();
+      await expect(page.getByRole('alert')).toHaveText(reason);
+    }
+    await expectNothingStored(page);
+  });
+
+  test('a cut link that is opened leads to the form', async ({ page }) => {
+    await page.goto(`/jidatan/${(await fragmentOf(PLAIN)).slice(0, -10)}`);
+    await expect(page.getByRole('alert')).toHaveText(BROKEN);
+    await expect(ask(page)).toBeFocused();
+    await expect(box(page)).toHaveValue('');
+    expect(new URL(page.url()).hash).toBe('');
+    await expectNothingStored(page);
+  });
+
+  test('says so when the browser cannot open links', async ({ page }) => {
+    await page.addInitScript(() => Reflect.deleteProperty(window, 'DecompressionStream'));
+    await openSetup(page);
+    await paste(page, await fragmentOf(PLAIN));
+    await expect(page.getByRole('alert')).toHaveText('browser ini belom bisa buka link deck. minta file-nya aja.');
+  });
+
+  test('leaves the query and any other fragment of the address alone', async ({ page }) => {
+    await page.goto(`/jidatan/?a=1${await fragmentOf(PLAIN)}`);
+    await expect(preview(page)).toBeFocused();
+    expect(page.url()).toMatch(/\/jidatan\/\?a=1$/);
+    await button(page, 'gak jadi').click();
+    await button(page, 'balik').click();
+    await setHash(page, '#decks');
+    await expect(setup(page)).toBeVisible();
+    expect(page.url()).toMatch(/#decks$/);
+  });
+
+  test('a name that is taken gets a number', async ({ page }) => {
+    const fragment = await fragmentOf(PLAIN);
+    await openLink(page, fragment);
+    await button(page, 'simpen deck ini').click();
+    await button(page, 'oke').click();
+    await setHash(page, fragment);
+    await button(page, 'simpen deck ini').click();
+    await expect(line(page, `kesimpen sebagai "${NAME} (2)".`)).toBeVisible();
+    await button(page, 'oke').click();
+    await expect(deckBox(page, NAME)).toHaveCount(2);
+    await expect(deckBox(page, `${NAME} (2)`)).toBeChecked();
+  });
+
+  test('GIFs and built-in pictures come along', async ({ page }) => {
+    const still = await readFile(new URL('./fixtures/still.jpg', import.meta.url));
+    await page.route(/^https:\/\/api\.klipy\.com\//, (route) =>
+      route.fulfill({ headers: withCors('application/json'), body: JSON.stringify(klipyItems) }),
+    );
+    await page.route(/^https:\/\/static\.klipy\.com\//, (route) =>
+      route.fulfill({ headers: withCors('image/jpeg'), body: still }),
+    );
+    const preset = PRESETS.flatMap((deck) => deck.cards).find(({ media }) => media?.kind === 'preset')?.media;
+    if (preset?.kind !== 'preset') throw new Error('no built-in picture');
+    const gif = { kind: 'gif', provider: 'klipy', id: '3891409803962142' } as const;
+    await openLink(
+      page,
+      await fragmentOf({ ...PLAIN, cards: [{ text: 'cilok', media: gif }, { text: 'kuda lumping', media: preset }] }),
+    );
+    await expect(line(page, '1 pake GIF')).toBeVisible();
+    await expect(line(page, '1 pake foto')).toBeVisible();
+    await expectNoCards(page);
+    await button(page, 'simpen deck ini').click();
+    await button(page, 'oke').click();
+    expect((await decksOf(page))[0]?.cards.map(({ media }) => media)).toEqual([gif, preset]);
+
+    await button(page, `ubah ${NAME}`).click();
+    await button(page, 'intip').click();
+    for (const text of CARDS) {
+      const image = page.getByRole('listitem').filter({ hasText: text }).locator('img[alt=""]');
+      await expect(image).toHaveCount(1);
+      await image.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => image.evaluate((img) => (img instanceof HTMLImageElement ? img.naturalWidth : 0)))
+        .toBeGreaterThan(0);
+    }
+  });
+
+  test('photos from Wikipedia are downloaded on saving, and one that is gone is counted', async ({ page }) => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    const asked = await answerWiki(page, async (route, image) => {
+      await held;
+      await route.fulfill({ headers: withCors('image/jpeg'), body: image });
+    });
+    await openLink(page, await fragmentOf(PICTURED));
+    await expect(line(page, '2 pake foto Wikipedia, diunduh pas disimpen')).toBeVisible();
+    expect(asked).toEqual([]);
+
+    await button(page, 'simpen deck ini').click();
+    await expect(page.getByRole('status')).toHaveText('ngunduh foto 0 dari 2');
+    await expect(preview(page)).toBeFocused();
+    answer();
+    await expect(line(page, `kesimpen sebagai "${NAME}".`)).toBeVisible();
+    await expect(line(page, '1 foto Wikipedia gak keambil. kartunya tetep ada, tanpa foto.')).toBeVisible();
+    await expect(button(page, 'oke')).toBeFocused();
+    await expectNoCards(page);
+
+    const [picture, ...others] = await picturesOf(page);
+    expect(others).toEqual([]);
+    expect(picture?.credit).toMatchObject({
+      title: 'Rendang Padang',
+      source: 'https://commons.wikimedia.org/wiki/File:Rendang_Padang.jpg',
+    });
+    const [deck] = await decksOf(page);
+    expect(deck?.cards.map(({ text, media }) => ({ text, media }))).toEqual([
+      { text: 'cilok', media: { kind: 'wiki', mediaId: picture?.id } },
+      { text: 'kuda lumping', media: undefined },
+    ]);
+  });
+
+  test('batal gives a download up and stores nothing', async ({ page }) => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    const asked = await answerWiki(page, async (route, image) => {
+      await held;
+      await route.fulfill({ headers: withCors('image/jpeg'), body: image }).catch(() => {}); // given up by then
+    });
+    await openLink(page, await fragmentOf(PICTURED));
+    await button(page, 'simpen deck ini').click();
+    await expect.poll(() => asked.length).toBe(2); // the lookup and the picture
+    const failed = page.waitForEvent('requestfailed');
+    await button(page, 'batal').click();
+    await failed;
+    await expect(preview(page)).toBeFocused();
+    await expect(button(page, 'simpen deck ini')).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    answer();
+    await expectNothingStored(page);
+
+    // It can be saved after all.
+    await button(page, 'simpen deck ini').click();
+    await expect(line(page, `kesimpen sebagai "${NAME}".`)).toBeVisible();
+    expect(await picturesOf(page)).toHaveLength(1);
+  });
+
+  test('batal also takes out a picture that was already on its way into storage', async ({ page, context }) => {
+    await answerWiki(page);
+    await openLink(page, await fragmentOf(PICTURED));
+    await page.evaluate(() => {
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (...args) {
+        const request = put.apply(this, args);
+        if (this.name === 'media') {
+          Reflect.set(window, 'picture', 'asked');
+          request.addEventListener('success', () => Reflect.set(window, 'picture', 'stored'));
+        }
+        return request;
+      };
+    });
+    const picture = () => page.evaluate((): unknown => Reflect.get(window, 'picture'));
+    const release = await holdStore(context, STORES.media);
+    await button(page, 'simpen deck ini').click();
+    await expect.poll(picture).toBe('asked');
+    await button(page, 'batal').click();
+    await expect(button(page, 'simpen deck ini')).toBeVisible();
+    await release();
+    await expect.poll(picture).toBe('stored');
+    await expectNothingStored(page);
+  });
+
+  test('a deck that storage refuses leaves nothing behind', async ({ page }) => {
+    await answerWiki(page);
+    await openLink(page, await fragmentOf(PICTURED));
+    await refuseDeckSaves(page);
+    await button(page, 'simpen deck ini').click();
+    await expect(page.getByRole('alert')).toHaveText('gagal nyimpen di perangkat ini. gak ada yang disimpen.');
+    await expect(preview(page)).toBeFocused();
+    await expectNothingStored(page);
+    await button(page, 'gak jadi').click();
+    await button(page, 'balik').click();
+    await expect(setup(page)).toBeFocused();
+    await expect(deckBox(page, NAME)).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('a link set on the open page shows on the setup, and waits for the end of a round', async ({ page }) => {
+    const fragment = await fragmentOf(PLAIN);
+    await openSetup(page);
+    await setHash(page, fragment);
+    await expect(preview(page)).toBeFocused();
+    await button(page, 'gak jadi').click();
+    await setHash(page, fragment); // the same one again
+    await expect(preview(page)).toBeFocused();
+    await button(page, 'gak jadi').click();
+    await button(page, 'balik').click();
+
+    await deckBox(page, /Jajan Mulu/).check();
+    await goOn(page, 'mulai');
+    await expectPhase(page, 'siap');
+    await setHash(page, await fragmentOf({ ...PLAIN, name: 'yang lama' }));
+    await setHash(page, fragment);
+    await expect.poll(() => new URL(page.url()).hash).toBe('');
+    await expectPhase(page, 'siap');
+    await expect(preview(page)).toHaveCount(0);
+    await button(page, 'udahan').click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('rekap');
+    await button(page, 'balik').click();
+    await expect(preview(page)).toBeFocused();
+    await expect(line(page, NAME)).toBeVisible(); // the latest of the two
+  });
+
+  test('a link that arrives while a deck is being saved comes after it', async ({ page }) => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await answerWiki(page, async (route, image) => {
+      await held;
+      await route.fulfill({ headers: withCors('image/jpeg'), body: image });
+    });
+    await openLink(page, await fragmentOf(PICTURED));
+    await button(page, 'simpen deck ini').click();
+    await expect(button(page, 'batal')).toBeVisible();
+    await setHash(page, await fragmentOf({ ...PLAIN, name: 'yang baru' }));
+    await expect.poll(() => new URL(page.url()).hash).toBe('');
+    answer();
+    await button(page, 'oke').click();
+    await expect(preview(page)).toBeFocused();
+    await expect(line(page, 'yang baru')).toBeVisible();
+    await button(page, 'gak jadi').click();
+    await button(page, 'balik').click();
+    await expect(deckBox(page, NAME)).toBeChecked();
+  });
+
+  test('gak jadi and balik lead back and store nothing', async ({ page }) => {
+    await openLink(page, await fragmentOf(PLAIN));
+    await button(page, 'gak jadi').click();
+    await expect(ask(page)).toBeFocused();
+    await expect(box(page)).toHaveValue('');
+    await button(page, 'balik').click();
+    await expect(setup(page)).toBeFocused();
+    await expectNothingStored(page);
+    await expect(deckBox(page, NAME)).toHaveCount(0);
+
+    await button(page, 'masukin deck').click();
+    await expect(ask(page)).toBeFocused();
+    await button(page, 'balik').click();
+    await expect(setup(page)).toBeFocused();
+  });
+
+  const SAFARI = /^deck ini bakal kesimpen di Safari\./;
+
+  test.describe('on an iPhone', () => {
+    test.use({
+      userAgent:
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+    });
+
+    test('says that Safari keeps the deck to itself, and copies the link for the app', async ({ page, context }) => {
+      await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+      const fragment = await fragmentOf(PLAIN);
+      await openLink(page, fragment);
+      await expect(page.getByText(SAFARI)).toBeVisible();
+      await button(page, 'salin link').click();
+      await expect(page.getByRole('status')).toHaveText('link kesalin');
+      const copied = await page.evaluate(() => navigator.clipboard.readText());
+      expect(copied).toBe(new URL(`/jidatan/${fragment}`, page.url()).href);
+    });
+
+    test('shows the link when the browser refuses to copy it', async ({ page }) => {
+      await page.addInitScript(() => {
+        navigator.clipboard.writeText = () => Promise.reject(new DOMException('refused', 'NotAllowedError'));
+      });
+      const fragment = await fragmentOf(PLAIN);
+      await openLink(page, fragment);
+      await button(page, 'salin link').click();
+      await expect(page.getByRole('alert')).toHaveText('gak bisa nyalin otomatis. salin sendiri dari kotak ini.');
+      await expect(linkField(page)).toBeFocused();
+      await expect(linkField(page)).toHaveValue(new URL(`/jidatan/${fragment}`, page.url()).href);
+    });
+
+    test('says nothing about Safari in the installed app', async ({ page }) => {
+      await page.addInitScript(() => Reflect.set(navigator, 'standalone', true));
+      await openLink(page, await fragmentOf(PLAIN));
+      await expect(page.getByText(SAFARI)).toHaveCount(0);
+    });
+  });
+
+  test.describe('on Android', () => {
+    test.use({ userAgent: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36' });
+
+    test('says nothing about Safari', async ({ page }) => {
+      await openLink(page, await fragmentOf(PLAIN));
+      await expect(page.getByText(SAFARI)).toHaveCount(0);
+      await expect(button(page, 'salin link')).toHaveCount(0);
+    });
+  });
 });

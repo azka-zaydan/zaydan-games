@@ -24,6 +24,7 @@
     oninstall: () => void;
     onpick: () => void; // the player changed `picked`
     oncreate: () => void;
+    onreceive: () => void; // the player has a link to a deck
     onedit: (deck: Deck) => void; // one of the player's own
     // Saves the last round as a deck of its own: that deck's id, or null when it was not kept.
     onkeep: (round: Deck) => Promise<string | null>;
@@ -44,6 +45,7 @@
     oninstall,
     onpick,
     oncreate,
+    onreceive,
     onedit,
     onkeep,
     onsettings,
@@ -212,6 +214,13 @@
     onclick={oncreate}
   >
     {t('setup.create')}
+  </button>
+  <button
+    type="button"
+    class="link-quiet mt-2 min-w-11 scroll-mb-40 cursor-pointer self-start"
+    onclick={onreceive}
+  >
+    {t('setup.receive')}
   </button>
   {#if offer !== null}
     <button

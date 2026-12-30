@@ -78,6 +78,20 @@ describe('withTimeLimit', () => {
     expect(calls[0]?.init?.signal?.aborted).toBe(false);
   });
 
+  it('gives up as well when the caller does, before the request or during it', async () => {
+    const caller = new AbortController();
+    const send = limited((_, init) =>
+      init?.signal?.aborted ? Promise.reject(init.signal.reason) : untilAborted(init?.signal),
+    );
+    const seen = watch(send(URL_ASKED, { signal: caller.signal }));
+    await settle();
+    expect(seen.state).toBe('waiting');
+    caller.abort();
+    await vi.waitFor(() => expect(seen.state).toBe('AbortError'));
+    await expect(send(URL_ASKED, { signal: caller.signal })).rejects.toThrow(DOMException);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('clears its timer when the request fails', async () => {
     const failing = limited(() => Promise.reject(new TypeError('Failed to fetch')));
     await expect(failing(URL_ASKED)).rejects.toThrow('Failed to fetch');
