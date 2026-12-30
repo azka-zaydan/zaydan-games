@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Deck } from '../core/deck/types';
 import { timerFraction, type SensorAccess } from '../core/play/view';
+import { currentPlayer } from '../core/session/machine';
 import { DEFAULT_SETTINGS, type Settings } from '../core/settings';
 import { landscapeAngles, ramp } from '../core/tilt/synthetic';
 import type { RawSample } from '../device/sensors';
@@ -116,24 +117,24 @@ const granted = () => Promise.resolve<SensorAccess>('granted');
 describe('start', () => {
   it('does everything a tap must do before it waits', async () => {
     const full = setUp();
-    const started = full.runtime.start([deck('a')], settings());
+    const started = full.runtime.start([deck('a')], settings(), []);
     expect(full.calls).toEqual(TAP_CALLS);
     await started;
 
     const windowed = setUp();
-    const startedToo = windowed.runtime.start([deck('a')], settings({ fullscreen: false }));
+    const startedToo = windowed.runtime.start([deck('a')], settings({ fullscreen: false }), []);
     expect(windowed.calls).toEqual(TAP_CALLS.slice(0, 3));
     await startedToo;
 
     const muted = setUp();
-    const startedMuted = muted.runtime.start([deck('a')], settings({ sound: false }));
+    const startedMuted = muted.runtime.start([deck('a')], settings({ sound: false }), []);
     expect(muted.calls).toEqual(TAP_CALLS.filter((call) => call !== 'sound.unlock'));
     await startedMuted;
   });
 
   it('does nothing without cards', async () => {
     const { runtime, calls, onChange } = setUp();
-    expect(await runtime.start([], settings())).toBe(false);
+    expect(await runtime.start([], settings(), [])).toBe(false);
     expect(calls).toEqual([]);
     expect(onChange).not.toHaveBeenCalled();
     expect(runtime.snapshot()).toEqual({ play: null, access: 'granted', startedAt: 0, now: 0 });
@@ -141,7 +142,7 @@ describe('start', () => {
 
   it('starts in siap and reports each frame', async () => {
     const { runtime, onChange, frame, phase } = setUp();
-    expect(await runtime.start([deck('a')], settings())).toBe(true);
+    expect(await runtime.start([deck('a')], settings(), [])).toBe(true);
     expect(phase()).toBe('siap');
     expect(onChange).toHaveBeenCalledTimes(1);
     frame(16);
@@ -151,7 +152,7 @@ describe('start', () => {
 
   it('counts a failing permission request as denied', async () => {
     const { runtime, count } = setUp(() => Promise.reject(new Error('no')));
-    expect(await runtime.start([deck('a')], settings())).toBe(true);
+    expect(await runtime.start([deck('a')], settings(), [])).toBe(true);
     expect(runtime.snapshot().access).toBe('denied');
     expect(count('sensors.listen')).toBe(0);
   });
@@ -159,8 +160,8 @@ describe('start', () => {
   it('replaces a start that is still waiting', async () => {
     const answers: ((access: SensorAccess) => void)[] = [];
     const { runtime, count, pileKeys } = setUp(() => new Promise((resolve) => answers.push(resolve)));
-    const first = runtime.start([deck('a')], settings());
-    const second = runtime.start([deck('b')], settings());
+    const first = runtime.start([deck('a')], settings(), []);
+    const second = runtime.start([deck('b')], settings(), []);
     for (const answer of answers) answer('granted');
     expect(await first).toBe(false);
     expect(await second).toBe(true);
@@ -171,8 +172,8 @@ describe('start', () => {
 
   it('ends the session that is running', async () => {
     const { runtime, count, pileKeys } = setUp(granted);
-    await runtime.start([deck('a')], settings());
-    await runtime.start([deck('b')], settings());
+    await runtime.start([deck('a')], settings(), []);
+    await runtime.start([deck('b')], settings(), []);
     for (const name of ['sensors.listen', 'everyFrame', 'onVisibility']) {
       expect(count(name)).toBe(2);
       expect(count(`${name}.stop`)).toBe(1);
@@ -185,7 +186,7 @@ describe('start', () => {
 describe('a round', () => {
   it('can be played without sensors', async () => {
     const { runtime, count, phase, toCard } = setUp();
-    await runtime.start([deck('a', 'b')], settings());
+    await runtime.start([deck('a', 'b')], settings(), []);
     expect(count('sensors.listen')).toBe(0);
     toCard();
     runtime.act('benar', 'button');
@@ -196,7 +197,7 @@ describe('a round', () => {
 
   it('says that a key gave the answer', async () => {
     const { runtime, session, toCard } = setUp();
-    await runtime.start([deck('a', 'b')], settings());
+    await runtime.start([deck('a', 'b')], settings(), []);
     toCard();
     runtime.act('benar', 'key');
     expect(session().phase).toMatchObject({ name: 'kilas', outcome: 'benar', via: 'key' });
@@ -204,13 +205,13 @@ describe('a round', () => {
 
   it('unlocks the sound on every press, unless sound is off', async () => {
     const loud = setUp();
-    await loud.runtime.start([deck('a', 'b')], settings());
+    await loud.runtime.start([deck('a', 'b')], settings(), []);
     expect(loud.count('sound.unlock')).toBe(1);
     loud.runtime.act('lanjut', 'button');
     expect(loud.count('sound.unlock')).toBe(2);
 
     const muted = setUp();
-    await muted.runtime.start([deck('a', 'b')], settings({ sound: false }));
+    await muted.runtime.start([deck('a', 'b')], settings({ sound: false }), []);
     muted.runtime.act('lanjut', 'button');
     expect(muted.phase()).toBe('hitung');
     expect(muted.count('sound.unlock')).toBe(0);
@@ -218,7 +219,7 @@ describe('a round', () => {
 
   it('scores the card on a nod', async () => {
     const { runtime, tilt, frame, now, count, phase, session } = setUp(granted);
-    await runtime.start([deck('a', 'b')], settings());
+    await runtime.start([deck('a', 'b')], settings(), []);
     const step = (at: number, degrees: number) => {
       tilt(at, degrees);
       frame(at);
@@ -240,7 +241,7 @@ describe('a round', () => {
 
   it('says when a card comes up', async () => {
     const { runtime, count, toCard, run } = setUp();
-    await runtime.start([deck('a', 'b')], settings());
+    await runtime.start([deck('a', 'b')], settings(), []);
     expect(count('sound.play:kartu')).toBe(0);
     toCard();
     run(500);
@@ -249,7 +250,7 @@ describe('a round', () => {
 
   it('stays quiet when sound and vibration are off', async () => {
     const { runtime, calls, phase, toCard, run } = setUp();
-    await runtime.start([deck('a', 'b')], settings({ sound: false, vibrate: false, secondsPerCard: 30 }));
+    await runtime.start([deck('a', 'b')], settings({ sound: false, vibrate: false, secondsPerCard: 30 }), []);
     toCard();
     run(30_000);
     expect(phase()).toBe('kilas');
@@ -258,7 +259,7 @@ describe('a round', () => {
 
   it('does not notify on samples', async () => {
     const { runtime, onChange, tilt } = setUp(granted);
-    await runtime.start([deck('a')], settings());
+    await runtime.start([deck('a')], settings(), []);
     onChange.mockClear();
     for (let i = 1; i <= 50; i++) tilt(i * 16, 10);
     expect(onChange).not.toHaveBeenCalled();
@@ -268,7 +269,7 @@ describe('a round', () => {
 describe('a page that stops running', () => {
   it('puts the card away when it is hidden', async () => {
     const { runtime, show, count, phase, toCard } = setUp();
-    await runtime.start([deck('a', 'b')], settings());
+    await runtime.start([deck('a', 'b')], settings(), []);
     toCard();
     show(false);
     expect(phase()).toBe('siap');
@@ -279,7 +280,7 @@ describe('a page that stops running', () => {
 
   it('treats a long silence as a hidden page', async () => {
     const { runtime, frame, now, phase, session, toCard, run } = setUp();
-    await runtime.start([deck('a', 'b')], settings({ secondsPerCard: 60 }));
+    await runtime.start([deck('a', 'b')], settings({ secondsPerCard: 60 }), []);
     toCard();
     run(10_000);
     frame(now() + 30_000);
@@ -290,7 +291,7 @@ describe('a page that stops running', () => {
 
   it('keeps the time of the card when the page is told late that it was hidden', async () => {
     const { runtime, show, now, session, toCard, run } = setUp();
-    await runtime.start([deck('a', 'b')], settings({ secondsPerCard: 60 }));
+    await runtime.start([deck('a', 'b')], settings({ secondsPerCard: 60 }), []);
     toCard();
     run(10_000);
     show(false, now() + 30_000);
@@ -301,7 +302,7 @@ describe('a page that stops running', () => {
 
   it('reports the recap when a sample is what ends the silence', async () => {
     const { runtime, tilt, now, phase, count, onChange, toCard } = setUp(granted);
-    await runtime.start([deck('a')], settings());
+    await runtime.start([deck('a')], settings(), []);
     toCard();
     runtime.act('lewat', 'button');
     onChange.mockClear();
@@ -315,7 +316,7 @@ describe('a page that stops running', () => {
 describe('the end of a session', () => {
   it('lets go of everything at the recap', async () => {
     const { runtime, count, frame, now, phase, onChange, toCard } = setUp(granted);
-    await runtime.start([deck('a', 'b')], settings());
+    await runtime.start([deck('a', 'b')], settings(), []);
     toCard();
     runtime.act('udahan', 'button');
     expect(phase()).toBe('rekap');
@@ -332,7 +333,7 @@ describe('the end of a session', () => {
 
   it('drops the session on close', async () => {
     const { runtime, calls, count, frame, now, onChange, toCard } = setUp(granted);
-    await runtime.start([deck('a', 'b')], settings());
+    await runtime.start([deck('a', 'b')], settings(), []);
     toCard();
     onChange.mockClear();
     runtime.close();
@@ -352,7 +353,7 @@ describe('the end of a session', () => {
   it('gives back what a waiting start took when it is closed', async () => {
     let answer: (access: SensorAccess) => void = () => {};
     const { runtime, count } = setUp(() => new Promise((resolve) => (answer = resolve)));
-    const started = runtime.start([deck('a')], settings());
+    const started = runtime.start([deck('a')], settings(), []);
     runtime.close();
     expect(count('wakeLock.release')).toBe(1);
     expect(count('landscape.leave')).toBe(1);
@@ -367,7 +368,7 @@ describe('the end of a session', () => {
 describe('again', () => {
   it('deals the same cards again', async () => {
     const { runtime, calls, phase, pileKeys, toCard } = setUp();
-    await runtime.start([deck('a', 'b', 'c')], settings());
+    await runtime.start([deck('a', 'b', 'c')], settings(), []);
     const dealt = pileKeys();
     toCard();
     runtime.act('udahan', 'button');
@@ -381,7 +382,7 @@ describe('again', () => {
 
   it('keeps the settings of the session before it', async () => {
     const { runtime, count, session } = setUp();
-    await runtime.start([deck('a', 'b')], settings({ fullscreen: false, secondsPerCard: 30 }));
+    await runtime.start([deck('a', 'b')], settings({ fullscreen: false, secondsPerCard: 30 }), []);
     runtime.act('udahan', 'button');
     expect(await runtime.again('all')).toBe(true);
     expect(count('landscape.enter')).toBe(0);
@@ -390,7 +391,7 @@ describe('again', () => {
 
   it('deals only the cards nobody guessed', async () => {
     const { runtime, session, phase, pileKeys, run, toCard } = setUp();
-    await runtime.start([deck('a', 'b', 'c')], settings({ jawaban: true }));
+    await runtime.start([deck('a', 'b', 'c')], settings({ jawaban: true }), []);
     const dealt = pileKeys();
     toCard();
     const guessed = session().current?.key;
@@ -408,7 +409,7 @@ describe('again', () => {
 
   it('refuses when all were guessed', async () => {
     const { runtime, calls, phase, run, toCard } = setUp();
-    await runtime.start([deck('a')], settings({ jawaban: true }));
+    await runtime.start([deck('a')], settings({ jawaban: true }), []);
     toCard();
     runtime.act('benar', 'button');
     run(800);
@@ -419,5 +420,32 @@ describe('again', () => {
     expect(await runtime.again('unguessed')).toBe(false);
     expect(runtime.snapshot()).toBe(recap);
     expect(calls).toHaveLength(logged);
+  });
+});
+
+describe('named players', () => {
+  const players = ['Budi', 'Sari'];
+
+  it('takes turns in the order given, the first one first', async () => {
+    const { runtime, session } = setUp();
+    await runtime.start([deck('a', 'b')], settings({ named: true }), players);
+    expect(session().config.players).toEqual(players);
+    expect(currentPlayer(session())).toBe('Budi');
+  });
+
+  it('leaves the players out when names are off', async () => {
+    const { runtime, session } = setUp();
+    await runtime.start([deck('a', 'b')], settings({ named: false }), players);
+    expect(session().config.players).toEqual([]);
+    expect(currentPlayer(session())).toBeNull();
+  });
+
+  it.each(['all', 'unguessed'] as const)('keeps the players when playing %s again', async (which) => {
+    const { runtime, session } = setUp();
+    await runtime.start([deck('a', 'b')], settings({ named: true }), players);
+    runtime.act('udahan', 'button');
+    expect(await runtime.again(which)).toBe(true);
+    expect(session().config.players).toEqual(players);
+    expect(currentPlayer(session())).toBe('Budi');
   });
 });

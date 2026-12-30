@@ -165,7 +165,7 @@
   // Must reach the runtime inside the tap itself: browsers only unlock sensors and sound there.
   function start(): void {
     const chosen = decks.filter((deck) => picked.includes(deck.id));
-    void runtime.start(chosen, $state.snapshot(settings));
+    void runtime.start(chosen, $state.snapshot(settings), []);
     void saveLastGame('jidatan');
   }
 </script>

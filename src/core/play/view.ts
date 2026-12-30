@@ -1,3 +1,4 @@
+import { nextTurn } from '../session/deal';
 import { HITUNG_MS, unguessed, type SessionState } from '../session/machine';
 import type { TiltMeans } from '../settings';
 
@@ -47,6 +48,14 @@ export function answerHint(input: {
   if (isPending(access, sensorLive, sinceStartMs)) return null;
   if (sensorLive && !tiltOff) return tiltMeans === 'nunduk-benar' ? 'nunduk' : 'dongak';
   return finePointer ? 'keys' : 'buttons';
+}
+
+// Who holds the phone after the card that was just answered, or null without named players or when nobody is next.
+export function nextPlayer(session: SessionState): string | null {
+  const { pile, config, turn } = session;
+  const next = nextTurn(pile, config.players, turn + 1);
+  // Without players `next` still counts cards, and the empty list has no name for it.
+  return next === null ? null : (config.players[next] ?? null);
 }
 
 // What a tap on the answer screen leads to, as a key of the dictionary.

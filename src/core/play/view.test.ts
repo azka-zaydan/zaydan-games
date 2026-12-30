@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { createSession, step, type SessionConfig, type SessionEvent, type SessionState } from '../session/machine';
 import { card } from '../test-support';
-import { answerHint, answerLine, countdown, SENSOR_WAIT_MS, sensorNote, timerFraction, unseenCount } from './view';
+import {
+  answerHint,
+  answerLine,
+  countdown,
+  nextPlayer,
+  SENSOR_WAIT_MS,
+  sensorNote,
+  timerFraction,
+  unseenCount,
+} from './view';
 
 const base: SessionConfig = { secondsPerCard: 60, jeda: true, jawaban: false, players: [] };
 const pile = [card('a'), card('b'), card('c')];
@@ -161,5 +170,50 @@ describe('answerLine', () => {
     [false, true, 'play.jawaban.click.last'],
   ])('with more cards %s and only a mouse %s is %s', (hasMore, mouseOnly, key) => {
     expect(answerLine(hasMore, mouseOnly)).toBe(key);
+  });
+});
+
+describe('nextPlayer', () => {
+  const named = (...players: string[]): SessionConfig => ({ ...base, players });
+  // From the card that was answered to the next one.
+  const passOn = (state: SessionState, at: number) =>
+    run(
+      state,
+      { type: 'benar', now: at, source: 'button' },
+      tick(at + 800),
+      lanjut(at + 900),
+      lanjut(at + 1000),
+      tick(at + 4000),
+    );
+
+  it('is the second player on the first card', () => {
+    expect(nextPlayer(kartu(named('Budi', 'Sari')))).toBe('Sari');
+  });
+
+  it('wraps to the first player after the last', () => {
+    expect(nextPlayer(passOn(kartu(named('Budi', 'Sari')), 5000))).toBe('Budi');
+  });
+
+  it('stays the same while the answered card is shown', () => {
+    const answer = run(kartu(named('Budi', 'Sari')), { type: 'benar', now: 5000, source: 'button' }, tick(5800));
+    expect(answer.phase.name).toBe('jawaban');
+    expect(nextPlayer(answer)).toBe('Sari');
+  });
+
+  it('skips a player who wrote every card that is left', () => {
+    const cards = [card('a'), card('b', ['Sari']), card('c', ['Sari'])];
+    const session = createSession(cards, named('Budi', 'Sari', 'Tono'), 0);
+    expect(nextPlayer(run(session, lanjut(1000), tick(4000)))).toBe('Tono');
+  });
+
+  it('is null without players', () => {
+    expect(nextPlayer(kartu())).toBeNull();
+  });
+
+  it('is null on the last card', () => {
+    const last = passOn(passOn(kartu(named('Budi', 'Sari')), 5000), 10_000);
+    expect(last.phase.name).toBe('kartu');
+    expect(last.pile).toEqual([]);
+    expect(nextPlayer(last)).toBeNull();
   });
 });

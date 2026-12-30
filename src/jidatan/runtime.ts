@@ -39,7 +39,7 @@ export interface Snapshot {
 
 export interface Runtime {
   snapshot(): Snapshot;
-  start(decks: readonly Deck[], settings: Settings): Promise<boolean>;
+  start(decks: readonly Deck[], settings: Settings, players: readonly string[]): Promise<boolean>;
   again(which: 'all' | 'unguessed'): Promise<boolean>;
   act(action: PlayAction, source: 'button' | 'key'): void;
   close(): void;
@@ -51,7 +51,8 @@ export function createRuntime(devices: Devices, onChange: (snapshot: Snapshot) =
   let snapshot = NO_SESSION;
   let play: PlayState | null = null; // ahead of the snapshot between two notifications
   let source: SourceState = createSource(devices.sensors.defaultSign);
-  let dealt: { decks: readonly Deck[]; settings: Settings } | null = null; // by the last `start`
+  // What the last `start` was given.
+  let dealt: { decks: readonly Deck[]; settings: Settings; players: readonly string[] } | null = null;
   // 'waiting': the devices are taken, the permission is not answered yet.
   let status: 'idle' | 'waiting' | 'running' = 'idle';
   let subscriptions: (() => void)[] = [];
@@ -136,7 +137,11 @@ export function createRuntime(devices: Devices, onChange: (snapshot: Snapshot) =
   }
 
   // Nothing waits before the device calls: browsers only allow them inside the tap itself.
-  async function launch(pile: readonly PileCard[], settings: Settings): Promise<boolean> {
+  async function launch(
+    pile: readonly PileCard[],
+    settings: Settings,
+    players: readonly string[],
+  ): Promise<boolean> {
     letGo();
     status = 'waiting';
     const mine = ++attempt;
@@ -150,7 +155,7 @@ export function createRuntime(devices: Devices, onChange: (snapshot: Snapshot) =
     const now = devices.now();
     status = 'running';
     source = createSource(devices.sensors.defaultSign);
-    play = createPlay(optionsFrom(settings, pile, [], now));
+    play = createPlay(optionsFrom(settings, pile, players, now));
     lastAt = now;
     if (access === 'granted') subscriptions.push(devices.sensors.listen(onSample));
     subscriptions.push(devices.everyFrame(onFrame), devices.onVisibility(onVisibility));
@@ -161,11 +166,11 @@ export function createRuntime(devices: Devices, onChange: (snapshot: Snapshot) =
   return {
     snapshot: () => snapshot,
 
-    async start(decks, settings) {
+    async start(decks, settings, players) {
       const pile = buildPile(decks, createRng(devices.seed()));
       if (pile.length === 0) return false;
-      dealt = { decks, settings };
-      return launch(pile, settings);
+      dealt = { decks, settings, players };
+      return launch(pile, settings, players);
     },
 
     async again(which) {
@@ -173,7 +178,7 @@ export function createRuntime(devices: Devices, onChange: (snapshot: Snapshot) =
       const rng = createRng(devices.seed());
       const pile = which === 'all' ? buildPile(dealt.decks, rng) : shuffle(unguessed(play.session), rng);
       if (pile.length === 0) return false;
-      return launch(pile, dealt.settings);
+      return launch(pile, dealt.settings, dealt.players);
     },
 
     act(action, source) {
