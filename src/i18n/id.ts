@@ -221,7 +221,7 @@ export const id = {
   'receive.error.broken': 'linknya rusak atau kepotong. minta dikirim ulang, atau minta file-nya.',
   'receive.error.unsupported': 'browser ini belom bisa buka link deck. minta file-nya aja.',
   'receive.error.offline':
-    'lagi gak ada sambungan. foto Wikipedia di deck ini cuma bisa diunduh pas online, jadi belom disimpen.',
+    'lagi gak ada sambungan. foto Wikipedia di deck ini cuma bisa diunduh pas online, jadi belom disimpen. nyalain internet dulu, terus simpen lagi.',
   'receive.error.tooBig': 'filenya kegedean (maksimal 128 MB).',
   'receive.error.notDeck': 'ini bukan file deck, atau filenya udah diubah. minta file aslinya.',
   'receive.error.unreadable': 'filenya gak kebaca. simpen dulu ke HP, terus pilih lagi.',

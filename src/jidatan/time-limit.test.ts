@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { withTimeLimit } from './time-limit';
+import { settledWithin, withTimeLimit } from './time-limit';
 
 const URL_ASKED = 'https://example.com/x';
 
@@ -26,6 +26,40 @@ function watch(asked: Promise<unknown>) {
   );
   return seen;
 }
+
+describe('settledWithin', () => {
+  /** A timer that goes off when the test says so. */
+  function setUp(waited: Promise<unknown>) {
+    const timer = { ms: 0, fire: () => {}, stopped: 0 };
+    const seen = { done: false };
+    void settledWithin(waited, 3000, (ms, run) => {
+      Object.assign(timer, { ms, fire: run });
+      return () => (timer.stopped += 1);
+    }).then(() => (seen.done = true));
+    return { timer, seen };
+  }
+  const turn = () => new Promise((resolve) => setImmediate(resolve));
+
+  it('stops waiting for what never settles once the time is up', async () => {
+    const { timer, seen } = setUp(new Promise(() => {}));
+    await turn();
+    expect(timer.ms).toBe(3000);
+    expect(seen.done).toBe(false);
+    timer.fire();
+    await turn();
+    expect(seen.done).toBe(true);
+  });
+
+  it.each([
+    ['an answer', () => Promise.resolve(1)],
+    ['a failure', () => Promise.reject(new Error('no'))],
+  ])('ends with %s in time, and stops its timer', async (_, make) => {
+    const { timer, seen } = setUp(make());
+    await turn();
+    expect(seen.done).toBe(true);
+    expect(timer.stopped).toBe(1);
+  });
+});
 
 describe('withTimeLimit', () => {
   // The rest stays real, since a body is read with the help of other timers.

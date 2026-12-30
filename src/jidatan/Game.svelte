@@ -50,9 +50,11 @@
   import { SETTLE_MS } from './settle';
   import Setup from './Setup.svelte';
   import Stage from './Stage.svelte';
+  import { settledWithin } from './time-limit';
 
   // How long the setup waits for what was stored before it shows the defaults.
   const LOAD_MS = 1000;
+  const NAMES_MS = 3000; // how long saving a received deck waits for the names of the own decks
   const AHEAD = 3; // of how many cards the GIFs are asked for before they come up
   // A tab does not turn into the installed app, but its page does match fullscreen while it is in fullscreen.
   const standalone = isStandalone();
@@ -382,9 +384,12 @@
     return false;
   }
 
-  /** The names of all own decks, also when the screen came up before those were loaded. */
+  /**
+   * The names of all own decks, also when the screen came up before those were loaded. A load can take forever, while an
+   * older page holds the database; then the names known by now have to do.
+   */
   async function takenNames(): Promise<string[]> {
-    await ownLoad;
+    await settledWithin(ownLoad, NAMES_MS, after);
     return own.decks.map((deck) => deck.name);
   }
 

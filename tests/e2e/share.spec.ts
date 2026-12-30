@@ -628,7 +628,7 @@ test.describe('taking a deck in', () => {
   const BROKEN = 'linknya rusak atau kepotong. minta dikirim ulang, atau minta file-nya.';
   const NEWER = 'link ini dari versi game yang lebih baru. tutup semua tab game ini, buka lagi linknya.';
   const OFFLINE =
-    'lagi gak ada sambungan. foto Wikipedia di deck ini cuma bisa diunduh pas online, jadi belom disimpen.';
+    'lagi gak ada sambungan. foto Wikipedia di deck ini cuma bisa diunduh pas online, jadi belom disimpen. nyalain internet dulu, terus simpen lagi.';
   const PLAIN: SharedDeck = { name: NAME, style: 'peragain', cards: CARDS.map((text) => ({ text })) };
   const FILES = ['Rendang Padang.jpg', 'Tidak ada.jpg']; // the second one is answered as missing
   const PICTURED: SharedDeck = {
@@ -870,6 +870,35 @@ test.describe('taking a deck in', () => {
     await button(later, 'simpen deck ini').click();
     await release();
     await expect(line(later, `kesimpen sebagai "${NAME} (2)".`)).toBeVisible();
+  });
+
+  test('own decks that never load hold up no saving', async ({ page }) => {
+    await page.addInitScript((store) => {
+      const { getAll } = IDBObjectStore.prototype;
+      IDBObjectStore.prototype.getAll = function (...args) {
+        const request = getAll.apply(this, args);
+        if (this.name === store) request.addEventListener('success', (event) => event.stopImmediatePropagation());
+        return request;
+      };
+    }, STORES.decks);
+    await page.goto(`/jidatan/${await fragmentOf(PLAIN)}`);
+    await button(page, 'simpen deck ini').click();
+    await expect(line(page, `kesimpen sebagai "${NAME}".`)).toBeVisible({ timeout: 8000 });
+    await expect(button(page, 'oke')).toBeFocused();
+  });
+
+  test('a database that an older page never lets go of ends in the line about saving', async ({ page }) => {
+    await page.addInitScript((name) => {
+      const opening = indexedDB.open(name, 1);
+      opening.onsuccess = () => Reflect.set(window, 'held', opening.result); // deaf to the request for a newer version
+    }, DB_NAME);
+    await page.goto(`/jidatan/${await fragmentOf(PLAIN)}`);
+    await button(page, 'simpen deck ini').click();
+    await expect(page.getByRole('alert')).toHaveText('gagal nyimpen di perangkat ini. gak ada yang disimpen.', {
+      timeout: 8000,
+    });
+    await button(page, 'gak jadi').click();
+    await expect(ask(page)).toBeFocused();
   });
 
   test('GIFs and built-in pictures come along', async ({ page }) => {
