@@ -1,5 +1,5 @@
 import type { Card, Deck, PlayStyle } from './types';
-import { checkCardText, checkDeckName, isBlank, normalizeText, textKey } from './validate';
+import { DECK_NAME_MAX, checkCardText, checkDeckName, isBlank, normalizeText, textKey, textLength } from './validate';
 
 export const DECK_CARDS_MAX = 300;
 export const PRESET_PREFIX = 'preset:';
@@ -59,19 +59,29 @@ export function restyleDeck(deck: Deck, style: PlayStyle, now: number): Deck {
   return style === deck.style ? deck : { ...deck, style, updatedAt: now };
 }
 
-/** Fills `deck` with the cards and the play style of `source`, each card under a new id and without an author. */
+/** Replaces the cards and the play style of `deck` with those of `source`, each card under a new id and without an author. */
 export function copyCards(deck: Deck, source: Deck, newId: () => string, now: number): Deck {
   if (deck.cards.length === 0 && source.cards.length === 0 && deck.style === source.style) return deck;
   const cards = source.cards.map(({ text, media }): Card => ({ id: newId(), text, ...(media ? { media } : {}) }));
   return { ...deck, style: source.style, cards, updatedAt: now };
 }
 
-/** `name`, or `name (2)`, `name (3)`... when taken; names are compared by `textKey`. */
+/**
+ * `name`, or `name (2)`, `name (3)`... when taken; names are compared by `textKey`.
+ * The result is at most `DECK_NAME_MAX` characters: the name is shortened to make it fit.
+ */
 export function uniqueName(name: string, taken: readonly string[]): string {
   const keys = new Set(taken.map(textKey));
-  let candidate = name;
-  for (let n = 2; keys.has(textKey(candidate)); n++) candidate = `${name} (${n})`;
+  let candidate = fit(name, '');
+  for (let n = 2; keys.has(textKey(candidate)); n++) candidate = fit(name, ` (${n})`);
   return candidate;
+}
+
+/** `name` plus `suffix`, with the name cut by code points when both do not fit in a deck name. */
+function fit(name: string, suffix: string): string {
+  const room = DECK_NAME_MAX - textLength(suffix);
+  const base = textLength(name) > room ? [...name].slice(0, room).join('').trimEnd() : name;
+  return base + suffix;
 }
 
 /** The same text by the same author; two authors may each write it. */

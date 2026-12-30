@@ -18,6 +18,7 @@ import {
   type DeckEdit,
 } from './edit';
 import type { Card, Deck } from './types';
+import { DECK_NAME_MAX, textLength } from './validate';
 
 const deckOf = (...cards: Card[]): Deck => deepFreeze({ ...newDeck('deck:a', 'Main', 'jelasin', 10), cards });
 const full = () => deckOf(...Array.from({ length: DECK_CARDS_MAX }, (_, i) => ({ id: `${i}`, text: `kartu ${i}` })));
@@ -204,5 +205,28 @@ describe('uniqueName', () => {
   it('numbers from 2, comparing by text key', () => {
     expect(uniqueName('main', ['MAIN'])).toBe('main (2)');
     expect(uniqueName('main', ['Main', 'main (2)'])).toBe('main (3)');
+  });
+});
+
+describe('uniqueName at the name limit', () => {
+  it.each(['a', '😀'])('shortens the base of a taken 40-character name of %s so the number fits', (char) => {
+    const name = char.repeat(DECK_NAME_MAX);
+    const result = uniqueName(name, [name]);
+    expect(result).toBe(`${char.repeat(36)} (2)`);
+    expect(textLength(result)).toBe(DECK_NAME_MAX);
+  });
+  it('goes on to (3) when the shortened (2) is taken', () => {
+    const name = 'a'.repeat(DECK_NAME_MAX);
+    expect(uniqueName(name, [name, `${'A'.repeat(36)} (2)`])).toBe(`${'a'.repeat(36)} (3)`);
+  });
+  it('trims a space left at the end of the shortened base', () => {
+    const name = `${'a'.repeat(35)} bcde`;
+    expect(uniqueName(name, [name])).toBe(`${'a'.repeat(35)} (2)`);
+  });
+  it('shortens a free name that is over the limit', () => {
+    expect(uniqueName('😀'.repeat(41), [])).toBe('😀'.repeat(DECK_NAME_MAX));
+  });
+  it('numbers a shortened name that is taken', () => {
+    expect(uniqueName('a'.repeat(41), ['a'.repeat(DECK_NAME_MAX)])).toBe(`${'a'.repeat(36)} (2)`);
   });
 });
