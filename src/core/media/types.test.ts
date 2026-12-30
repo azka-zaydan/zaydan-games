@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { deepFreeze } from '../test-support';
-import { sanitizeCredit, sanitizeMediaRecord } from './types';
+import { CREDIT_URL_MAX, sanitizeCredit, sanitizeMediaRecord } from './types';
 
 const credit = {
   title: 'Rendang',
@@ -12,6 +12,8 @@ const credit = {
 const record = { id: 'm', bytes: new ArrayBuffer(3), type: 'image/jpeg', width: 4, height: 3, createdAt: 5 };
 const readRecord = (over: Record<string, unknown>) => sanitizeMediaRecord(deepFreeze({ ...record, ...over }));
 const readCredit = (over: Record<string, unknown>) => sanitizeCredit(deepFreeze({ ...credit, ...over }));
+/** An https link of `length` characters. */
+const urlOf = (length: number) => `https://${'a'.repeat(length - 'https://'.length)}`;
 
 describe('sanitizeMediaRecord', () => {
   it('gives back a new record with only the known fields', () => {
@@ -79,15 +81,38 @@ describe('sanitizeCredit', () => {
   it('takes a missing author as none', () => {
     for (const author of [undefined, 7, '  ']) expect(readCredit({ author })?.author).toBe('');
   });
-  it('cuts every text to 200 characters, counting code points', () => {
+  it('makes every run of whitespace in the three texts one space', () => {
+    const spaced = ' satu\n  dua \t tiga ';
+    expect(readCredit({ title: spaced, author: spaced, license: spaced })).toMatchObject({
+      title: 'satu dua tiga',
+      author: 'satu dua tiga',
+      license: 'satu dua tiga',
+    });
+  });
+  it('cuts the three texts to 200 characters, counting code points', () => {
     const long = '😀'.repeat(201);
-    const url = `https://${'a'.repeat(300)}`;
-    expect(readCredit({ title: long, author: long, license: long, licenseUrl: url, source: url })).toStrictEqual({
+    expect(readCredit({ title: long, author: long, license: long })).toStrictEqual({
+      ...credit,
       title: '😀'.repeat(200),
       author: '😀'.repeat(200),
       license: '😀'.repeat(200),
-      licenseUrl: url.slice(0, 200),
-      source: url.slice(0, 200),
     });
+  });
+  it('cuts after the whitespace is collapsed and trimmed', () => {
+    const title = `  ${'a'.repeat(100)}\n\n\n${'b'.repeat(100)}`;
+    expect(readCredit({ title })?.title).toBe(`${'a'.repeat(100)} ${'b'.repeat(99)}`);
+  });
+  it('never cuts or trims a link', () => {
+    for (const url of [urlOf(300), urlOf(CREDIT_URL_MAX), 'https://x/a%20b \n ']) {
+      expect(readCredit({ source: url, licenseUrl: url })).toMatchObject({ source: url, licenseUrl: url });
+    }
+  });
+  it('gives null for a source that is too long', () => {
+    expect(CREDIT_URL_MAX).toBe(2048);
+    expect(readCredit({ source: urlOf(2049) })).toBeNull();
+  });
+  it('drops a license link that is too long and keeps the credit', () => {
+    const { licenseUrl: _, ...rest } = credit;
+    expect(readCredit({ licenseUrl: urlOf(2049) })).toStrictEqual(rest);
   });
 });
