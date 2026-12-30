@@ -41,7 +41,7 @@
     text: string;
     media: CardMedia | undefined;
     error: CardError | null;
-    saved: boolean; // what it holds went into the deck
+    busy: boolean; // its picture is being prepared, and it cannot be confirmed before that is done
   }
 
   const STYLES: readonly PlayStyle[] = ['jelasin', 'peragain'];
@@ -59,6 +59,7 @@
   let deleting = $state(false);
 
   const newestFirst = $derived([...deck.cards].reverse());
+  const waiting = $derived(draft.busy || (row?.busy ?? false)); // for a picture, so the editor stays open
 
   let title: HTMLElement;
   let nameInput: HTMLInputElement;
@@ -78,7 +79,7 @@
   });
 
   function newDraft(): Form {
-    return { id: randomId(), text: '', media: undefined, error: null, saved: false };
+    return { id: randomId(), text: '', media: undefined, error: null, busy: false };
   }
 
   /** For a control that is only drawn after the change being made. */
@@ -116,20 +117,23 @@
     if (media && isStored(media) && loose.delete(media.mediaId)) ondiscard(media.mediaId);
   }
 
-  /** Takes in what is picked for `form`, also when that form is done by the time the picture is ready. */
+  /** Takes in what is picked for `form`, or lets go of it when that form was left before the picture was ready. */
   function pickFor(form: Form): (media: CardMedia | null) => void {
     return (media) => {
       if (media && isStored(media)) loose.add(media.mediaId);
-      // The card it was saved to may be open again.
-      const target = form.saved && row?.id === form.id ? row : form;
-      if (!gone && (target === draft || target === row)) {
-        const before = target.media;
-        target.media = media ?? undefined;
-        drop(before);
+      if (gone || (form !== draft && form !== row)) {
+        drop(media);
         return;
       }
-      if (!gone && form.saved) change(setCardMedia(deck, form.id, media, Date.now()));
-      drop(media);
+      const before = form.media;
+      form.media = media ?? undefined;
+      drop(before);
+    };
+  }
+
+  function holdFor(form: Form): (busy: boolean) => void {
+    return (busy) => {
+      form.busy = busy;
     };
   }
 
@@ -145,7 +149,6 @@
     draft.error = added.ok ? null : added.reason;
     if (added.ok) {
       change(added.deck);
-      draft.saved = true;
       draft = newDraft();
       draftPhoto.clearError();
     }
@@ -170,7 +173,7 @@
   }
 
   function editRow(card: Card): void {
-    showForm({ id: card.id, text: card.text, media: card.media, error: null, saved: false });
+    showForm({ id: card.id, text: card.text, media: card.media, error: null, busy: false });
     void focusOn('row-text');
   }
 
@@ -189,7 +192,6 @@
       return;
     }
     change(setCardMedia(changed.deck, id, media ?? null, now));
-    row.saved = true;
     closeRow(id);
   }
 
@@ -249,7 +251,7 @@
   const ROOM_FOR_ROW = 'scroll-mb-80';
   const LABEL = 'font-mono text-sm text-muted';
   const FIELD = 'min-h-12 w-full min-w-0 rounded-md border border-ink bg-card px-3 placeholder:text-muted';
-  const BUTTON = `${CLEAR_OF_BAR} min-h-12 shrink-0 cursor-pointer rounded-md border border-ink px-4 font-mono text-sm hover:bg-ink hover:text-paper`;
+  const BUTTON = `${CLEAR_OF_BAR} min-h-12 shrink-0 cursor-pointer rounded-md border border-ink px-4 font-mono text-sm enabled:hover:bg-ink enabled:hover:text-paper disabled:cursor-default disabled:border-hairline disabled:text-muted`;
   const QUIET = `${CLEAR_OF_BAR} min-h-11 min-w-11 shrink-0 cursor-pointer font-mono text-sm text-cobalt underline decoration-1 underline-offset-4 hover:text-ink disabled:cursor-default disabled:text-muted disabled:no-underline`;
 </script>
 
@@ -262,7 +264,8 @@
   <h1 bind:this={title} tabindex="-1" class="sr-only">{deck.name}</h1>
   <button
     type="button"
-    class="link-quiet min-w-11 cursor-pointer self-start"
+    disabled={waiting}
+    class="link-quiet min-w-11 cursor-pointer self-start disabled:cursor-default disabled:text-muted disabled:no-underline"
     onmousedown={keepFocus}
     onclick={close}
   >
@@ -342,7 +345,7 @@
         aria-describedby={draft.error === null ? undefined : 'draft-error'}
         class={[FIELD, CLEAR_OF_BAR]}
       />
-      <button type="submit" class={BUTTON}>{t('editor.add.button')}</button>
+      <button type="submit" disabled={draft.busy} class={BUTTON}>{t('editor.add.button')}</button>
     </div>
     {#if draft.error !== null}
       {@render errorLine('draft-error', cardErrorText(draft.error))}
@@ -353,6 +356,7 @@
       {pictures}
       idPrefix="draft"
       onchange={pickFor(draft)}
+      onbusy={holdFor(draft)}
     />
   </form>
 
@@ -394,9 +398,15 @@
                 {#if row.error !== null}
                   {@render errorLine('row-error', cardErrorText(row.error))}
                 {/if}
-                <PhotoField media={row.media} {pictures} idPrefix="row" onchange={pickFor(row)} />
+                <PhotoField
+                  media={row.media}
+                  {pictures}
+                  idPrefix="row"
+                  onchange={pickFor(row)}
+                  onbusy={holdFor(row)}
+                />
                 <div class="mt-2 flex items-center gap-4">
-                  <button type="submit" class={BUTTON}>{t('editor.card.save')}</button>
+                  <button type="submit" disabled={row.busy} class={BUTTON}>{t('editor.card.save')}</button>
                   <button type="button" class={QUIET} onclick={() => closeRow(card.id)}>
                     {t('editor.card.cancel')}
                   </button>
@@ -481,7 +491,8 @@
     </div>
     <button
       type="button"
-      class="min-h-12 shrink-0 cursor-pointer rounded-md bg-cobalt px-8 font-mono font-bold text-paper hover:bg-ink"
+      disabled={waiting}
+      class="min-h-12 shrink-0 cursor-pointer rounded-md bg-cobalt px-8 font-mono font-bold text-paper hover:bg-ink disabled:cursor-default disabled:bg-hairline disabled:text-muted"
       onmousedown={keepFocus}
       onclick={close}
     >

@@ -5,7 +5,7 @@ import type { Deck } from '../core/deck/types';
 
 export interface StoredDecks {
   decks: Deck[];
-  complete: boolean; // no stored deck is missing from `decks`
+  complete: boolean; // nothing that is stored is missing from `decks`
 }
 
 export interface DeckStore {
@@ -22,7 +22,7 @@ export interface LibraryState {
 
 export interface Library {
   state(): LibraryState;
-  /** Adds the stored decks. Resolves whether that was all of them: false when storage failed or one could not be read. */
+  /** Adds the stored decks. Resolves whether that was all of them: false when storage failed or something could not be read. */
   load(): Promise<boolean>;
   put(deck: Deck): Promise<boolean>; // add or replace by id
   remove(id: string): Promise<boolean>;

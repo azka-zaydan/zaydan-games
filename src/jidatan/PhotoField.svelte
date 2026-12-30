@@ -13,9 +13,10 @@
     pictures: Pictures;
     idPrefix: string; // tells the ids of two fields on one screen apart
     onchange: (media: CardMedia | null) => void; // null takes the picture off
+    onbusy: (busy: boolean) => void; // a picture is being prepared, or no longer
   }
 
-  const { media, pictures, idPrefix, onchange }: Props = $props();
+  const { media, pictures, idPrefix, onchange, onbusy }: Props = $props();
 
   // On an iPhone the picker offers the camera by itself.
   const camera = isAndroid();
@@ -43,20 +44,26 @@
   async function take(event: Event & { currentTarget: HTMLInputElement }): Promise<void> {
     const file = event.currentTarget.files?.[0];
     if (!file || busy) return;
-    // By the time the picture is ready this field may be gone, or be about another card.
+    // By the time the picture is ready this field may be gone.
     const report = onchange;
-    // A button loses the focus when it is disabled, so the line about the wait holds it in the meantime.
-    const pressed = document.activeElement;
-    const held = pressed instanceof HTMLButtonElement && pressed.id.startsWith(`${idPrefix}-photo-`);
-    if (held) busyLine.focus({ preventScroll: true });
+    const reportBusy = onbusy;
+    const focused = document.activeElement;
     error = null;
     busy = true;
-    const kept = await keep(file, pictures);
+    reportBusy(true);
+    const keeping = keep(file, pictures);
+    await tick();
+    // A button loses the focus when it is disabled, here or elsewhere on the screen, so the line about the
+    // wait holds it in the meantime.
+    const held = focused instanceof HTMLButtonElement && focused.disabled;
+    if (held) busyLine.focus({ preventScroll: true });
+    const kept = await keeping;
     busy = false;
+    reportBusy(false);
     if (kept.ok) report(kept.media);
     else error = kept.reason;
     await tick();
-    if (held && document.activeElement === busyLine) pressed.focus({ preventScroll: true });
+    if (held && document.activeElement === busyLine) focused.focus({ preventScroll: true });
   }
 
   /** Makes a file ready to be shown and stores it. */

@@ -133,12 +133,13 @@ async function openForm(page: Page, text = 'kucing') {
 }
 
 // From now on no picture is done before the returned function is called, which waits until that one is stored.
-async function holdEncoding(page: Page): Promise<() => Promise<void>> {
-  await page.evaluate(() => {
+// With `fails` it cannot be encoded after all, and nothing is stored.
+async function holdEncoding(page: Page, { fails = false } = {}): Promise<() => Promise<void>> {
+  await page.evaluate((failing) => {
     const toBlob = HTMLCanvasElement.prototype.toBlob;
     const go = new Promise<void>((resolve) => Reflect.set(window, 'encode', resolve));
     HTMLCanvasElement.prototype.toBlob = function (done, ...rest) {
-      toBlob.call(this, (blob) => void go.then(() => done(blob)), ...rest);
+      toBlob.call(this, (blob) => void go.then(() => done(failing ? null : blob)), ...rest);
     };
     Reflect.set(window, 'pictureStored', false);
     const put = IDBObjectStore.prototype.put;
@@ -146,9 +147,10 @@ async function holdEncoding(page: Page): Promise<() => Promise<void>> {
       if (this.name === 'media') Reflect.set(window, 'pictureStored', true);
       return put.apply(this, args);
     };
-  });
+  }, fails);
   return async () => {
     await page.evaluate(() => void Reflect.get(window, 'encode')());
+    if (fails) return;
     await expect.poll(() => page.evaluate(() => Reflect.get(window, 'pictureStored'))).toBe(true);
   };
 }
@@ -415,56 +417,118 @@ test('storage that refuses the picture leaves the card as text', async ({ page }
 test.describe('while a photo is being prepared', () => {
   const busy = (page: Page) => page.getByRole('status').filter({ hasText: 'lagi nyiapin foto' });
 
-  test('the buttons wait, and a card added by then still gets it', async ({ page }) => {
+  const FAILED = 'fotonya gagal diolah. coba lagi.';
+
+  test('the draft cannot be added, nor the editor left', async ({ page }) => {
     await openSetup(page);
     await makeDeck(page, ['anjing']);
     const release = await holdEncoding(page);
     await newCard(page).fill('kucing');
     await pick(page, draftForm(page), await jpeg());
     await expect(busy(page)).toBeFocused();
-    await expect(inside(draftForm(page), 'foto dari galeri')).toBeDisabled();
-    await button(page, 'tambah').click();
-    await expect(cardCount(page, 2)).toBeVisible();
+    for (const name of ['foto dari galeri', 'tambah', 'selesai', 'balik']) await expect(button(page, name)).toBeDisabled();
+    await expect(button(page, 'hapus deck')).toBeEnabled();
+    await newCard(page).press('Enter');
+    await expect(newCard(page)).toHaveValue('kucing');
+    await expect(cardCount(page, 1)).toBeVisible();
+
     await release();
     await expect(busy(page)).toHaveCount(0);
+    for (const name of ['foto dari galeri', 'tambah', 'selesai', 'balik']) await expect(button(page, name)).toBeEnabled();
     await expect(newCard(page)).toBeFocused();
-    await expect(page.locator('img')).toHaveCount(0);
+    await button(page, 'tambah').click();
+    await expect(cardCount(page, 2)).toBeVisible();
     await button(page, 'intip').click();
     await expectDrawn(row(page, 'kucing').locator('img'));
     await expect(row(page, 'anjing').locator('img')).toHaveCount(0);
   });
 
-  test('simpen keeps it for the card, batal does not', async ({ page }) => {
-    const id = await makePictured(page);
-    const release = await holdEncoding(page);
+  test('a card being changed cannot be saved, nor the editor left', async ({ page }) => {
+    await makePictured(page);
     await openForm(page);
-    await pick(page, rowForm(page), await jpeg(30, 30));
-    await expect(busy(page)).toBeVisible();
-    await button(page, 'batal').click();
-    await release();
-    await expect.poll(() => storedIds(page)).toEqual([id]);
-
-    const releaseNext = await holdEncoding(page);
-    await button(page, 'ubah kartu kucing').click();
+    const release = await holdEncoding(page);
     await pick(page, rowForm(page), await jpeg(20, 20));
-    await expect(busy(page)).toBeVisible();
+    await expect(busy(page)).toBeFocused();
+    for (const name of ['simpen', 'selesai', 'balik']) await expect(button(page, name)).toBeDisabled();
+    for (const name of ['batal', 'tambah', 'hapus deck']) await expect(button(page, name)).toBeEnabled();
+    await cardField(page).press('Enter');
+    await expect(cardField(page)).toBeVisible();
+
+    await release();
+    await expect(button(page, 'selesai')).toBeEnabled();
     await button(page, 'simpen').click();
-    await releaseNext();
     await expect.poll(async () => (await storedPictures(page)).map((picture) => picture.width)).toEqual([20]);
     await expectDrawn(row(page, 'kucing').locator('img'));
   });
 
-  test('leaving the editor lets go of it', async ({ page }) => {
+  test('one that fails says so in the form it was picked in', async ({ page }) => {
+    const id = await makePictured(page);
+    await newCard(page).fill('anjing');
+    const release = await holdEncoding(page, { fails: true });
+    await pick(page, draftForm(page), await jpeg());
+    await expect(button(page, 'tambah')).toBeDisabled();
+    await release();
+    await expect(draftForm(page).getByRole('alert')).toHaveText(FAILED);
+    await expect(inside(draftForm(page), 'foto dari galeri')).toBeFocused();
+    await expect(newCard(page)).toHaveValue('anjing');
+    await expect(button(page, 'selesai')).toBeEnabled();
+    await button(page, 'tambah').click();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+
+    await openForm(page);
+    const releaseRow = await holdEncoding(page, { fails: true });
+    await pick(page, rowForm(page), await jpeg());
+    await expect(button(page, 'simpen')).toBeDisabled();
+    await releaseRow();
+    await expect(rowForm(page).getByRole('alert')).toHaveText(FAILED);
+    await expect(button(page, 'simpen')).toBeEnabled();
+    await expect(button(page, 'selesai')).toBeEnabled();
+    expect(await storedIds(page)).toEqual([id]);
+  });
+
+  test('batal lets go of it', async ({ page }) => {
+    const id = await makePictured(page);
+    await openForm(page);
+    const release = await holdEncoding(page);
+    await pick(page, rowForm(page), await jpeg(30, 30));
+    await expect(button(page, 'selesai')).toBeDisabled();
+    await button(page, 'batal').click();
+    await expect(button(page, 'ubah kartu kucing')).toBeFocused();
+    await expect(button(page, 'selesai')).toBeEnabled();
+    // The same card again: what was picked before does not turn up in its new form.
+    await button(page, 'ubah kartu kucing').click();
+    await release();
+    await expect.poll(() => storedIds(page)).toEqual([id]);
+    await expect(button(page, 'simpen')).toBeEnabled();
+  });
+
+  test('deleting the deck lets go of it', async ({ page }) => {
     await openSetup(page);
     await openNewDeck(page);
     const release = await holdEncoding(page);
     await pick(page, draftForm(page), await jpeg());
     await expect(busy(page)).toBeVisible();
-    await button(page, 'balik').click();
+    await button(page, 'hapus deck').click();
+    await button(page, 'hapus').click();
     await expect(button(page, 'bikin deck')).toBeVisible();
     await release();
     await expectNoneStored(page);
   });
+
+  for (const name of ['tambah', 'selesai', 'balik']) {
+    test(`the focus on ${name} waits on the busy line`, async ({ page }) => {
+      await openSetup(page);
+      await openNewDeck(page);
+      const release = await holdEncoding(page);
+      await button(page, name).focus();
+      // Straight into the input, since a click on its button would move the focus there.
+      await draftForm(page).locator('input[type=file]').setInputFiles(await jpeg());
+      await expect(button(page, name)).toBeDisabled();
+      await expect(busy(page)).toBeFocused();
+      await release();
+      await expect(button(page, name)).toBeFocused();
+    });
+  }
 });
 
 test.describe('pictures no card points at', () => {

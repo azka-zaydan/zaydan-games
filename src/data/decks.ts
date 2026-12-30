@@ -5,7 +5,15 @@ import { attempt, STORES } from './db';
 
 interface Loaded {
   decks: Deck[]; // newest made first
-  complete: boolean; // storage answered, and every record in it is in `decks`
+  complete: boolean; // storage answered, and all its decks, cards and pictures on cards are in `decks`
+}
+
+/** Whether cleaning a record cost it neither a card nor the picture of one. */
+function isWhole(record: unknown, deck: Deck): boolean {
+  if (typeof record !== 'object' || record === null || !('cards' in record) || !Array.isArray(record.cards)) return false;
+  const cards: unknown[] = record.cards;
+  const pictured = cards.filter((card) => typeof card === 'object' && card !== null && 'media' in card);
+  return cards.length === deck.cards.length && pictured.length === deck.cards.filter((card) => card.media).length;
 }
 
 /** Own decks. None, and not complete, when storage fails. Waits for a database that opens late. */
@@ -13,8 +21,14 @@ export function loadDecks(): Promise<Loaded> {
   return attempt<Loaded>(
     async (db) => {
       const records: unknown[] = await db.getAll(STORES.decks);
-      const decks = records.map(sanitizeDeck).filter((deck) => deck !== null);
-      return { decks: decks.sort(newestFirst), complete: decks.length === records.length };
+      const decks: Deck[] = [];
+      let complete = true;
+      for (const record of records) {
+        const deck = sanitizeDeck(record);
+        if (deck) decks.push(deck);
+        if (!deck || !isWhole(record, deck)) complete = false;
+      }
+      return { decks: decks.sort(newestFirst), complete };
     },
     { decks: [], complete: false },
     { wait: true },

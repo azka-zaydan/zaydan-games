@@ -86,6 +86,31 @@ describe('decks', () => {
     expect(stored.complete).toBe(false);
   });
 
+  const photo = (mediaId: string) => ({ kind: 'photo' as const, mediaId });
+
+  it('calls a load complete when the pictures on its cards came through', async () => {
+    const pictured: Deck = {
+      ...make('deck:a', 1),
+      cards: [
+        { id: 'card:1', text: 'kucing', media: photo('m') },
+        { id: 'card:2', text: 'anjing' },
+      ],
+    };
+    await decks.saveDeck(pictured);
+    expect(await decks.loadDecks()).toEqual({ decks: [pictured], complete: true });
+  });
+
+  it.each([
+    ['a card', { id: 'card:2', text: '', media: photo('m') }, 1],
+    ['the picture of a card', { id: 'card:2', text: 'anjing', media: { ...photo('m'), crop: 1 } }, 2],
+  ])('does not call a load complete that dropped %s', async (_, card, left) => {
+    const deck = make('deck:a', 1);
+    expect(await putRaw({ ...deck, cards: [...deck.cards, card] })).toBe(true);
+    const stored = await decks.loadDecks();
+    expect(stored.decks.map(({ id, cards }) => [id, cards.length])).toEqual([['deck:a', left]]);
+    expect(stored.complete).toBe(false);
+  });
+
   it('calls an empty storage complete', async () => {
     expect(await decks.loadDecks()).toEqual({ decks: [], complete: true });
   });

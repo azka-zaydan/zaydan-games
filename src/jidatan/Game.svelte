@@ -143,7 +143,7 @@
     });
     const decksLoad = library.load().then((complete) => {
       applyStoredPicks();
-      // A deck that is stored but not here may still use its pictures.
+      // A deck or card that is stored but not here may still use its picture.
       if (complete) void pictures.sweep(library.state().decks, Date.now());
     });
     const nudgeLoad = loadNudgeSeen().then((seen) => {
