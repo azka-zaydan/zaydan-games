@@ -2,6 +2,8 @@ import { readFile, truncate, writeFile } from 'node:fs/promises';
 import { type Browser, type Page, type Route, expect } from '@playwright/test';
 import sharp from 'sharp';
 import commons from '../../src/core/media/fixtures/commons.json' with { type: 'json' };
+import searchEn from '../../src/core/media/fixtures/search-en.json' with { type: 'json' };
+import searchId from '../../src/core/media/fixtures/search-id.json' with { type: 'json' };
 import type { Deck } from '../../src/core/deck/types';
 import type { MediaRecord } from '../../src/core/media/types';
 import { toBase64Url } from '../../src/core/share/base64url';
@@ -700,6 +702,8 @@ test.describe('taking a deck in', () => {
       (route) => {
         const url = new URL(route.request().url());
         asked.push(url);
+        const found = { 'id.wikipedia.org': searchId, 'en.wikipedia.org': searchEn }[url.hostname];
+        if (found) return route.fulfill({ headers: withCors('application/json'), body: JSON.stringify(found) });
         if (url.hostname === 'commons.wikimedia.org') {
           return route.fulfill({ headers: withCors('application/json'), body: JSON.stringify(commons) });
         }
@@ -992,6 +996,43 @@ test.describe('taking a deck in', () => {
     await button(page, 'simpen deck ini').click();
     await expect(line(page, `kesimpen sebagai "${NAME}".`)).toBeVisible();
     expect(await decksOf(page)).toHaveLength(1);
+  });
+
+  test('a link from the editor brings a photo from Wikipedia over, with its credit', async ({ page, browser }) => {
+    const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
+    const sender = await context.newPage();
+    await answerWiki(sender);
+    await openSetup(sender);
+    await openNewDeck(sender);
+    await newCard(sender).fill('rendang');
+    await button(sender, 'cari foto').click();
+    await button(sender, 'cari').click();
+    await button(sender, 'pake foto Rendang').click();
+    await expect(sender.getByRole('group', { name: 'kartu baru', exact: true }).locator('img')).toHaveCount(1);
+    await button(sender, 'tambah').click();
+    await expect(cardCount(sender, 1)).toBeVisible();
+    await expect.poll(async () => (await decksOf(sender))[0]?.cards[0]?.media?.kind).toBe('wiki');
+    await button(sender, 'bagiin').click();
+    await button(sender, 'salin link').click();
+    await expect(linkPart(sender).getByRole('status')).toHaveText('link kesalin');
+    await expect(linkPart(sender)).not.toContainText('gak ikut di link');
+    const link = await sender.evaluate(() => navigator.clipboard.readText());
+    await context.close();
+
+    await answerWiki(page);
+    await openLink(page, link);
+    await expect(line(page, '1 pake foto Wikipedia, diunduh pas disimpen')).toBeVisible();
+    await button(page, 'simpen deck ini').click();
+    await goOn(page, 'oke');
+    await button(page, 'ubah deck 1 Jan 2026').click();
+    await button(page, 'intip').click();
+    const card = page.getByRole('listitem').filter({ hasText: 'rendang' });
+    await expect(
+      card.getByText('"Rendang Padang" oleh Nama Studio, CC BY-SA 4.0, via Wikimedia Commons', { exact: true }),
+    ).toBeVisible();
+    await expect
+      .poll(() => card.locator('img').evaluate((img) => (img instanceof HTMLImageElement ? img.naturalWidth : 0)))
+      .toBeGreaterThan(0);
   });
 
   test('batal gives a download up and stores nothing', async ({ page }) => {
@@ -1431,6 +1472,29 @@ test.describe('taking a deck in', () => {
     const jpeg = (width: number, height: number) =>
       sharp({ create: { width, height, channels: 3, background: '#0a7' } }).jpeg().toBuffer();
 
+    for (const [what, bad] of [
+      ['is wider than this app makes them', () => jpeg(1281, 20)],
+      ['is none behind its first bytes', async () => Buffer.concat([Buffer.of(0xff, 0xd8, 0xff), Buffer.alloc(500, 'x')])],
+    ] as const) {
+      test(`drops a file with a photo that ${what}`, async ({ page }, testInfo) => {
+        await openSetup(page);
+        await pickFile(page, await fileWith(testInfo.outputPath('bad.zip'), [await jpeg(60, 40), await bad()]));
+        await expect(line(page, '2 pake foto')).toBeVisible();
+        await button(page, 'simpen deck ini').click();
+        await expect(alert(page)).toHaveText(BAD_PHOTO);
+        await expect(ask(page)).toBeFocused();
+        await expectNothingStored(page);
+
+        // The largest one it makes is taken.
+        await input(page).setInputFiles(await fileWith(testInfo.outputPath('good.zip'), [await jpeg(1280, 20)]));
+        await expect(preview(page)).toBeFocused();
+        await page.clock.runFor(SETTLE);
+        await button(page, 'simpen deck ini').click();
+        await expect(line(page, `kesimpen sebagai "${NAME}".`)).toBeVisible();
+        expect(await picturesOf(page)).toMatchObject([{ width: 1280, height: 20 }]);
+      });
+    }
+
     test('taps meant for batal do nothing where a dropped file leads to', async ({ page }, testInfo) => {
       const pickers: unknown[] = [];
       page.on('filechooser', (chooser) => pickers.push(chooser));
@@ -1454,6 +1518,56 @@ test.describe('taking a deck in', () => {
       expect(pickers).toHaveLength(1);
       await button(page, 'balik').click();
       await expect(setup(page)).toBeFocused();
+    });
+
+    test('a photo that storage refuses takes the ones before it out again', async ({ page }, testInfo) => {
+      await openSetup(page);
+      await pickFile(page, await fileWith(testInfo.outputPath('deck.zip'), [await jpeg(60, 40), await jpeg(40, 60)]));
+      await expect(preview(page)).toBeFocused();
+      await page.evaluate((store) => {
+        const put = IDBObjectStore.prototype.put;
+        let writes = 0;
+        IDBObjectStore.prototype.put = function (...args) {
+          if (this.name === store) {
+            writes += 1;
+            Reflect.set(window, 'writes', writes);
+            if (writes === 2) throw new DOMException('no room', 'QuotaExceededError');
+          }
+          return put.apply(this, args);
+        };
+      }, STORES.media);
+      await button(page, 'simpen deck ini').click();
+      await expect(alert(page)).toHaveText(NOT_SAVED);
+      await expect(preview(page)).toBeFocused();
+      expect(await page.evaluate((): unknown => Reflect.get(window, 'writes'))).toBe(2);
+      await expectNothingStored(page);
+
+      await button(page, 'simpen deck ini').click();
+      await expect(line(page, `kesimpen sebagai "${NAME}".`)).toBeVisible();
+      expect(await picturesOf(page)).toHaveLength(2);
+    });
+
+    test('a file that is gone while it is being saved leaves nothing behind', async ({ page }, testInfo) => {
+      await openSetup(page);
+      await pickFile(page, await fileWith(testInfo.outputPath('deck.zip'), [await jpeg(60, 40), await jpeg(40, 60)]));
+      await expect(preview(page)).toBeFocused();
+      await page.evaluate((store) => {
+        const { arrayBuffer } = Blob.prototype;
+        const { put } = IDBObjectStore.prototype;
+        IDBObjectStore.prototype.put = function (...args) {
+          if (this.name === store) Reflect.set(window, 'began', true);
+          return put.apply(this, args);
+        };
+        Blob.prototype.arrayBuffer = function () {
+          if (Reflect.get(window, 'began')) return Promise.reject(new DOMException('gone', 'NotReadableError'));
+          return arrayBuffer.call(this);
+        };
+      }, STORES.media);
+      await button(page, 'simpen deck ini').click();
+      await expect(alert(page)).toHaveText('filenya gak kebaca. simpen dulu ke HP, terus pilih lagi.');
+      await expect(ask(page)).toBeFocused();
+      expect(await page.evaluate((): unknown => Reflect.get(window, 'began'))).toBe(true);
+      await expectNothingStored(page);
     });
 
     test('is saved offline, with its photo', async ({ page, context }, testInfo) => {
