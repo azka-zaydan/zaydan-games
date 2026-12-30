@@ -1,5 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { PRESET_CREDITS } from '../../src/presets';
+import { guarded as test } from './play-support';
 
 test('hub lists Jidatan and links to it', async ({ page }) => {
   const errors: string[] = [];

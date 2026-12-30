@@ -138,19 +138,17 @@ const test = base.extend<{ klipy: Klipy; giphy: Giphy }>({
   giphy: async ({}, use) => {
     await use({ searches: [], lookups: [], search: (route) => reply(route, giphySearch), items: giphyByIds });
   },
-  // For every test, so that none reaches the network by leaving it out.
+  // For every test, so that none is stopped for leaving it out.
   klipy: [
-    async ({ context, baseURL, giphy }, use) => {
+    async ({ context, baseURL, giphy, strays }, use) => {
       const klipy: Klipy = {
         searches: [],
         lookups: [],
         search: (route, page) => reply(route, resultsOn(page)),
         items: 'found',
       };
-      const strays: string[] = [];
       await answerProviders(context, new URL(baseURL ?? '').origin, klipy, giphy, strays);
       await use(klipy);
-      expect(strays).toEqual([]);
     },
     { auto: true },
   ],

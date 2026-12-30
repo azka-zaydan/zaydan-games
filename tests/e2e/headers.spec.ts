@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { guarded as test } from './play-support';
 
 test('the hub is served with the security headers', async ({ request }) => {
   const headers = (await request.get('/')).headers();

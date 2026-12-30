@@ -1,7 +1,35 @@
 import { type BrowserContext, type Locator, type Page, expect, test as base } from '@playwright/test';
 
-// Every test fails on an uncaught error or anything logged as one.
-export const test = base.extend<{ errors: string[] }>({
+const PROVIDER = /(^|\.)(klipy|giphy)\.com$/;
+
+// No test reaches a GIF provider: a request to one that no route of the test answers is stopped here, and fails it.
+export const guarded = base.extend<{ strays: string[] }>({
+  strays: [
+    async ({ browser }, use) => {
+      const strays: string[] = []; // the origins asked, without the path, which can hold a key
+      // The route that was added last goes first, so this one gets only what is left over.
+      const guard = (context: BrowserContext) =>
+        context.route(
+          (url) => PROVIDER.test(url.hostname),
+          (route) => {
+            strays.push(new URL(route.request().url()).origin);
+            return route.abort();
+          },
+        );
+      // Also the contexts a test makes for itself.
+      const onContext = (context: BrowserContext) => void guard(context);
+      browser.on('context', onContext);
+      await Promise.all(browser.contexts().map(guard));
+      await use(strays);
+      browser.off('context', onContext);
+      expect(strays).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+// Every test also fails on an uncaught error or anything logged as one.
+export const test = guarded.extend<{ errors: string[] }>({
   errors: [
     async ({ page }, use) => {
       const errors: string[] = [];

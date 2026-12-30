@@ -1,7 +1,7 @@
-import { type BrowserContext, type Page, expect, test } from '@playwright/test';
+import { type BrowserContext, type Page, expect } from '@playwright/test';
 import type { Card, Deck } from '../../src/core/deck/types';
 import { PRESETS } from '../../src/presets';
-import { SETTLE, button, card, expectPhase, makeDeck, stage } from './play-support';
+import { SETTLE, button, card, expectPhase, guarded as test, makeDeck, stage } from './play-support';
 
 async function waitForControl(page: Page) {
   await page.goto('/');
