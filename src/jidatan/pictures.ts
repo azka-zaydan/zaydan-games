@@ -1,0 +1,143 @@
+// The pictures on cards: kept in storage, and shown through URLs that are made once and revoked with the
+// picture. Storage arrives through `MediaStore`, and everything the browser does with a URL through `UrlMaker`.
+import type { CardMedia, Deck } from '../core/deck/types';
+import { isStored, presetUrl, unreferenced } from '../core/media/refs';
+import type { Credit, MediaRecord } from '../core/media/types';
+
+/** A picture no deck points at is kept this long: it may belong to a card that is not saved yet. */
+export const SWEEP_AGE_MS = 24 * 60 * 60 * 1000;
+
+export interface MediaStore {
+  save(record: MediaRecord): Promise<boolean>;
+  load(id: string): Promise<MediaRecord | null>;
+  remove(ids: readonly string[]): Promise<boolean>;
+  list(): Promise<{ id: string; createdAt: number }[]>;
+}
+
+export interface UrlMaker {
+  create(bytes: ArrayBuffer, type: string): string;
+  revoke(url: string): void;
+  /** Asks the browser for a built-in picture ahead of time, so that it is cached. Never throws. */
+  preload(url: string): void;
+}
+
+export interface Pictures {
+  /** Stores a picture. Resolves false when storage refuses it. */
+  add(record: MediaRecord): Promise<boolean>;
+  /** A URL to show the card's picture with, or null when it has none or its bytes are gone. Made once per picture. */
+  url(media: CardMedia | undefined): Promise<string | null>;
+  /** The credit of a picture, if it has one: a stored picture's own, a built-in picture's through `builtIn`. */
+  credit(media: CardMedia | undefined): Promise<Credit | null>;
+  /** Starts making these pictures ready: stored ones are read and given a URL, built-in ones are preloaded. Returns at once, never throws. */
+  warm(media: readonly (CardMedia | undefined)[]): void;
+  /** Removes those of `ids` that none of `decks` points at, and revokes their URLs. */
+  release(ids: readonly string[], decks: readonly Deck[]): Promise<void>;
+  /** Removes stored pictures that none of `decks` points at and that are older than SWEEP_AGE_MS. */
+  sweep(decks: readonly Deck[], now: number): Promise<void>;
+  /** Revokes every URL made so far. */
+  close(): void;
+}
+
+/** What a stored picture is shown with. */
+interface Shown {
+  url: string;
+  credit: Credit | null;
+}
+
+/** A store answers with a fallback rather than throw. One that throws all the same is stopped here. */
+async function quietly<T>(run: () => Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await run();
+  } catch {
+    return fallback;
+  }
+}
+
+/** `builtIn` gives the credit of a built-in picture by its file; without it built-in pictures have none. */
+export function createPictures(store: MediaStore, urls: UrlMaker, builtIn?: (file: string) => Credit | null): Pictures {
+  const reads = new Map<string, Promise<Shown | null>>(); // stored pictures read or being read, by id
+  const made = new Map<string, string>(); // the URLs to revoke, by id
+  const preloaded = new Set<string>(); // built-in files already asked for
+
+  function read(id: string): Promise<Shown | null> {
+    const known = reads.get(id);
+    if (known) return known;
+    const reading: Promise<Shown | null> = quietly(async () => {
+      const record = await store.load(id);
+      // Dropped while it was being read: a URL made now would never be revoked.
+      if (!record || reads.get(id) !== reading) return null;
+      const url = urls.create(record.bytes, record.type);
+      made.set(id, url);
+      return { url, credit: record.credit ?? null };
+    }, null);
+    reads.set(id, reading);
+    // Finding nothing is not remembered, so that a later call asks storage again.
+    void reading.then((shown) => {
+      if (!shown && reads.get(id) === reading) reads.delete(id);
+    });
+    return reading;
+  }
+
+  function forget(id: string): void {
+    reads.delete(id);
+    const url = made.get(id);
+    if (url === undefined) return;
+    made.delete(id);
+    urls.revoke(url);
+  }
+
+  // What storage does not remove keeps its URL, and is found again by a later sweep.
+  async function discard(ids: readonly string[]): Promise<void> {
+    if (ids.length === 0) return;
+    if (!(await quietly(() => store.remove(ids), false))) return;
+    for (const id of ids) forget(id);
+  }
+
+  function preload(file: string): void {
+    if (preloaded.has(file)) return;
+    preloaded.add(file);
+    try {
+      urls.preload(presetUrl(file));
+    } catch {
+      // Only a head start is lost: the picture is asked for again when it is shown.
+    }
+  }
+
+  return {
+    add: (record) => quietly(() => store.save(record), false),
+
+    async url(media) {
+      if (!media) return null;
+      if (isStored(media)) return (await read(media.mediaId))?.url ?? null;
+      return media.kind === 'preset' ? presetUrl(media.file) : null;
+    },
+
+    async credit(media) {
+      if (!media) return null;
+      if (isStored(media)) return (await read(media.mediaId))?.credit ?? null;
+      return media.kind === 'preset' ? (builtIn?.(media.file) ?? null) : null;
+    },
+
+    warm(media) {
+      for (const one of media) {
+        if (!one) continue;
+        if (isStored(one)) void read(one.mediaId);
+        else if (one.kind === 'preset') preload(one.file);
+      }
+    },
+
+    release: (ids, decks) => discard(unreferenced(ids, decks)),
+
+    async sweep(decks, now) {
+      const listed = await quietly(() => store.list(), []);
+      const old = listed.filter(({ createdAt }) => now - createdAt > SWEEP_AGE_MS).map(({ id }) => id);
+      await discard(unreferenced(old, decks));
+    },
+
+    close() {
+      for (const url of made.values()) urls.revoke(url);
+      made.clear();
+      reads.clear();
+    },
+  };
+}

@@ -1,5 +1,6 @@
 import { randomSeed } from '../core/deck/random';
 import { deleteDeck, loadDecks, saveDeck } from '../data/decks';
+import { deleteMedia, listMedia, loadMedia, saveMedia } from '../data/media';
 import { keepStorage } from '../data/persist';
 import { vibrate } from '../device/haptics';
 import { enterLandscape, leaveLandscape } from '../device/landscape';
@@ -8,6 +9,7 @@ import { listenToSensors, requestSensorAccess } from '../device/sensors';
 import { createSound } from '../device/sound';
 import { createWakeLock } from '../device/wake-lock';
 import type { DeckStore } from './library';
+import type { MediaStore, UrlMaker } from './pictures';
 import type { Devices } from './runtime';
 
 function everyFrame(run: (now: number) => void): () => void {
@@ -47,4 +49,21 @@ export function browserDevices(): Devices {
 
 export function browserDeckStore(): DeckStore {
   return { load: loadDecks, save: saveDeck, remove: deleteDeck, keep: keepStorage };
+}
+
+export function browserMediaStore(): MediaStore {
+  return { save: saveMedia, load: loadMedia, remove: deleteMedia, list: listMedia };
+}
+
+export function browserUrlMaker(): UrlMaker {
+  return {
+    create: (bytes, type) => URL.createObjectURL(new Blob([bytes], { type })),
+    revoke: (url) => URL.revokeObjectURL(url),
+    preload(url) {
+      // The body is read to its end, since an answer nobody reads may never reach the cache.
+      void fetch(url)
+        .then((response) => response.blob())
+        .catch(() => {});
+    },
+  };
 }
