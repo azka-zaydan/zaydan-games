@@ -86,6 +86,22 @@ describe('makeLink', () => {
     ]);
   });
 
+  it('asks for one credit after another, since each comes with its whole picture', async () => {
+    const deps = setUp();
+    let asking = 0;
+    let most = 0;
+    deps.credit.mockImplementation(async (mediaId) => {
+      most = Math.max(most, (asking += 1));
+      await new Promise((resolve) => setImmediate(resolve));
+      asking -= 1;
+      return creditOf(`${COMMONS}${mediaId}.jpg`);
+    });
+    const cards = ['m1', 'm2', 'm3'].map((mediaId): Card => ({ id: mediaId, text: mediaId, media: { kind: 'wiki', mediaId } }));
+    expect(await makeLink(deckOf(cards), BASE, deps)).toMatchObject({ ok: true, left: 0 });
+    expect(deps.credit.mock.calls).toEqual([['m1'], ['m2'], ['m3']]);
+    expect(most).toBe(1);
+  });
+
   it('leaves a photo behind and counts it, without asking for a credit', async () => {
     const deps = setUp();
     const made = await makeLink(deckOf([{ id: 'a', text: 'kucing', media: { kind: 'photo', mediaId: 'm1' } }]), BASE, deps);

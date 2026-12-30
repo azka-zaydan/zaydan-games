@@ -45,10 +45,14 @@ export function fileWays(): FileWay[] {
   return canShareLinks() ? ['share', 'download'] : ['download'];
 }
 
-/** Each part becomes a Blob of its own, so that the browser need not hold one contiguous copy. */
-export function makeFile(name: string, parts: readonly Uint8Array[]): File {
-  // None of the parts lies in shared memory, which a Blob does not take; the type cannot tell.
-  const blobs = parts.map((part) => new Blob([part as Uint8Array<ArrayBuffer>]));
+/** Hands bytes over to the browser, which can hold them outside the memory of the page. */
+export function keepPart(bytes: Uint8Array<ArrayBuffer>): Blob {
+  return new Blob([bytes]);
+}
+
+/** Each part becomes a Blob of its own, unless it is one, so that the browser need not hold one contiguous copy. */
+export function makeFile(name: string, parts: readonly BlobPart[]): File {
+  const blobs = parts.map((part) => (part instanceof Blob ? part : new Blob([part])));
   return new File(blobs, name, { type: 'application/zip' });
 }
 

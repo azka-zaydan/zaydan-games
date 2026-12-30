@@ -37,8 +37,11 @@ export function photoName(index: number): string {
  * The local header of each entry in order, and the central directory with the end record. The file is header, bytes,
  * header, bytes, ..., tail.
  */
-export function zipHeaders(entries: readonly EntryFacts[]): { locals: Uint8Array[]; tail: Uint8Array } {
-  const locals: Uint8Array[] = [];
+export function zipHeaders(entries: readonly EntryFacts[]): {
+  locals: Uint8Array<ArrayBuffer>[];
+  tail: Uint8Array<ArrayBuffer>;
+} {
+  const locals: Uint8Array<ArrayBuffer>[] = [];
   const directory: number[] = [];
   let offset = 0;
   for (const entry of entries) {
@@ -95,7 +98,7 @@ export function isJpeg(bytes: Uint8Array): boolean {
   return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
 }
 
-function localHeader(entry: EntryFacts): Uint8Array {
+function localHeader(entry: EntryFacts): Uint8Array<ArrayBuffer> {
   return Uint8Array.from([...u32(LOCAL_SIGNATURE), ...commonFields(entry), ...utf8(entry.name)]);
 }
 

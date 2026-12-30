@@ -9,6 +9,7 @@
     copyText,
     downloadFile,
     fileWays,
+    keepPart,
     makeFile,
     shareFile,
     shareLink,
@@ -18,17 +19,17 @@
   import { writeDeckFile, type WrittenFile } from './deck-file';
   import { browserLinks } from './devices';
   import { sizeName } from './names';
-  import type { MediaStore, Pictures } from './pictures';
+  import type { MediaStore } from './pictures';
+  import { SETTLE_MS } from './settle';
   import { makeLink, type MadeLink } from './share';
 
   interface Props {
     deck: Deck; // stays the same while this is open: the editor closes it when the deck changes
-    pictures: Pictures;
     loadMedia: MediaStore['load'];
     onclose: () => void;
   }
 
-  const { deck, pictures, loadMedia, onclose }: Props = $props();
+  const { deck, loadMedia, onclose }: Props = $props();
 
   const sendable = canShareLinks();
 
@@ -40,12 +41,13 @@
   type FileState =
     | { ok: null; done: number; total: number } // it is being made
     | { ok: true; file: File; left: number }
-    | Extract<WrittenFile, { ok: false }>;
+    | Extract<WrittenFile<Blob>, { ok: false }>;
 
   const ways = fileWays();
 
   let file = $state.raw<FileState | null>(null); // null until it is asked for
   const ready = $derived(file?.ok ? file : null);
+  let readyAt = -Infinity; // when the buttons for the file came up
   let fileOutcome = $state<'downloaded' | 'send-failed' | null>(null); // as `outcome`, for the file
 
   let panel: HTMLElement;
@@ -63,8 +65,14 @@
     void prepare();
   });
 
+  /** A stored picture; rejects once the panel is closed, so that nothing more is read for what nobody waits for. */
+  async function load(mediaId: string): ReturnType<MediaStore['load']> {
+    if (gone) throw new Error('closed');
+    return loadMedia(mediaId);
+  }
+
   async function prepare(): Promise<void> {
-    const deps = browserLinks((mediaId) => pictures.credit({ kind: 'wiki', mediaId }));
+    const deps = browserLinks(async (mediaId) => (await load(mediaId))?.credit ?? null);
     link = canDeflate() ? await makeLink(deck, pageAddress(), deps) : { ok: false, reason: 'failed' };
   }
 
@@ -90,16 +98,14 @@
   async function prepareFile(): Promise<void> {
     file = { ok: null, done: 0, total: mediaIds(deck).length };
     fileTitle.focus(); // the button that asked for it goes away
-    const made = await writeFile();
-    if (!gone) file = made;
+    file = await writeFile();
+    readyAt = performance.now();
   }
 
   async function writeFile(): Promise<Exclude<FileState, { ok: null }>> {
     const written = await writeDeckFile(deck, {
-      load: async (mediaId) => {
-        if (gone) throw new Error('closed'); // so that nothing more is read for a file nobody waits for
-        return loadMedia(mediaId);
-      },
+      load,
+      keep: keepPart,
       onProgress: (done, total) => {
         file = { ok: null, done, total };
       },
@@ -113,6 +119,7 @@
   }
 
   async function handOut(way: FileWay, made: File): Promise<void> {
+    if (performance.now() - readyAt < SETTLE_MS) return; // the second tap of a double tap on "siapin file"
     if (way === 'download') {
       downloadFile(made);
       fileOutcome = 'downloaded';
@@ -188,23 +195,14 @@
       {t('share.file.title')}
     </h3>
     <p class={[LINE, 'text-muted']}>{t('share.file.note')}</p>
-    {#if file === null}
-      <button type="button" class={[BUTTON, 'mt-3']} onclick={prepareFile}>{t('share.file.make')}</button>
-    {:else if ready}
-      <div class="mt-3 flex flex-wrap items-center gap-2">
-        {#each ways as way (way)}
-          <button type="button" class={BUTTON} onclick={() => handOut(way, ready.file)}>
-            {t(way === 'share' ? 'share.file.send' : 'share.file.download')}
-          </button>
-        {/each}
-      </div>
-      {#if fileOutcome === 'send-failed'}
-        <p role="alert" class={LINE}>{t('share.file.sendFailed')}</p>
-      {/if}
-    {:else if file.ok === false}
-      <p role="alert" class={LINE}>{t(file.reason === 'too-big' ? 'share.file.tooBig' : 'share.file.failed')}</p>
-    {/if}
-    <div role="status" class="mt-2 font-mono text-sm wrap-anywhere">
+    <!-- As high as the button whose place it takes, so that what comes up below is not under the finger. -->
+    <div
+      role="status"
+      class={[
+        'flex flex-col justify-center font-mono text-sm wrap-anywhere',
+        (file?.ok === null || ready) && 'mt-3 min-h-12',
+      ]}
+    >
       {#if file?.ok === null}
         <p>
           {file.total > 0
@@ -222,6 +220,22 @@
         {/if}
       {/if}
     </div>
+    {#if file === null}
+      <button type="button" class={[BUTTON, 'mt-3']} onclick={prepareFile}>{t('share.file.make')}</button>
+    {:else if ready}
+      <div class="mt-3 flex flex-wrap items-center gap-2">
+        {#each ways as way (way)}
+          <button type="button" class={BUTTON} onclick={() => handOut(way, ready.file)}>
+            {t(way === 'share' ? 'share.file.send' : 'share.file.download')}
+          </button>
+        {/each}
+      </div>
+      {#if fileOutcome === 'send-failed'}
+        <p role="alert" class={LINE}>{t('share.file.sendFailed')}</p>
+      {/if}
+    {:else if file.ok === false}
+      <p role="alert" class={LINE}>{t(file.reason === 'too-big' ? 'share.file.tooBig' : 'share.file.failed')}</p>
+    {/if}
   </div>
-  <button type="button" class={QUIET} onclick={onclose}>{t('share.close')}</button>
+  <button type="button" class={[QUIET, 'mt-2']} onclick={onclose}>{t('share.close')}</button>
 </div>

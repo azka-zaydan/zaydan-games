@@ -43,8 +43,9 @@ const recordOf = (id: string, bytes: Uint8Array<ArrayBuffer>, over: Partial<Medi
 
 function setUp(...records: MediaRecord[]) {
   return {
-    load: vi.fn<WriteDeps['load']>(async (id) => records.find((record) => record.id === id) ?? null),
-    onProgress: vi.fn<WriteDeps['onProgress']>(),
+    load: vi.fn<WriteDeps<Uint8Array>['load']>(async (id) => records.find((record) => record.id === id) ?? null),
+    keep: (bytes: Uint8Array) => bytes,
+    onProgress: vi.fn<WriteDeps<Uint8Array>['onProgress']>(),
   };
 }
 
@@ -53,7 +54,7 @@ function joined(parts: readonly Uint8Array[]): Uint8Array {
 }
 
 /** The deck and the pictures of a written file, read the way a receiver does. */
-function open(written: WrittenFile): { packed: FileDeck; pictures: Uint8Array[] } {
+function open(written: WrittenFile<Uint8Array>): { packed: FileDeck; pictures: Uint8Array[] } {
   if (!written.ok) throw new Error(written.reason);
   const file = joined(written.parts);
   expect(written.size).toBe(file.length);
@@ -113,10 +114,27 @@ describe('writeDeckFile', () => {
     expect(deps.onProgress.mock.calls).toEqual([[1, 3], [2, 3], [3, 3]]);
   });
 
-  it('uses the bytes of a picture as they are, without a copy', async () => {
-    const photo = picture(1);
-    const written = await writeDeckFile(deckOf([photoCard('kucing', 'm1')]), setUp(recordOf('m1', photo)));
-    expect(written.ok && written.parts.some((part) => part.buffer === photo.buffer)).toBe(true);
+  it('gives each picture that goes in away before it reads the next, and holds what it got for it', async () => {
+    const log: string[] = [];
+    const deps = setUp();
+    const written = await writeDeckFile(deckOf(['m1', 'm2', 'm3'].map((id) => photoCard(id, id))), {
+      ...deps,
+      load: async (id) => {
+        log.push(`load ${id}`);
+        return id === 'm2' ? null : recordOf(id, picture(Number(id.slice(1))));
+      },
+      keep: (bytes) => {
+        const kept = `kept ${bytes[3] === picture(1)[3] ? 'm1' : 'm3'}`;
+        log.push(kept);
+        return kept;
+      },
+    });
+    expect(log).toEqual(['load m1', 'kept m1', 'load m2', 'load m3', 'kept m3']);
+    if (!written.ok) throw new Error(written.reason);
+    expect(written.parts.filter((part) => typeof part === 'string')).toEqual(['kept m1', 'kept m3']);
+    const others = written.parts.flatMap((part) => (typeof part === 'string' ? [] : [part.length]));
+    expect(written.parts).toHaveLength(7); // header and manifest, header and picture twice, the tail
+    expect(written.size).toBe(others.reduce((sum, length) => sum + length, 0) + 2 * picture(1).length);
   });
 
   it.each([

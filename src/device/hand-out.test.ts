@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { canShareLinks, copyText, downloadFile, fileWays, makeFile, shareFile, shareLink } from './hand-out';
+import { canShareLinks, copyText, downloadFile, fileWays, keepPart, makeFile, shareFile, shareLink } from './hand-out';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -70,6 +70,22 @@ describe('makeFile', () => {
   it('joins the parts, each as it lies in its own memory', async () => {
     const file = makeFile('jidatan-jajan.zip', [Uint8Array.of(9, 1, 2, 9).subarray(1, 3), Uint8Array.of(3)]);
     expect(file).toMatchObject({ name: 'jidatan-jajan.zip', type: 'application/zip', size: 3 });
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(Uint8Array.of(1, 2, 3));
+  });
+  it('makes no second Blob of a part that is one already', async () => {
+    const made = vi.fn();
+    vi.stubGlobal(
+      'Blob',
+      class extends Blob {
+        constructor(parts?: BlobPart[]) {
+          super(parts);
+          made(parts);
+        }
+      },
+    );
+    const [head, picture] = [Uint8Array.of(1), Uint8Array.of(2, 3)];
+    const file = makeFile('a.zip', [head, keepPart(picture)]);
+    expect(made.mock.calls).toEqual([[[picture]], [[head]]]);
     expect(new Uint8Array(await file.arrayBuffer())).toEqual(Uint8Array.of(1, 2, 3));
   });
 });

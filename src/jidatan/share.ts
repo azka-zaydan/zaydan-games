@@ -64,12 +64,11 @@ async function unpackShared(data: string, deps: LinkDeps): Promise<SharedDeck | 
 async function commonsFiles(deck: Deck, deps: LinkDeps): Promise<Map<string, string>> {
   const ids = new Set(deck.cards.flatMap(({ media }) => (media?.kind === 'wiki' ? [media.mediaId] : [])));
   const files = new Map<string, string>();
-  await Promise.all(
-    [...ids].map(async (id) => {
-      const credit = await deps.credit(id);
-      const file = credit && commonsFile(credit);
-      if (file) files.set(id, file);
-    }),
-  );
+  // One after another: a credit is stored with its picture, so asking for all would read every picture at once.
+  for (const id of ids) {
+    const credit = await deps.credit(id);
+    const file = credit && commonsFile(credit);
+    if (file) files.set(id, file);
+  }
   return files;
 }

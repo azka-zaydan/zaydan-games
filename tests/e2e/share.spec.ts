@@ -14,6 +14,7 @@ import {
   SETTLE,
   addPhotoCard,
   addPlayers,
+  boxOf,
   button,
   cardCount,
   cardsChoice,
@@ -67,6 +68,18 @@ function everything<T>(page: Page, store: string): Promise<T[]> {
 const decksOf = (page: Page) => everything<Deck>(page, STORES.decks);
 const picturesOf = (page: Page) => everything<MediaRecord>(page, STORES.media);
 
+/** For each call that a browser allows only during a tap: whether it still counted the tap. A stub writes it down. */
+const tapsCounted = (page: Page) => page.evaluate((): unknown => Reflect.get(window, 'tapsCounted'));
+
+/** Taps from within the page and counts what was called before the tap was over: anything that waits first is missed. */
+const calledDuringTap = (page: Page, name: string) =>
+  button(page, name).evaluate((node) => {
+    const calls: unknown[] = Reflect.get(window, 'tapsCounted');
+    const before = calls.length;
+    if (node instanceof HTMLElement) node.click();
+    return calls.length - before;
+  });
+
 async function openPanel(page: Page, cards: readonly string[] = CARDS) {
   await openSetup(page);
   await makeDeck(page, cards);
@@ -99,10 +112,12 @@ test.describe('with a sheet to share with', () => {
     await page.addInitScript(() => {
       const shared: unknown[] = [];
       const copies: string[] = [];
-      Object.assign(window, { shared, copies });
+      const tapsCounted: boolean[] = [];
+      Object.assign(window, { shared, copies, tapsCounted });
       navigator.clipboard.writeText = async (text) => void copies.push(text);
       Reflect.set(navigator, 'share', (data: unknown) => {
         shared.push(data);
+        tapsCounted.push(navigator.userActivation.isActive);
         return new Promise<void>((resolve, reject) => {
           const answer = (error: string | null) => (error === null ? resolve() : reject(new DOMException('refused', error)));
           Reflect.set(window, 'answerSheet', answer);
@@ -141,7 +156,9 @@ test.describe('with a sheet to share with', () => {
     const url = String(Reflect.get(Object(shared[0]), 'url'));
     expect(shared).toEqual([{ url }]);
     expectLink(page, url);
+    expect(await tapsCounted(page)).toEqual([true]);
     await expectSilence(page);
+    expect(await calledDuringTap(page, 'kirim link')).toBe(1);
   });
 
   test('says nothing when the sheet is closed', async ({ page }) => {
@@ -356,10 +373,12 @@ test.describe('as a file', () => {
   async function stubFileShare(page: Page, error: string | null = null) {
     await page.addInitScript((name) => {
       const shared: unknown[] = [];
-      Object.assign(window, { shared });
+      const tapsCounted: boolean[] = [];
+      Object.assign(window, { shared, tapsCounted });
       Reflect.set(navigator, 'share', async (data: ShareData) => {
         const files = (data.files ?? []).map((file) => ({ name: file.name, type: file.type, size: file.size }));
         shared.push({ keys: Object.keys(data), files });
+        tapsCounted.push(navigator.userActivation.isActive);
         if (name !== null) throw new DOMException('refused', name);
       });
     }, error);
@@ -367,6 +386,15 @@ test.describe('as a file', () => {
   const sharedFiles = (page: Page) => page.evaluate((): unknown => Reflect.get(window, 'shared'));
 
   test('downloads the deck with its photo', async ({ page }) => {
+    await page.addInitScript(() => {
+      const tapsCounted: boolean[] = [];
+      Object.assign(window, { tapsCounted });
+      const { click } = HTMLAnchorElement.prototype;
+      HTMLAnchorElement.prototype.click = function () {
+        tapsCounted.push(navigator.userActivation.isActive);
+        click.call(this);
+      };
+    });
     await openWithPhoto(page);
     await expect(filePart(page)).toContainText('semuanya ikut, termasuk foto dari galeri.');
     await expect(filePart(page).getByRole('button')).toHaveText(['siapin file']);
@@ -377,8 +405,9 @@ test.describe('as a file', () => {
     await expect(panel(page).locator('img')).toHaveCount(0);
 
     const downloading = page.waitForEvent('download');
-    await button(page, 'unduh file').click();
+    await goOn(page, 'unduh file');
     const download = await downloading;
+    expect(await tapsCounted(page)).toEqual([true]);
     expect(download.suggestedFilename()).toBe('jidatan-deck-1-jan-2026.zip');
     await expect(status(page)).toHaveText('filenya ada di folder unduhan. dari WhatsApp, kirim sebagai dokumen.');
     await expect(button(page, 'unduh file')).toBeFocused();
@@ -389,6 +418,7 @@ test.describe('as a file', () => {
     expect(end.subarray(0, 4)).toEqual(Buffer.from('PK\x05\x06', 'latin1'));
     expect(end.readUInt16LE(10)).toBe(2); // the deck and its photo
     expect(file.includes(Buffer.from(await storedPicture(page)))).toBe(true);
+    expect(await calledDuringTap(page, 'unduh file')).toBe(1);
   });
 
   test('leaves out a photo that is gone from storage, and says so', async ({ page }) => {
@@ -416,18 +446,66 @@ test.describe('as a file', () => {
     await expect(button(page, 'unduh file')).toBeVisible();
   });
 
-  test('tells how far it is, and drops the file when the panel is closed', async ({ page, context }) => {
-    await openWithPhoto(page);
+  test('tells how far it is, and reads no further once the panel is closed', async ({ page, context }) => {
+    await openSetup(page);
+    await openNewDeck(page);
+    for (const text of ['kucing', 'anjing']) await addPhotoCard(page, text);
+    await expect.poll(async () => (await decksOf(page))[0]?.cards.length).toBe(2);
+    // Which pictures are asked for from now on, and how many of them came.
+    await page.evaluate((store) => {
+      const reads = { asked: 0, came: 0 };
+      Object.assign(window, { reads });
+      const { get } = IDBObjectStore.prototype;
+      IDBObjectStore.prototype.get = function (key) {
+        const request = get.call(this, key);
+        if (this.name === store) {
+          reads.asked += 1;
+          request.addEventListener('success', () => (reads.came += 1));
+        }
+        return request;
+      };
+    }, STORES.media);
+    const reads = () => page.evaluate((): unknown => Reflect.get(window, 'reads'));
     const release = await holdStore(context, STORES.media);
+    await button(page, 'bagiin').click();
     await button(page, 'siapin file').click();
-    await expect(status(page)).toHaveText('nyiapin file, foto 0 dari 1');
+    await expect(status(page)).toHaveText('nyiapin file, foto 0 dari 2');
     await expect(filePart(page).getByRole('button')).toHaveCount(0);
+    await expect.poll(reads).toEqual({ asked: 1, came: 0 });
     await button(page, 'tutup').click();
     await expect(button(page, 'bagiin')).toBeFocused();
-    await release();
     await button(page, 'bagiin').click();
-    await expect(button(page, 'siapin file')).toBeVisible();
+    await release();
+    await expect.poll(reads).toMatchObject({ came: 1 });
+    await picturesOf(page); // comes after a read that would have followed the first one
+    expect(await reads()).toEqual({ asked: 1, came: 1 });
+    await expect(filePart(page).getByRole('button')).toHaveText(['siapin file']);
     await expect(status(page)).toHaveText('');
+    await expect(panel(page).getByRole('alert')).toHaveCount(0);
+  });
+
+  test('a double tap on siapin file does not hand the file out', async ({ page }) => {
+    const downloads: string[] = [];
+    page.on('download', (download) => downloads.push(download.suggestedFilename()));
+    await openPanel(page);
+    await button(page, 'siapin file').scrollIntoViewIfNeeded();
+    const { y, height } = await boxOf(button(page, 'siapin file'));
+    const top = (await boxOf(filePart(page))).y;
+    await button(page, 'siapin file').click();
+    await expect(status(page)).toHaveText(READY);
+    // The buttons are below where the tapped one was, and deaf at first.
+    const now = await boxOf(button(page, 'unduh file'));
+    expect(now.y - (await boxOf(filePart(page))).y).toBeGreaterThanOrEqual(y + height - top);
+    await button(page, 'unduh file').click();
+    await page.clock.runFor(SETTLE - 1);
+    await button(page, 'unduh file').click();
+    await expect(status(page)).toHaveText(READY);
+    expect(downloads).toEqual([]);
+    await page.clock.runFor(1);
+    const downloading = page.waitForEvent('download');
+    await button(page, 'unduh file').click();
+    await downloading;
+    expect(downloads).toHaveLength(1);
   });
 
   test('says when a file cannot be made', async ({ page }) => {
@@ -451,9 +529,11 @@ test.describe('as a file', () => {
       await openWithPhoto(page);
       await button(page, 'siapin file').click();
       await expect(filePart(page).getByRole('button')).toHaveText(['kirim file', 'unduh file']);
-      await button(page, 'kirim file').click();
+      await goOn(page, 'kirim file');
       const file = { name: 'jidatan-deck-1-jan-2026.zip', type: 'application/zip', size: expect.any(Number) };
       await expect.poll(() => sharedFiles(page)).toEqual([{ keys: ['files'], files: [file] }]);
+      expect(await tapsCounted(page)).toEqual([true]);
+      expect(await calledDuringTap(page, 'kirim file')).toBe(1);
       await expect(panel(page).getByRole('alert')).toHaveCount(0);
       await expect(status(page)).toHaveText(READY);
     });
@@ -470,14 +550,14 @@ test.describe('as a file', () => {
       await stubFileShare(page, 'NotAllowedError');
       await openPanel(page);
       await button(page, 'siapin file').click();
-      await button(page, 'kirim file').click();
+      await goOn(page, 'kirim file');
       await expect(filePart(page).getByRole('alert')).toHaveText('gagal ngirim dari sini.');
       await expect(filePart(page).getByRole('button')).toHaveText(['kirim file', 'unduh file']);
       await expect(button(page, 'kirim file')).toBeFocused();
 
       // The line goes once the file got out in the other way.
       const downloading = page.waitForEvent('download');
-      await button(page, 'unduh file').click();
+      await goOn(page, 'unduh file');
       await downloading;
       await expect(filePart(page).getByRole('alert')).toHaveCount(0);
     });
@@ -486,7 +566,7 @@ test.describe('as a file', () => {
       await stubFileShare(page, 'AbortError');
       await openPanel(page);
       await button(page, 'siapin file').click();
-      await button(page, 'kirim file').click();
+      await goOn(page, 'kirim file');
       await expect.poll(() => sharedFiles(page)).toHaveLength(1);
       await expect(status(page)).toHaveText(READY);
       await expect(panel(page).getByRole('alert')).toHaveCount(0);

@@ -58,8 +58,8 @@ export const stage = (page: Page) => page.locator('[data-phase]');
 export const card = (page: Page) => page.locator('[data-card]');
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
-// Presses the main button of a screen that has just come up, once it listens.
-export async function goOn(page: Page, name: 'mulai' | 'lanjut' | 'oke') {
+// Presses a button that has just come up, once it listens.
+export async function goOn(page: Page, name: 'mulai' | 'lanjut' | 'oke' | 'kirim file' | 'unduh file') {
   await expect(button(page, name)).toBeVisible();
   await page.clock.runFor(SETTLE);
   await button(page, name).click();
