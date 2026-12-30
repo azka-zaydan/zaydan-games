@@ -3,15 +3,19 @@
   import { OWN_PREFIX, uniqueName } from '../core/deck/edit';
   import { randomId } from '../core/deck/random';
   import type { Deck } from '../core/deck/types';
+  import { fileCounts, unpackedDeck, type FileDeck } from '../core/share/deck-file';
   import { findLinkData, linkFragment } from '../core/share/link';
   import { receivedDeck, sharedCounts, wikiFilesOf, type SharedDeck } from '../core/share/shared';
+  import type { ZipEntry } from '../core/share/zip';
   import { pageAddress } from '../device/address';
   import { canDeflate } from '../device/deflate';
   import { copyText } from '../device/hand-out';
-  import { importPhoto } from '../device/photo';
+  import { importPhoto, measurePhoto } from '../device/photo';
+  import { pickedFile } from '../device/picked-file';
   import { isIOS } from '../device/platform';
   import { t, type MessageKey } from '../i18n';
   import { isStandalone } from '../pwa/prompt';
+  import { openDeckFile, storeFilePhotos, type OpenedFile, type PickedFile } from './deck-file';
   import { browserLinks, browserWikiDownloads } from './devices';
   import type { Pictures } from './pictures';
   import { SETTLE_MS } from './settle';
@@ -37,6 +41,16 @@
     'too-long': 'receive.error.tooLong',
     broken: 'receive.error.broken',
   };
+  const FILE_REFUSALS: Record<Extract<OpenedFile, { ok: false }>['reason'], MessageKey> = {
+    'too-big': 'receive.error.tooBig',
+    'not-deck': 'receive.error.notDeck',
+    unreadable: 'receive.error.unreadable',
+  };
+
+  type Way = 'link' | 'file';
+  type Preview =
+    | { way: 'link'; deck: SharedDeck; url: string }
+    | { way: 'file'; deck: FileDeck; file: PickedFile; entries: readonly ZipEntry[] };
 
   // Safari and the installed app each have a storage of their own.
   const apart = isIOS() && !isStandalone();
@@ -44,28 +58,37 @@
   let typed = $state('');
   let asking = $state(untrack(() => arrived === null)); // the form is up; a link that arrived needs none
   let checking = $state(false);
-  let problem = $state<MessageKey | null>(null); // why the latest link or save did not work
-  // The deck to look at, and its link. No card of it is ever drawn here.
-  let preview = $state.raw<{ shared: SharedDeck; url: string } | null>(null);
+  let problem = $state<MessageKey | null>(null); // why the latest link, file or save did not work
+  let tried = $state<Way>('link'); // what `problem` is about while the form is up
+  // The deck to look at, and where it came from. No card of it is ever drawn here.
+  let preview = $state.raw<Preview | null>(null);
   let copy = $state<'copied' | 'refused' | null>(null); // of the latest tap on "salin link"
   let saving = $state(false);
-  let progress = $state.raw<{ done: number; total: number } | null>(null); // while there are pictures to download
-  let download = $state.raw<AbortController | null>(null); // the one going on, to give it up with
+  let progress = $state.raw<{ done: number; total: number } | null>(null); // while there are pictures to store
+  let fetching = $state.raw<AbortController | null>(null); // the pictures being stored, to give them up with
+  let heldBack = $state<string | null>(null); // the link that waits until the player has seen why a file was dropped
   let saved = $state.raw<{ id: string; name: string; missing: number } | null>(null);
 
-  const counts = $derived(preview && sharedCounts(preview.shared));
+  const counts = $derived.by(() => {
+    if (preview === null) return null;
+    if (preview.way === 'file') return { ...fileCounts(preview.deck), wiki: 0 };
+    const { preset, ...others } = sharedCounts(preview.deck);
+    return { ...others, pictures: preset };
+  });
 
   let title = $state<HTMLElement>();
   let linkInput = $state<HTMLTextAreaElement>();
+  let fileInput = $state<HTMLInputElement>();
+  let pickButton = $state<HTMLButtonElement>();
   let copyField = $state<HTMLInputElement>();
   let okButton = $state<HTMLButtonElement>();
 
-  let turns = 0; // how many links were opened, so that a late answer for an earlier one is dropped
+  let turns = 0; // how many links and files were opened, so that a late answer for an earlier one is dropped
   let turnedAt = -Infinity; // when a tap put other buttons in the place of the tapped one
   let gone = false; // this screen was left
   onDestroy(() => {
     gone = true;
-    download?.abort();
+    fetching?.abort();
   });
 
   // The button that led here is gone, and the focus with it.
@@ -74,7 +97,7 @@
   // A link that arrives while a deck is on the screen waits until the player leaves that one: how its saving
   // turned out has to be seen.
   $effect(() => {
-    if (arrived === null || preview !== null) return;
+    if (arrived === null || preview !== null || arrived === heldBack) return;
     const text = arrived;
     untrack(() => {
       onopened();
@@ -100,12 +123,19 @@
     problem = null;
     copy = null;
     typed = '';
+    heldBack = null;
     asking = true;
+  }
+
+  function leave(): void {
+    heldBack = null; // a link that waited keeps this screen up, and is opened now
+    onclose(null);
   }
 
   async function open(text: string): Promise<void> {
     const turn = ++turns;
     problem = null;
+    tried = 'link';
     if (!canDeflate()) {
       refuse('receive.error.unsupported');
       return;
@@ -123,7 +153,7 @@
       return;
     }
     asking = false;
-    preview = { shared: read.shared, url: pageAddress() + linkFragment(link.data) };
+    preview = { way: 'link', deck: read.shared, url: pageAddress() + linkFragment(link.data) };
     void focusOn(() => title);
   }
 
@@ -131,13 +161,40 @@
     checking = false;
     problem = reason;
     // A link that arrived leaves the focus on the title, above the reason.
-    if (asking) linkInput?.focus();
+    if (asking) (tried === 'file' ? pickButton : linkInput)?.focus();
     asking = true;
+  }
+
+  // Has to happen inside the tap itself. Emptied first, or picking the same file again would not be noticed.
+  function openPicker(): void {
+    if (!fileInput) return;
+    fileInput.value = '';
+    fileInput.click();
+  }
+
+  async function take(event: Event & { currentTarget: HTMLInputElement }): Promise<void> {
+    const picked = event.currentTarget.files?.[0];
+    if (!picked) return;
+    const turn = ++turns;
+    problem = null;
+    tried = 'file';
+    checking = true;
+    const file = pickedFile(picked);
+    const opened = await openDeckFile(file);
+    if (gone || turn !== turns) return;
+    if (!opened.ok) {
+      refuse(FILE_REFUSALS[opened.reason]);
+      return;
+    }
+    checking = false;
+    asking = false;
+    preview = { way: 'file', deck: opened.packed, file, entries: opened.entries };
+    void focusOn(() => title);
   }
 
   async function copyLink(): Promise<void> {
     const from = preview;
-    if (from === null) return;
+    if (from?.way !== 'link') return;
     const copied = await copyText(from.url);
     if (gone || preview !== from) return;
     copy = copied ? 'copied' : 'refused';
@@ -148,16 +205,18 @@
 
   async function save(): Promise<void> {
     if (preview === null || saving || !isSettled()) return;
-    const { shared } = preview;
-    const files = wikiFilesOf(shared);
+    const from = preview;
     saving = true;
     problem = null;
     copy = null;
-    const stored = files.length > 0 ? await fetchPictures(files) : new Map<string, string>();
-    if (stored === null) return;
+    const got = from.way === 'link' ? await fetchPictures(from.deck) : await storePhotos(from);
+    if (got === null) return;
 
-    const made = { id: OWN_PREFIX + randomId(), name: uniqueName(shared.name, taken), now: Date.now(), newId: randomId };
-    const deck = receivedDeck(shared, made, stored);
+    const { stored, missing } = got;
+    const name = uniqueName(from.deck.name, taken);
+    const made = { id: OWN_PREFIX + randomId(), name, now: Date.now(), newId: randomId };
+    const deck =
+      from.way === 'link' ? receivedDeck(from.deck, made, stored) : unpackedDeck(from.deck, made, stored);
     const kept = await onsave(deck);
     if (!kept) onrelease([...stored.values()]);
     if (gone) return;
@@ -165,7 +224,7 @@
     progress = null;
     if (kept) {
       turnedAt = performance.now();
-      saved = { id: deck.id, name: deck.name, missing: files.length - stored.size };
+      saved = { id: deck.id, name: deck.name, missing };
       void focusOn(() => okButton);
     } else {
       problem = 'receive.error.save';
@@ -173,36 +232,83 @@
     }
   }
 
-  /** Stores the pictures of these Commons files: their media ids by file, or null when the player gave up. */
-  async function fetchPictures(files: readonly string[]): Promise<Map<string, string> | null> {
+  type Got = { stored: Map<string, string>; missing: number }; // media ids by file, and how many files have none
+
+  /** What storing `total` pictures has in common, wherever they come from. */
+  function startStoring(total: number) {
     const own = new AbortController();
-    download = own;
-    progress = { done: 0, total: files.length };
+    fetching = own;
+    progress = { done: 0, total };
     void focusOn(() => title);
-    const stored = await fetchSharedPictures(files, {
-      wiki: browserWikiDownloads(own.signal),
-      importPhoto,
-      add: pictures.add,
-      newId: randomId,
-      now: Date.now,
-      onProgress: (done, total) => {
-        progress = { done, total };
+    return {
+      signal: own.signal,
+      deps: {
+        add: pictures.add,
+        newId: randomId,
+        now: Date.now,
+        onProgress: (done: number, total: number) => {
+          // One given up may still end with a picture, when the preview is back or another saving is going on.
+          if (!own.signal.aborted) progress = { done, total };
+        },
+        stopped: () => own.signal.aborted,
       },
-      stopped: () => own.signal.aborted,
-    });
-    if (own.signal.aborted) {
+    };
+  }
+
+  /** From here on the deck itself is stored, which is not given up any more. */
+  function endStoring(): void {
+    fetching = null;
+    void focusOn(() => title); // the button to give up goes away
+  }
+
+  /** Downloads and stores the Commons pictures of a deck from a link. null when the player gave up. */
+  async function fetchPictures(shared: SharedDeck): Promise<Got | null> {
+    const files = wikiFilesOf(shared);
+    if (files.length === 0) return { stored: new Map(), missing: 0 };
+    const { signal, deps } = startStoring(files.length);
+    const stored = await fetchSharedPictures(files, { ...deps, wiki: browserWikiDownloads(signal), importPhoto });
+    if (signal.aborted) {
       // Also a picture that was on its way into the storage at that moment.
       onrelease([...stored.values()]);
       return null;
     }
-    download = null; // from here on the deck itself is stored, which is not given up any more
-    void focusOn(() => title); // the button to give up goes away
-    return stored;
+    endStoring();
+    return { stored, missing: files.length - stored.size };
+  }
+
+  /** Stores the pictures of a deck from a file. null when that failed, which is said here, or the player gave up. */
+  async function storePhotos(from: Extract<Preview, { way: 'file' }>): Promise<Got | null> {
+    const total = from.entries.length - 1; // all but the deck itself
+    if (total === 0) return { stored: new Map(), missing: 0 };
+    const { signal, deps } = startStoring(total);
+    const result = await storeFilePhotos(
+      from.file,
+      { packed: from.deck, entries: from.entries },
+      { ...deps, measure: (bytes) => measurePhoto(bytes, 'image/jpeg') },
+    );
+    if (signal.aborted) {
+      onrelease(result.ok ? [...result.stored.values()] : result.added);
+      return null;
+    }
+    endStoring();
+    if (result.ok) return { stored: result.stored, missing: 0 };
+    onrelease(result.added);
+    saving = false;
+    progress = null;
+    if (result.reason === 'save') {
+      problem = 'receive.error.save'; // the file is fine, so it can be tried again
+      return null;
+    }
+    askAgain();
+    tried = 'file';
+    problem = result.reason === 'unreadable' ? 'receive.error.unreadable' : 'receive.error.photo';
+    heldBack = arrived;
+    return null;
   }
 
   function giveUp(): void {
-    download?.abort();
-    download = null;
+    fetching?.abort();
+    fetching = null;
     progress = null;
     saving = false;
     void focusOn(() => title);
@@ -264,9 +370,9 @@
     </button>
   {:else if preview !== null && counts !== null}
     {@render heading(t('receive.preview.title'))}
-    <p class="mt-6 font-display text-2xl leading-tight font-medium wrap-anywhere">{preview.shared.name}</p>
+    <p class="mt-6 font-display text-2xl leading-tight font-medium wrap-anywhere">{preview.deck.name}</p>
     <div class="mt-2 font-mono text-sm leading-relaxed text-muted">
-      <p>{t(`style.${preview.shared.style}`)}</p>
+      <p>{t(`style.${preview.deck.style}`)}</p>
       <p>{t('receive.preview.cards', { n: counts.cards })}</p>
       {#if counts.gifs > 0}
         <p>{t('receive.preview.gifs', { n: counts.gifs })}</p>
@@ -274,20 +380,24 @@
       {#if counts.wiki > 0}
         <p>{t('receive.preview.wiki', { n: counts.wiki })}</p>
       {/if}
-      {#if counts.preset > 0}
-        <p>{t('receive.preview.pictures', { n: counts.preset })}</p>
+      {#if counts.pictures > 0}
+        <p>{t('receive.preview.pictures', { n: counts.pictures })}</p>
       {/if}
     </div>
+    {#if apart && preview.way === 'file'}
+      <!-- Stays while saving, so that the button to give up is never where the one that starts it comes back. -->
+      <p class={[NOTE, 'mt-6']}>{t('receive.ios.file')}</p>
+    {/if}
     {#if progress !== null}
       <!-- The line takes the place of the button that started this, so a double tap does not call it off. -->
       <p role="status" class="mt-6 flex min-h-12 items-center font-mono text-sm">
-        {t('receive.saving.wiki', progress)}
+        {t(preview.way === 'link' ? 'receive.saving.wiki' : 'receive.saving.photos', progress)}
       </p>
-      {#if download !== null}
+      {#if fetching !== null}
         <button type="button" class={[QUIET, 'mt-2 self-start']} onclick={giveUp}>{t('receive.stop')}</button>
       {/if}
     {:else}
-      {#if apart}
+      {#if apart && preview.way === 'link'}
         <p class={[NOTE, 'mt-6']}>{t('receive.ios')}</p>
         <button type="button" class={[BUTTON, 'mt-3 self-start']} onclick={copyLink}>{t('receive.copy')}</button>
         {#if copy === 'refused'}
@@ -314,12 +424,12 @@
       </div>
     {/if}
   {:else}
-    <button type="button" class="link-quiet min-w-11 scroll-mb-40 cursor-pointer self-start" onclick={() => onclose(null)}>
+    <button type="button" class="link-quiet min-w-11 scroll-mb-40 cursor-pointer self-start" onclick={leave}>
       {t('receive.back')}
     </button>
     {@render heading(t('receive.title'))}
     {#if problem !== null}
-      <p id="link-error" role="alert" class="mt-6 leading-relaxed text-pretty">{t(problem)}</p>
+      <p id="receive-error" role="alert" class="mt-6 leading-relaxed text-pretty">{t(problem)}</p>
     {/if}
     {#if asking}
       <form
@@ -345,12 +455,29 @@
               event.preventDefault();
               event.currentTarget.form?.requestSubmit();
             }}
-            aria-describedby={problem === null ? undefined : 'link-error'}
+            aria-describedby={problem !== null && tried === 'link' ? 'receive-error' : undefined}
             class={[FIELD, 'resize-none py-2']}
           ></textarea>
           <button type="submit" class={BUTTON}>{t('receive.link.open')}</button>
         </div>
       </form>
+      <button
+        bind:this={pickButton}
+        type="button"
+        aria-describedby={problem !== null && tried === 'file' ? 'receive-error file-note' : 'file-note'}
+        class={[BUTTON, 'mt-8 self-start']}
+        onclick={openPicker}
+      >
+        {t('receive.file.pick')}
+      </button>
+      <p id="file-note" class={NOTE}>{t('receive.file.note')}</p>
+      <input
+        bind:this={fileInput}
+        type="file"
+        accept=".zip,application/zip,application/octet-stream"
+        hidden
+        onchange={take}
+      />
     {/if}
     <p role="status" class="mt-2 font-mono text-sm">{checking ? t('receive.checking') : ''}</p>
   {/if}

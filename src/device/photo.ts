@@ -47,6 +47,26 @@ export async function importPhoto(file: Blob): Promise<Imported> {
   }
 }
 
+/** The size of a picture as the browser decodes it; null when it does not decode, has more than PHOTO_MAX_PIXELS, or a side above PHOTO_MAX_SIDE. Never throws. */
+export async function measurePhoto(
+  bytes: Uint8Array,
+  type: 'image/jpeg',
+): Promise<{ width: number; height: number } | null> {
+  let url: string | null = null;
+  try {
+    url = URL.createObjectURL(new Blob([bytes.slice()], { type })); // a Blob takes no view of shared memory
+    const image = await loadImage(url);
+    if (!image) return null;
+    const { naturalWidth: width, naturalHeight: height } = image;
+    if (width === 0 || height === 0 || width * height > PHOTO_MAX_PIXELS) return null;
+    return Math.max(width, height) > PHOTO_MAX_SIDE ? null : { width, height };
+  } catch {
+    return null;
+  } finally {
+    if (url !== null) URL.revokeObjectURL(url);
+  }
+}
+
 /** Resolves null when it cannot be read as a picture. `decode()` is not used: it refuses some large photos that do draw. */
 function loadImage(url: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {

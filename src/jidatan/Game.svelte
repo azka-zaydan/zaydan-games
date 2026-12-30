@@ -120,7 +120,7 @@
   let keepFailed = $state(false);
 
   let arrived = $state<string | null>(null); // a link to a deck that came with the address and is not opened yet
-  let receiving = $state(false); // taking in a deck from a link
+  let receiving = $state(false); // taking in a deck from a link or a file
   let starting = $state.raw<object | null>(null); // the latest "mulai", until its round is there or was called off
 
   // Which way led to the message about installing: only the first own deck goes on to the editor.

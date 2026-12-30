@@ -3,7 +3,7 @@ import { newDeck } from '../core/deck/edit';
 import type { Card, Deck } from '../core/deck/types';
 import type { Credit, MediaRecord } from '../core/media/types';
 import { crc32 } from '../core/share/crc32';
-import { decodeFileDeck, type FileDeck } from '../core/share/deck-file';
+import { decodeFileDeck, encodeFileDeck, type FileDeck } from '../core/share/deck-file';
 import {
   DECK_FILE_MAX,
   PHOTO_BYTES_MAX,
@@ -12,9 +12,18 @@ import {
   matchesLocalHeader,
   readZipDirectory,
   readZipEnd,
+  zipHeaders,
 } from '../core/share/zip';
 import { deepFreeze } from '../core/test-support';
-import { writeDeckFile, type WriteDeps, type WrittenFile } from './deck-file';
+import {
+  openDeckFile,
+  storeFilePhotos,
+  writeDeckFile,
+  type PickedFile,
+  type ReadDeps,
+  type WriteDeps,
+  type WrittenFile,
+} from './deck-file';
 
 const credit: Credit = {
   title: 'Rendang',
@@ -194,5 +203,214 @@ describe('writeDeckFile', () => {
     const deps = setUp();
     deps.load.mockRejectedValue(new Error('storage'));
     expect(await writeDeckFile(deckOf([photoCard('a', 'm1')]), deps)).toEqual({ ok: false, reason: 'failed' });
+  });
+});
+
+/** A file of these bytes, as the browser gives it. */
+function picked(bytes: Uint8Array) {
+  return {
+    size: bytes.length,
+    read: vi.fn<PickedFile['read']>(async (start, end) => bytes.subarray(start, end)),
+  };
+}
+
+/** A whole archive around these contents, with every size and CRC right. */
+function archive(manifest: string | Uint8Array, ...pictures: Uint8Array[]): Uint8Array {
+  const contents = [typeof manifest === 'string' ? new TextEncoder().encode(manifest) : manifest, ...pictures];
+  const { locals, tail } = zipHeaders(
+    contents.map((bytes, i) => ({
+      name: i === 0 ? 'deck.json' : `p/00${i - 1}.jpg`,
+      size: bytes.length,
+      crc: crc32(bytes),
+    })),
+  );
+  return joined([...locals.flatMap((local, i) => [local, contents[i] ?? new Uint8Array()]), tail]);
+}
+
+const PHOTO = picture(1);
+const WIKI = picture(2, 70);
+const PACKED: FileDeck = deepFreeze({
+  name: 'Jajan Pasar',
+  style: 'peragain',
+  cards: [
+    { text: 'kucing', media: { kind: 'photo', file: 'p/000.jpg' } },
+    { text: 'rendang', media: { kind: 'wiki', file: 'p/001.jpg', credit } },
+    { text: 'cilok' },
+  ],
+});
+
+/** A file with a photo from the gallery and one from Wikipedia, made by the writer. */
+async function exported(): Promise<Uint8Array> {
+  const deps = setUp(recordOf('m1', PHOTO), recordOf('m2', WIKI, { credit }));
+  const cards = [photoCard('kucing', 'm1'), wikiCard('rendang', 'm2'), { id: 'c', text: 'cilok' }];
+  const written = await writeDeckFile(deckOf(cards), deps);
+  if (!written.ok) throw new Error(written.reason);
+  return joined(written.parts);
+}
+
+/** The bytes with the one at `at` changed. */
+const changed = (bytes: Uint8Array, at: number) => bytes.map((byte, i) => (i === at ? byte ^ 1 : byte));
+
+describe('openDeckFile', () => {
+  it('opens what the writer makes, without reading the pictures', async () => {
+    const bytes = await exported();
+    const file = picked(bytes);
+    const opened = await openDeckFile(file);
+    expect(opened).toMatchObject({ ok: true, packed: PACKED });
+    if (!opened.ok) throw new Error(opened.reason);
+    expect(opened.entries.map(({ name, size }) => [name, size])).toEqual([
+      ['deck.json', expect.any(Number)],
+      ['p/000.jpg', PHOTO.length],
+      ['p/001.jpg', WIKI.length],
+    ]);
+    const read = file.read.mock.calls.reduce((sum, [start, end]) => sum + end - start, 0);
+    expect(read).toBeLessThanOrEqual(bytes.length - PHOTO.length - WIKI.length);
+  });
+
+  it('reads nothing of a file that is too big', async () => {
+    const file = { ...picked(new Uint8Array()), size: DECK_FILE_MAX + 1 };
+    expect(await openDeckFile(file)).toEqual({ ok: false, reason: 'too-big' });
+    expect(file.read).not.toHaveBeenCalled();
+  });
+
+  it('refuses anything that the writer does not make', async () => {
+    const bytes = await exported();
+    const json = encodeFileDeck(PACKED);
+    expect(await openDeckFile(picked(archive(json, PHOTO, WIKI)))).toMatchObject({ ok: true }); // as made here
+    const files: Record<string, Uint8Array> = {
+      'an empty file': new Uint8Array(),
+      '21 bytes': bytes.slice(-21),
+      'a changed manifest': changed(bytes, 60),
+      'a changed local header': changed(bytes, 0),
+      'a changed directory': changed(bytes, bytes.length - ZIP_END_SIZE - 1),
+      'a byte behind': joined([bytes, Uint8Array.of(0)]),
+      'a byte in front': joined([Uint8Array.of(0), bytes]),
+      'a picture that the archive lacks': archive(json, PHOTO),
+      'a picture that no card uses': archive(json, PHOTO, WIKI, picture(3)),
+      'a byte order mark': archive(`\uFEFF${json}`, PHOTO, WIKI),
+      'bytes that are no UTF-8': archive(
+        new Uint8Array(Buffer.from(json.replace('cilok', 'cil\u00FFk'), 'latin1')),
+        PHOTO,
+        WIKI,
+      ),
+      'a text file': new TextEncoder().encode('ini cuma catatan belanja, bukan deck. '.repeat(10)),
+    };
+    for (const [what, content] of Object.entries(files)) {
+      expect(await openDeckFile(picked(content)), what).toEqual({ ok: false, reason: 'not-deck' });
+    }
+  });
+
+  it('says when the file cannot be read, wherever that happens', async () => {
+    const bytes = await exported();
+    for (const works of [0, 1, 2]) {
+      const file = picked(bytes);
+      for (let i = 0; i < works; i++) file.read.mockImplementationOnce(async (start, end) => bytes.subarray(start, end));
+      file.read.mockRejectedValue(new Error('NotReadableError'));
+      expect(await openDeckFile(file)).toEqual({ ok: false, reason: 'unreadable' });
+    }
+  });
+});
+
+describe('storeFilePhotos', () => {
+  function readDeps() {
+    let ids = 0;
+    return {
+      measure: vi.fn<ReadDeps['measure']>(async (bytes) => ({ width: bytes.length, height: 40 })),
+      add: vi.fn<ReadDeps['add']>(async () => true),
+      newId: () => `new${++ids}`,
+      now: () => 7,
+      onProgress: vi.fn<ReadDeps['onProgress']>(),
+      stopped: vi.fn<ReadDeps['stopped']>(() => false),
+    };
+  }
+
+  async function opened(bytes: Uint8Array) {
+    const file = picked(bytes);
+    const result = await openDeckFile(file);
+    if (!result.ok) throw new Error(result.reason);
+    return { file, result };
+  }
+
+  it('stores each picture with its measured size, and the credit of one from Wikipedia', async () => {
+    const { file, result } = await opened(await exported());
+    const deps = readDeps();
+    let adding = 0;
+    deps.add.mockImplementation(async () => {
+      adding += 1;
+      expect(adding).toBe(1);
+      await new Promise((resolve) => setImmediate(resolve));
+      adding -= 1;
+      return true;
+    });
+    expect(await storeFilePhotos(file, result, deps)).toEqual({
+      ok: true,
+      stored: new Map([
+        ['p/000.jpg', 'new1'],
+        ['p/001.jpg', 'new2'],
+      ]),
+    });
+    const common = { type: 'image/jpeg', height: 40, createdAt: 7 };
+    expect(deps.add.mock.calls).toEqual([
+      [{ ...common, id: 'new1', bytes: PHOTO.buffer, width: PHOTO.length }],
+      [{ ...common, id: 'new2', bytes: WIKI.buffer, width: WIKI.length, credit }],
+    ]);
+    expect(deps.onProgress.mock.calls).toEqual([[1, 2], [2, 2]]);
+  });
+
+  it('has nothing to do for a deck without pictures', async () => {
+    const { file, result } = await opened(archive(encodeFileDeck({ ...PACKED, cards: [{ text: 'cilok' }] })));
+    expect(await storeFilePhotos(file, result, readDeps())).toEqual({ ok: true, stored: new Map() });
+  });
+
+  it('ends at a picture that was changed', async () => {
+    const bytes = await exported();
+    const { result } = await opened(bytes);
+    const second = result.entries[2]?.offset ?? NaN;
+    // Its last byte, and its local header.
+    for (const at of [second + 39 + WIKI.length - 1, second]) {
+      const damaged = await opened(changed(bytes, at));
+      expect(await storeFilePhotos(damaged.file, damaged.result, readDeps())).toEqual({
+        ok: false,
+        reason: 'photo',
+        added: ['new1'],
+      });
+    }
+  });
+
+  it('ends at a picture that is no JPEG', async () => {
+    const { file, result } = await opened(archive(encodeFileDeck(PACKED), PHOTO, Uint8Array.of(1, 2, 3, 4)));
+    const deps = readDeps();
+    expect(await storeFilePhotos(file, result, deps)).toEqual({ ok: false, reason: 'photo', added: ['new1'] });
+    expect(deps.measure).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends at a picture that cannot be measured', async () => {
+    const { file, result } = await opened(await exported());
+    const deps = readDeps();
+    deps.measure.mockResolvedValue(null);
+    expect(await storeFilePhotos(file, result, deps)).toEqual({ ok: false, reason: 'photo', added: [] });
+    expect(deps.add).not.toHaveBeenCalled();
+  });
+
+  it('ends when storage refuses a picture', async () => {
+    const { file, result } = await opened(await exported());
+    const deps = readDeps();
+    deps.add.mockResolvedValueOnce(true).mockResolvedValue(false);
+    expect(await storeFilePhotos(file, result, deps)).toEqual({ ok: false, reason: 'save', added: ['new1'] });
+  });
+
+  it('ends when the file cannot be read any more', async () => {
+    const { file, result } = await opened(await exported());
+    file.read.mockRejectedValue(new Error('NotReadableError'));
+    expect(await storeFilePhotos(file, result, readDeps())).toEqual({ ok: false, reason: 'unreadable', added: [] });
+  });
+
+  it('reads no further once it was stopped', async () => {
+    const { file, result } = await opened(await exported());
+    const deps = readDeps();
+    deps.stopped.mockReturnValueOnce(false).mockReturnValue(true);
+    file.read.mockClear();
+    expect(await storeFilePhotos(file, result, deps)).toEqual({ ok: false, reason: 'stopped', added: ['new1'] });
+    expect(file.read).toHaveBeenCalledTimes(1);
   });
 });
