@@ -1,5 +1,5 @@
 import { nextTurn } from '../session/deal';
-import { HITUNG_MS, turnBudgetMs, unguessed, type SessionState } from '../session/machine';
+import { HITUNG_MS, newCardMs, turnBudgetMs, unguessed, type SessionState } from '../session/machine';
 import type { TiltMeans } from '../settings';
 
 export type SensorAccess = 'granted' | 'denied' | 'unsupported';
@@ -16,11 +16,11 @@ export function countdown(session: SessionState, now: number): number | null {
   return clamp(Math.ceil((phase.endsAt - now) / 1000), 1, HITUNG_MS / 1000);
 }
 
-// The share of the card's time that is left, or of the turn's when the card has no timer of its own. A card that
-// gets only what is left of the turn starts with less than a full share.
+// The share that is left of the time the first card of a turn gets. A later card that gets only what is left of the
+// turn starts with less than a full share.
 export function timerFraction(session: SessionState, now: number): number | null {
   const { phase, config } = session;
-  const fullMs = config.secondsPerCard === null ? turnBudgetMs(config) : config.secondsPerCard * 1000;
+  const fullMs = newCardMs(config, turnBudgetMs(config));
   if (phase.name !== 'kartu' || phase.endsAt === null || fullMs === null) return null;
   return clamp((phase.endsAt - now) / fullMs, 0, 1);
 }

@@ -801,12 +801,29 @@ it('turn time: shows the answer first when it is asked for, and hands over only 
   expect(sameTurn.handover).toBe(false);
   expect(sameTurn.turnLeftMs).toBe(40000);
 });
-it('turn time: the hand-over is over once the countdown starts', () => {
+it('turn time: the hand-over is over once a card comes up', () => {
   const siap = after(inKartu([a, b], turnOf60), tick(63000), tick(63800));
   expect(siap.handover).toBe(true);
   const hitung = after(siap, lanjut(70000));
   expect(hitung.phase.name).toBe('hitung');
-  expect(hitung.handover).toBe(false);
+  expect(hitung.handover).toBe(true);
+  const kartu = after(hitung, tick(73000));
+  expect(kartu.phase.name).toBe('kartu');
+  expect(kartu.handover).toBe(false);
+});
+it('turn time: still hands over after the page was hidden during the countdown', () => {
+  const siap = after(inKartu([a, b], turnOf60), tick(63000), tick(63800), lanjut(70000), hidden(71000));
+  expect(siap.phase).toEqual({ name: 'siap', since: 71000 });
+  expect(siap.handover).toBe(true);
+  expect(siap.turnLeftMs).toBe(60000);
+});
+it('turn time: hands over when the page is hidden during the flash of a spent turn', () => {
+  const siap = after(inKartu([a, b], turnOf60), benar('button', 60000), hidden(60300));
+  expect(siap.phase).toEqual({ name: 'siap', since: 60300 });
+  expect(siap.handover).toBe(true);
+  expect(siap.turnLeftMs).toBe(60000);
+  expect(siap.current).toBeNull();
+  expect(siap.pile).toEqual([b]);
 });
 it('turn time: needs a new forehead pose after the turn is handed over', () => {
   // The time runs out with the phone still on the forehead of the one who has to pass it on.

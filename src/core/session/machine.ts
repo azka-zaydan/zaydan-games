@@ -265,7 +265,7 @@ function inJawaban(state: SessionState, event: PhaseEvent): StepResult {
 
 function startCountdown(state: SessionState, now: number): StepResult {
   return {
-    state: { ...state, phase: { name: 'hitung', endsAt: now + HITUNG_MS }, handover: false, cued: HITUNG_MS / 1000 },
+    state: { ...state, phase: { name: 'hitung', endsAt: now + HITUNG_MS }, cued: HITUNG_MS / 1000 },
     effects: [{ type: 'cue', cue: 'tick' }],
   };
 }
@@ -277,24 +277,26 @@ function announce(state: SessionState, remainingMs: number): StepResult {
 }
 
 function showCard(state: SessionState, now: number): SessionState {
-  const { resume } = state;
-  const posedThisCard = isPosed(state);
+  const { config, turnLeftMs, resume } = state;
+  // The hand-over lasts until here, since a page hidden during the countdown goes back to the ready screen.
+  const shown = { handover: false, posedThisCard: isPosed(state) };
   if (resume !== null) {
     const endsAt = resume.remainingMs === null ? null : now + resume.remainingMs;
-    return enter(state, { name: 'kartu', since: now, endsAt }, { resume: null, posedThisCard });
+    return enter(state, { name: 'kartu', since: now, endsAt }, { ...shown, resume: null });
   }
   const drawn = drawFor(state.pile, currentPlayer(state));
   // Every way here has already checked that this player can receive a card.
   if (drawn === null) return enter(state, { name: 'rekap' });
-  const phase: Phase = { name: 'kartu', since: now, endsAt: newCardEnd(state, now) };
-  return enter(state, phase, { current: drawn.card, pile: drawn.rest, posedThisCard });
+  const cardMs = newCardMs(config, turnLeftMs);
+  const endsAt = cardMs === null ? null : now + cardMs;
+  return enter(state, { name: 'kartu', since: now, endsAt }, { ...shown, current: drawn.card, pile: drawn.rest });
 }
 
-// A card ends with its own timer or with the turn, whichever comes first.
-function newCardEnd({ config, turnLeftMs }: SessionState, now: number): number | null {
+/** How long a new card lasts: its own timer or what the turn has left, whichever is shorter. Null: no limit. */
+export function newCardMs(config: SessionConfig, turnLeftMs: number | null): number | null {
   const cardMs = config.secondsPerCard === null ? null : config.secondsPerCard * 1000;
   const limits = [cardMs, turnLeftMs].filter((ms) => ms !== null);
-  return limits.length === 0 ? null : now + Math.min(...limits);
+  return limits.length === 0 ? null : Math.min(...limits);
 }
 
 // Only a card on the screen takes time off the turn, so it is counted when the card leaves.

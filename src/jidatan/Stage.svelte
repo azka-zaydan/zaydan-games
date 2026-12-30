@@ -167,7 +167,7 @@
           {t(`play.rule.${rule}`)}
         {:else if phase.name === 'kartu' && session.current !== null}
           {t(`style.${session.current.style}`)}
-        {:else if phase.name === 'jawaban' && (lastOutcome === 'benar' || lastOutcome === 'waktu-abis')}
+        {:else if phase.name === 'jawaban' && lastOutcome !== undefined}
           {t(`play.jawaban.${lastOutcome}`)}
         {/if}
       </p>

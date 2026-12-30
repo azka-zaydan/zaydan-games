@@ -104,6 +104,19 @@ test('lewat does not refill the time', async ({ page }) => {
   await expect(page.getByText('klik layar atau pencet enter, terus giliran Budi', { exact: true })).toBeVisible();
 });
 
+test('lewat at the end of a turn is named on the answer', async ({ page }) => {
+  await startNamedSession(page, NAMES);
+  await stage(page).click();
+  const shown = await passCountdown(page);
+  await page.clock.runFor(57_000);
+  await button(page, 'lewat').click();
+  await page.clock.runFor(KILAS);
+  await expectPhase(page, 'jawaban');
+  await expect(card(page)).toHaveText(shown);
+  await expect(page.getByText('lewat', { exact: true })).toBeVisible();
+  await expect(page.getByText('klik layar atau pencet enter, terus giliran Budi', { exact: true })).toBeVisible();
+});
+
 // From `siap` to the answer, with the card guessed.
 async function guessCard(page: Page): Promise<string> {
   await stage(page).click();

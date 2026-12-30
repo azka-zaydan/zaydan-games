@@ -181,6 +181,7 @@ export const id = {
   'play.jeda.tap': 'tap buat lanjut',
   'play.jeda.click': 'klik layar atau pencet enter buat lanjut',
   'play.jawaban.benar': 'ketebak',
+  'play.jawaban.lewat': 'lewat',
   'play.jawaban.waktu-abis': 'waktu abis',
   'play.jawaban.tap': 'tap layar buat kartu berikutnya',
   'play.jawaban.tap.named': 'tap layar, terus oper ke {name}',

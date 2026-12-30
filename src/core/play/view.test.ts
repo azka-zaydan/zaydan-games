@@ -60,6 +60,21 @@ describe('timerFraction', () => {
     expect(timerFraction(kartu({ ...base, secondsPerCard: null, turnSeconds: 60 }), 34_000)).toBe(0.5);
   });
 
+  it('starts full on a fresh card when the turn is shorter than the card', () => {
+    const fresh = kartu({ ...base, secondsPerCard: 120, turnSeconds: 60 });
+    expect(timerFraction(fresh, 4000)).toBe(1);
+    expect(timerFraction(fresh, 34_000)).toBe(0.5);
+  });
+
+  it('starts partly filled on a later card of the same turn', () => {
+    const second = run(
+      kartu({ ...base, secondsPerCard: 120, turnSeconds: 60, jeda: false }),
+      { type: 'benar', now: 19_000, source: 'button' },
+      tick(20_000),
+    );
+    expect(timerFraction(second, 20_000)).toBe(0.75);
+  });
+
   it('is null without a timer', () => {
     expect(timerFraction(kartu({ ...base, secondsPerCard: null }), 4000)).toBeNull();
   });
