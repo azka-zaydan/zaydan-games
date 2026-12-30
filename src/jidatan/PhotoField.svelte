@@ -1,13 +1,15 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { randomId } from '../core/deck/random';
-  import type { CardMedia } from '../core/deck/types';
+  import type { CardMedia, GifProvider } from '../core/deck/types';
+  import type { Clip } from '../core/media/gif';
   import type { Credit } from '../core/media/types';
   import type { Candidate } from '../core/media/wiki';
   import { importPhoto, type PhotoError } from '../device/photo';
   import { isAndroid } from '../device/platform';
   import { t } from '../i18n';
   import { browserWiki } from './devices';
+  import GifSearch from './GifSearch.svelte';
   import MediaCredit from './MediaCredit.svelte';
   import type { Pictures } from './pictures';
   import Thumbnail from './Thumbnail.svelte';
@@ -24,10 +26,13 @@
   }
 
   type Problem = PhotoError | 'save' | 'download';
+  type Search = 'wiki' | 'gif';
   type Kept = { ok: true; media: CardMedia } | { ok: false; reason: Problem };
 
   // The editor cannot be left while a picture is being prepared, so a download that hangs has to end.
   const DOWNLOAD_MS = 30_000;
+
+  const GIF_SEARCHES: readonly GifProvider[] = ['klipy']; // where GIFs can be searched for
 
   const { media, text, pictures, idPrefix, onchange, onbusy }: Props = $props();
 
@@ -36,19 +41,20 @@
 
   let busy = $state(false); // a picture is being prepared
   let error = $state<Problem | null>(null);
-  let searching = $state(false); // the search is open
+  let searching = $state<Search | null>(null); // the search that is open
 
   let galleryInput: HTMLInputElement;
   let cameraInput = $state<HTMLInputElement>();
   let galleryButton: HTMLButtonElement;
   let searchButton = $state<HTMLButtonElement>();
+  let gifButton = $state<HTMLButtonElement>();
   let searchPanel = $state<HTMLElement>();
   let busyLine: HTMLElement;
 
   /** For when what is on the screen belongs to a card that is done. */
   export function reset(): void {
     error = null;
-    searching = false;
+    searching = null;
   }
 
   // Has to happen inside the tap itself. Emptied first, or picking the same file again would not be noticed.
@@ -113,19 +119,28 @@
     return file ? keep(file, 'wiki', into, candidate.credit) : { ok: false, reason: 'download' };
   }
 
-  async function openSearch(): Promise<void> {
-    searching = true;
+  async function chooseGif(clip: Clip): Promise<void> {
+    pictures.gifs?.keep(clip);
+    error = null;
+    onchange({ kind: 'gif', provider: clip.provider, id: clip.id });
+    await closeSearch();
+  }
+
+  /** In the place of the other search when that one is open. */
+  async function openSearch(search: Search): Promise<void> {
+    searching = search;
     await tick();
-    document.getElementById(`${idPrefix}-wiki-query`)?.focus();
+    document.getElementById(`${idPrefix}-${search}-query`)?.focus();
   }
 
   async function closeSearch(): Promise<void> {
     // Someone who went on typing elsewhere during a download stays there. Not every browser focuses a tapped button.
     const at = document.activeElement;
     const leaves = at === document.body || (searchPanel?.contains(at) ?? false);
-    searching = false;
+    const opener = searching === 'gif' ? gifButton : searchButton;
+    searching = null;
     await tick();
-    if (leaves) searchButton?.focus();
+    if (leaves) opener?.focus();
   }
 
   function remove(): void {
@@ -171,12 +186,27 @@
       aria-describedby={error === null ? undefined : `${idPrefix}-photo-error`}
       class={QUIET}
       bind:this={searchButton}
-      onclick={openSearch}
+      onclick={() => openSearch('wiki')}
     >
       {t('editor.photo.search')}
     </button>
+    {#if pictures.gifs}
+      <button
+        id="{idPrefix}-gif-search"
+        type="button"
+        disabled={busy}
+        aria-describedby={error === null ? undefined : `${idPrefix}-photo-error`}
+        class={QUIET}
+        bind:this={gifButton}
+        onclick={() => openSearch('gif')}
+      >
+        {t('editor.gif.search')}
+      </button>
+    {/if}
     {#if media}
-      <button type="button" disabled={busy} class={QUIET} onclick={remove}>{t('editor.photo.remove')}</button>
+      <button type="button" disabled={busy} class={QUIET} onclick={remove}>
+        {t(media.kind === 'gif' ? 'editor.gif.remove' : 'editor.photo.remove')}
+      </button>
     {/if}
   </div>
   <MediaCredit {media} {pictures} />
@@ -184,10 +214,22 @@
   {#if camera}
     <input bind:this={cameraInput} type="file" accept="image/*" capture="environment" hidden onchange={take} />
   {/if}
-  {#if searching}
+  {#if searching === 'wiki'}
     <div bind:this={searchPanel}>
       <WikiSearch {idPrefix} {text} {busy} onpick={choose} onclose={closeSearch} />
     </div>
+  {:else if searching === 'gif' && pictures.gifs}
+    <!-- Closed off while a photo is being prepared, which would take the place of a GIF picked meanwhile. -->
+    <fieldset role="presentation" disabled={busy} class="min-w-0" bind:this={searchPanel}>
+      <GifSearch
+        {idPrefix}
+        {text}
+        gifs={pictures.gifs}
+        providers={GIF_SEARCHES}
+        onpick={chooseGif}
+        onclose={closeSearch}
+      />
+    </fieldset>
   {/if}
   <!-- The live region stays in the page so that filling it gets announced. -->
   <p bind:this={busyLine} role="status" tabindex="-1" class="font-mono text-sm">
