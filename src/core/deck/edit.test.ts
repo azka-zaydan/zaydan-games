@@ -12,11 +12,12 @@ import {
   removeCard,
   renameDeck,
   restyleDeck,
+  setCardMedia,
   uniqueName,
   type CardError,
   type DeckEdit,
 } from './edit';
-import type { Card, Deck } from './types';
+import type { Card, CardMedia, Deck } from './types';
 import { DECK_NAME_MAX, textLength } from './validate';
 
 const deckOf = (...cards: Card[]): Deck => deepFreeze({ ...newDeck('deck:a', 'Main', 'jelasin', 10), cards });
@@ -58,6 +59,7 @@ describe('every edit that changes something', () => {
     ['renameDeck', () => done(renameDeck(deck, 'Lain', 20))],
     ['restyleDeck', () => restyleDeck(deck, 'peragain', 20)],
     ['copyCards', () => copyCards(deck, source, () => 'n', 20)],
+    ['setCardMedia', () => setCardMedia(deck, '1', { kind: 'photo', mediaId: 'm' }, 20)],
   ])('sets updatedAt and leaves createdAt: %s', (_, edit) => {
     expect(edit()).toMatchObject({ createdAt: 10, updatedAt: 20 });
   });
@@ -97,6 +99,12 @@ describe('addCard', () => {
     for (const author of ['', '  ', '\u00AD']) {
       expect(done(addCard(deckOf(), { id: '1', text: 'satu', author }, 20)).cards[0]).toStrictEqual({ id: '1', text: 'satu' });
     }
+  });
+  it('keeps the media', () => {
+    const media = { kind: 'wiki', mediaId: 'm' } as const;
+    expect(done(addCard(deckOf(), { id: '1', text: 'satu', media }, 20)).cards).toStrictEqual([
+      { id: '1', text: 'satu', media },
+    ]);
   });
   it('refuses a duplicate only for the same text key and the same author', () => {
     let deck = deckOf({ id: '1', text: 'Es Teh' });
@@ -155,6 +163,38 @@ describe('removeCard', () => {
   });
 });
 
+describe('setCardMedia', () => {
+  const media: CardMedia = { kind: 'photo', mediaId: 'm' };
+  const deck = deckOf({ id: '1', text: 'satu' }, { id: '2', text: 'dua', author: 'Ani', media });
+
+  it('puts the picture on that card only', () => {
+    expect(setCardMedia(deck, '1', media, 20)).toStrictEqual({
+      ...deck,
+      updatedAt: 20,
+      cards: [{ id: '1', text: 'satu', media }, deck.cards[1]],
+    });
+  });
+  it('takes the picture off with null', () => {
+    expect(setCardMedia(deck, '2', null, 20).cards[1]).toStrictEqual({ id: '2', text: 'dua', author: 'Ani' });
+  });
+  it.each<CardMedia>([
+    { kind: 'wiki', mediaId: 'm' },
+    { kind: 'photo', mediaId: 'n' },
+    { kind: 'preset', file: 'a/b.webp' },
+    { kind: 'gif', provider: 'giphy', id: 'm' },
+  ])('replaces the picture with a $kind one', (next) => {
+    expect(setCardMedia(deck, '2', next, 20).cards[1]?.media).toEqual(next);
+  });
+  it('returns the same deck for an unknown card', () => {
+    expect(setCardMedia(deck, 'x', media, 20)).toBe(deck);
+    expect(setCardMedia(deck, 'x', null, 20)).toBe(deck);
+  });
+  it('returns the same deck for the media the card already has', () => {
+    expect(setCardMedia(deck, '2', { kind: 'photo', mediaId: 'm' }, 20)).toBe(deck);
+    expect(setCardMedia(deck, '1', null, 20)).toBe(deck);
+  });
+});
+
 describe('renameDeck', () => {
   it('stores the name normalized', () => {
     expect(done(renameDeck(deckOf(), ' Nama \n Baru ', 20)).name).toBe('Nama Baru');
@@ -190,6 +230,15 @@ describe('copyCards', () => {
         { id: 'n3', text: 'tiga' },
       ],
     });
+  });
+  it('keeps preset media', () => {
+    const media = { kind: 'preset', file: 'jajan-mulu/rendang.webp' } as const;
+    const source = preset({ id: 'p1', text: 'satu', media });
+    expect(copyCards(deckOf(), source, newIds(), 20).cards).toStrictEqual([{ id: 'n1', text: 'satu', media }]);
+  });
+  it.each(['photo', 'wiki'] as const)('drops %s media, so a copy shares no stored picture', (kind) => {
+    const source = deckOf({ id: '1', text: 'satu', media: { kind, mediaId: 'm' } });
+    expect(copyCards(deckOf(), source, newIds(), 20).cards).toStrictEqual([{ id: 'n1', text: 'satu' }]);
   });
   it('drops the authors and keeps the media', () => {
     const media = { kind: 'gif', provider: 'klipy', id: 'g' } as const;

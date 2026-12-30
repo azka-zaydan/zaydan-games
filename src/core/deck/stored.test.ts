@@ -24,6 +24,17 @@ describe('sanitizeDeck', () => {
     expect(result).not.toBe(deck);
     expect(result?.cards[0]).not.toBe(deck.cards[0]);
   });
+  it('gives back a deck stored without any media as it was', () => {
+    const deck = deepFreeze({
+      ...base,
+      style: 'peragain',
+      cards: [
+        { id: '1', text: 'satu', author: 'Ani' },
+        { id: '2', text: 'dua' },
+      ],
+    });
+    expect(sanitizeDeck(deck)).toStrictEqual(deck);
+  });
   it('holds only the known fields', () => {
     expect(read({ evil: 1, cards: [{ id: '1', text: 'satu', evil: 1 }] })).toStrictEqual({
       ...base,
@@ -84,6 +95,7 @@ describe('sanitizeDeck', () => {
   it.each([
     { kind: 'photo', mediaId: 'm' },
     { kind: 'wiki', mediaId: 'm' },
+    { kind: 'preset', file: 'jajan-mulu/rendang.webp' },
     { kind: 'gif', provider: 'klipy', id: 'g' },
     { kind: 'gif', provider: 'giphy', id: 'g' },
   ])('keeps media of the shape $kind $provider', (media) => {
@@ -98,6 +110,11 @@ describe('sanitizeDeck', () => {
     ['a field of the wrong type', { kind: 'wiki', mediaId: 1 }],
     ['a gif without a string id', { kind: 'gif', provider: 'klipy', id: 1 }],
     ['an extra field', { kind: 'photo', mediaId: 'm', evil: 1 }],
+    ['a preset file outside its folder', { kind: 'preset', file: '../rendang.webp' }],
+    ['a preset file that is a link', { kind: 'preset', file: 'https://x/a.webp' }],
+    ['a preset without a file', { kind: 'preset', mediaId: 'm' }],
+    ['a preset file that is not a string', { kind: 'preset', file: ['a/b.webp'] }],
+    ['a preset with an extra field', { kind: 'preset', file: 'a/b.webp', evil: 1 }],
   ])('drops media that is %s and keeps the card', (_, media) => {
     expect(cardsOf([{ id: '1', text: 'satu', media }])).toStrictEqual([{ id: '1', text: 'satu' }]);
   });

@@ -1,4 +1,5 @@
-import type { Card, Deck, PlayStyle } from './types';
+import { isStored } from '../media/refs';
+import type { Card, CardMedia, Deck, PlayStyle } from './types';
 import { DECK_NAME_MAX, checkCardText, checkDeckName, isBlank, normalizeText, textKey, textLength } from './validate';
 
 export const DECK_CARDS_MAX = 300;
@@ -19,14 +20,19 @@ export function newDeck(id: string, name: string, style: PlayStyle, now: number)
 
 export function addCard(
   deck: Deck,
-  card: { id: string; text: string; author?: string },
+  card: { id: string; text: string; author?: string; media?: CardMedia },
   now: number,
 ): DeckEdit<CardError> {
   if (deck.cards.length >= DECK_CARDS_MAX) return { ok: false, reason: 'full' };
   const checked = checkCardText(card.text);
   if (!checked.ok) return checked;
   const author = normalizeText(card.author ?? '');
-  const added: Card = { id: card.id, text: checked.text, ...(isBlank(author) ? {} : { author }) };
+  const added: Card = {
+    id: card.id,
+    text: checked.text,
+    ...(isBlank(author) ? {} : { author }),
+    ...(card.media ? { media: card.media } : {}),
+  };
   if (isDuplicate(deck.cards, added)) return { ok: false, reason: 'duplicate' };
   return { ok: true, deck: { ...deck, cards: [...deck.cards, added], updatedAt: now } };
 }
@@ -41,6 +47,15 @@ export function changeCard(deck: Deck, cardId: string, text: string, now: number
   const others = deck.cards.filter((c) => c !== card);
   if (isDuplicate(others, changed)) return { ok: false, reason: 'duplicate' };
   return { ok: true, deck: { ...deck, cards: deck.cards.map((c) => (c === card ? changed : c)), updatedAt: now } };
+}
+
+/** Puts `media` on the card, or takes its picture off with null. The same deck when nothing changes. */
+export function setCardMedia(deck: Deck, cardId: string, media: CardMedia | null, now: number): Deck {
+  const card = deck.cards.find((c) => c.id === cardId);
+  if (!card || mediaKey(card.media) === mediaKey(media ?? undefined)) return deck;
+  const { media: _, ...bare } = card;
+  const changed: Card = media ? { ...bare, media } : bare;
+  return { ...deck, cards: deck.cards.map((c) => (c === card ? changed : c)), updatedAt: now };
 }
 
 export function removeCard(deck: Deck, cardId: string, now: number): Deck {
@@ -59,10 +74,15 @@ export function restyleDeck(deck: Deck, style: PlayStyle, now: number): Deck {
   return style === deck.style ? deck : { ...deck, style, updatedAt: now };
 }
 
-/** Replaces the cards and the play style of `deck` with those of `source`, each card under a new id and without an author. */
+/**
+ * Replaces the cards and the play style of `deck` with those of `source`, each card under a new id and without an author.
+ * A stored picture stays behind: two decks must not share one.
+ */
 export function copyCards(deck: Deck, source: Deck, newId: () => string, now: number): Deck {
   if (deck.cards.length === 0 && source.cards.length === 0 && deck.style === source.style) return deck;
-  const cards = source.cards.map(({ text, media }): Card => ({ id: newId(), text, ...(media ? { media } : {}) }));
+  const cards = source.cards.map(
+    ({ text, media }): Card => ({ id: newId(), text, ...(media && !isStored(media) ? { media } : {}) }),
+  );
   return { ...deck, style: source.style, cards, updatedAt: now };
 }
 
@@ -82,6 +102,20 @@ function fit(name: string, suffix: string): string {
   const room = DECK_NAME_MAX - textLength(suffix);
   const base = textLength(name) > room ? [...name].slice(0, room).join('').trimEnd() : name;
   return base + suffix;
+}
+
+/** Equal for two media that show the same picture. */
+function mediaKey(media: CardMedia | undefined): string {
+  if (!media) return '';
+  switch (media.kind) {
+    case 'photo':
+    case 'wiki':
+      return `${media.kind}:${media.mediaId}`;
+    case 'preset':
+      return `${media.kind}:${media.file}`;
+    case 'gif':
+      return `${media.kind}:${media.provider}:${media.id}`;
+  }
 }
 
 /** The same text by the same author; two authors may each write it. */

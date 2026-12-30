@@ -5,6 +5,7 @@ export type GifProvider = 'klipy' | 'giphy';
 export type CardMedia =
   | { kind: 'photo'; mediaId: string }
   | { kind: 'wiki'; mediaId: string }
+  | { kind: 'preset'; file: string } // a path under /preset-img/, e.g. "jajan-mulu/rendang.webp"
   | { kind: 'gif'; provider: GifProvider; id: string };
 
 export interface Card {

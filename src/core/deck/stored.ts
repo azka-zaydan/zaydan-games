@@ -1,3 +1,4 @@
+import { PRESET_FILE } from '../media/refs';
 import { DECK_CARDS_MAX, PRESET_PREFIX } from './edit';
 import type { Card, CardMedia, Deck } from './types';
 import { checkCardText, checkDeckName, isBlank, normalizeText } from './validate';
@@ -45,9 +46,10 @@ function sanitizeCards(values: readonly unknown[]): Card[] {
 /** A copy of `value` when it has exactly the fields of one media kind. */
 function sanitizeMedia(value: unknown): CardMedia | null {
   if (!isObject(value)) return null;
-  const { kind, mediaId, provider, id } = value;
+  const { kind, mediaId, file, provider, id } = value;
   const fields = Object.keys(value).length;
   if ((kind === 'photo' || kind === 'wiki') && typeof mediaId === 'string' && fields === 2) return { kind, mediaId };
+  if (kind === 'preset' && typeof file === 'string' && PRESET_FILE.test(file) && fields === 2) return { kind, file };
   if (kind === 'gif' && (provider === 'klipy' || provider === 'giphy') && typeof id === 'string' && fields === 3) {
     return { kind, provider, id };
   }
