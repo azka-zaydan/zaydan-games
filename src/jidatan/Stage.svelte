@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { untrack } from 'svelte';
   import { pileStyle } from '../core/deck/pile';
   import type { PlayState } from '../core/play/controller';
   import { keyAction, type PlayAction } from '../core/play/keys';
@@ -18,13 +18,15 @@
   import { currentPlayer, hasNext } from '../core/session/machine';
   import { hasCoarsePointer, hasFinePointer, isIOS, onPortrait } from '../device/platform';
   import { t } from '../i18n';
-  import { createClipPlayer, type ClipOutcome, type ClipPlayer } from './clip-player';
+  import type { ClipOutcome, ClipPlayer } from './clip-player';
   import { onVisibility } from './devices';
   import { fitText } from './fit-text';
 
   interface Props {
     play: PlayState;
     visual: Visual | null; // what is on the card in play besides its text, once it is known
+    video: HTMLVideoElement; // outlives the stage, which only has it on loan
+    clipPlayer: ClipPlayer; // plays in `video`
     access: SensorAccess;
     now: number;
     startedAt: number;
@@ -32,7 +34,7 @@
     onact: (action: PlayAction, source: 'button' | 'key') => void;
   }
 
-  let { play, visual, access, now, startedAt, flip = $bindable(), onact }: Props = $props();
+  let { play, visual, video, clipPlayer, access, now, startedAt, flip = $bindable(), onact }: Props = $props();
 
   const finePointer = hasFinePointer();
   const coarsePointer = hasCoarsePointer();
@@ -83,12 +85,10 @@
   // `kilas` still has the card, and shows nothing of it.
   const onCard = $derived(phase.name === 'kartu' || phase.name === 'jawaban');
   const gif = $derived(onCard && visual?.kind === 'clip' ? visual : null);
-  let video: HTMLVideoElement;
-  let clipPlayer: ClipPlayer;
-  let refused = $state(false); // no video starts here any more
+  let refused = $state(untrack(() => clipPlayer.refused)); // no video starts here any more
   let unplayable = $state<string | null>(null); // the clip that turned out not to run
   const clip = $derived(gif?.moving && !refused && gif.clip.video !== unplayable ? gif.clip.video : null);
-  let running = $state<string | null>(null); // the clip that runs
+  let running = $state<string | null>(null); // the clip that ran last on this card
   // Until then the text has all the room, as with an image.
   const clipRuns = $derived(clip !== null && running === clip);
   const picture = $derived.by(() => {
@@ -101,7 +101,8 @@
   let loaded = $state<string | null>(null); // the picture whose image has loaded
   // Until then the text has all the room: a picture that never comes must not move it.
   const pictureLoaded = $derived(shownPicture !== null && loaded === shownPicture);
-  const beside = $derived(clipRuns || pictureLoaded);
+  // Text that made way for a clip stays put while an image takes the place of that clip.
+  const beside = $derived(clipRuns || pictureLoaded || (running !== null && shownPicture !== null));
   // The next image has to load by itself, even when it shows the same picture.
   const forgetLoaded = () => () => {
     loaded = null;
@@ -128,8 +129,17 @@
   const next = $derived(nextPlayer(session));
   const lastOutcome = $derived(session.results.at(-1)?.outcome);
 
-  onMount(() => {
-    clipPlayer = createClipPlayer(video);
+  function borrowVideo(place: HTMLElement): () => void {
+    const home = video.parentNode;
+    place.append(video);
+    return () => home?.append(video);
+  }
+
+  $effect(() => {
+    if (gif === null) return;
+    return () => {
+      running = null;
+    };
   });
 
   $effect(() => {
@@ -143,13 +153,17 @@
       else unplayable = url;
       refused = clipPlayer.refused;
     };
+    const onBroken = () => {
+      unplayable = url;
+    };
     void follow(clipPlayer.show(url));
+    video.addEventListener('error', onBroken); // also once it runs
     const unsubscribe = onVisibility((visible) => {
       if (visible) void follow(clipPlayer.resume());
     });
     return () => {
       current = false;
-      running = null;
+      video.removeEventListener('error', onBroken);
       unsubscribe();
       clipPlayer.stop();
     };
@@ -258,24 +272,17 @@
       {/if}
     </div>
 
-    <!-- One for the whole session, whatever is on the stage: a new one, or one that was not displayed, might not be
-      allowed to play. It lies over the left column of the card's row, and outside the live region. -->
-    <video
-      bind:this={video}
-      muted
-      playsinline
-      loop
-      preload="auto"
-      disableremoteplayback
-      disablepictureinpicture
-      aria-hidden="true"
+    <!-- The video lies over the left column of the card's row, and outside the live region. While it is not shown it is
+      still displayed, since it might not be allowed to play otherwise. -->
+    <div
+      {@attach borrowVideo}
       class={[
         'pointer-events-none absolute top-0 left-0 col-start-1 col-end-2 row-start-2 row-end-3',
-        'h-[calc(100%-1.5em)] w-[calc(50%-1.5cqw)] object-contain',
+        'h-[calc(100%-1.5em)] w-[calc(50%-1.5cqw)] *:size-full *:object-contain',
         SMALL,
         !clipRuns && 'opacity-0',
       ]}
-    ></video>
+    ></div>
 
     <!-- One live region for the whole session: what is put in it is read out. -->
     <div
@@ -343,7 +350,8 @@
             />
           {/if}
           {#if gif !== null && beside}
-            <p class={['col-start-1 row-start-1 self-end font-mono text-muted', SOURCE]}>
+            <!-- Not read out after every card: the recap names the provider. -->
+            <p aria-hidden="true" class={['col-start-1 row-start-1 self-end font-mono text-muted', SOURCE]}>
               {t(`gif.provider.${gif.clip.provider}`)}
             </p>
           {/if}

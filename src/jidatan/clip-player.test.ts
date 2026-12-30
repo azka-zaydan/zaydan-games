@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createClipPlayer, type ClipVideo } from './clip-player';
+import { createClipPlayer, START_MS, type ClipVideo } from './clip-player';
 
 const A = 'https://static.klipy.com/a.mp4';
 const B = 'https://static.klipy.com/b.mp4';
@@ -39,7 +39,17 @@ function setup() {
       calls.push('pause');
     },
   };
-  return { video, calls, plays, player: createClipPlayer(video) };
+  const timers = new Set<() => void>();
+  const player = createClipPlayer(video, (ms, run) => {
+    expect(ms).toBe(START_MS);
+    timers.add(run);
+    return () => void timers.delete(run);
+  });
+  /** Lets the time of every start that is still counted run out. */
+  const runOut = () => {
+    for (const run of [...timers]) run();
+  };
+  return { video, calls, plays, timers, runOut, player };
 }
 
 describe('show', () => {
@@ -78,14 +88,45 @@ describe('show', () => {
     expect(await player.show(A)).toBe('failed');
   });
 
-  it('is replaced when the browser interrupts it, and can be resumed', async () => {
-    const { player, plays } = setup();
+  it('fails when the browser interrupts it while nothing took its place', async () => {
+    const { player, plays, video } = setup();
     const shown = player.show(A);
     plays[0].reject(named('AbortError'));
-    expect(await shown).toBe('replaced');
-    const resumed = player.resume();
-    plays[1].resolve();
-    expect(await resumed).toBe('playing');
+    expect(await shown).toBe('failed');
+    expect(player.refused).toBe(false);
+    expect(video.getAttribute('src')).toBeNull();
+  });
+
+  it('fails when it does not run in time, and lets go of the clip', async () => {
+    const { player, calls, plays, runOut } = setup();
+    const shown = player.show(A);
+    calls.length = 0;
+    runOut();
+    expect(await shown).toBe('failed');
+    expect(calls).toEqual(['pause', 'no src', 'load']);
+    plays[0].reject(named('NotAllowedError')); // too late to mean anything
+    await Promise.resolve();
+    expect(player.refused).toBe(false);
+    expect(await player.resume()).toBe('replaced');
+  });
+
+  it.each<[string, (setting: ReturnType<typeof setup>) => void]>([
+    ['runs', ({ plays }) => plays[0].resolve()],
+    ['fails', ({ plays }) => plays[0].reject(named('NotSupportedError'))],
+    ['is stopped', ({ player }) => player.stop()],
+  ])('is no longer timed once it %s', async (_, end) => {
+    const setting = setup();
+    const shown = setting.player.show(A);
+    end(setting);
+    await shown;
+    expect(setting.timers.size).toBe(0);
+  });
+
+  it('times a newer one on its own', () => {
+    const { player, timers } = setup();
+    void player.show(A);
+    void player.show(B);
+    expect(timers.size).toBe(1);
   });
 
   it.each<[string, (play: Play) => void]>([

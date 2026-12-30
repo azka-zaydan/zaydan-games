@@ -36,7 +36,7 @@ export interface Gifs {
   keep(clip: Clip): void;
   /**
    * Looks up those of `refs` not known yet, together with what other calls in the same tick want: one request per
-   * provider and per GIF_LOOKUP_MAX IDs. Never rejects.
+   * provider and per GIF_LOOKUP_MAX IDs. A provider whose lookup just failed is left alone for a while. Never rejects.
    */
   resolve(refs: readonly GifRef[]): Promise<void>;
   /** The clip, looked up when not known yet; null when the provider does not have it or cannot be asked now. */
@@ -52,10 +52,13 @@ const REQUEST: RequestInit = { credentials: 'omit' };
 
 // How long a provider is left alone once it has said that there were too many requests.
 const PAUSE_MS = 60_000;
+// How long it gets no lookup after one that failed: every card of a round would send its own.
+const LOOKUP_PAUSE_MS = 30_000;
 
 export function createGifs(deps: GifDeps): Gifs {
   const providers = GIF_PROVIDERS.filter((provider) => deps.keys[provider].trim() !== '');
   const pausedUntil = new Map<GifProvider, number>(); // by the clock of `deps.now`
+  const lookupsPausedUntil = new Map<GifProvider, number>(); // by the same clock; searches go on
   const known = new Map<string, Clip | null>(); // by `gifKey`; null for one its provider does not have
   const unsent = new Map<string, GifRef>(); // to be looked up at the end of this tick, by `gifKey`
   let sending: Promise<void> | null = null; // done once `unsent` is on its way
@@ -96,13 +99,23 @@ export function createGifs(deps: GifDeps): Gifs {
     return { ok: true, ...answer.value };
   }
 
-  async function lookUp(provider: GifProvider, refs: readonly GifRef[]): Promise<void> {
+  async function askForIds(provider: GifProvider, refs: readonly GifRef[]): Promise<Answer<Clip[]>> {
+    if (deps.now() < (lookupsPausedUntil.get(provider) ?? -Infinity)) return { ok: false, reason: 'failed' };
     const url = gifLookupUrl(
       provider,
       deps.keys[provider],
       refs.map(({ id }) => id),
     );
     const answer = await ask(provider, url, (reply) => parseGifLookup(provider, reply));
+    // A page that went offline on the way says nothing about the provider, and a limit has its own pause.
+    if (!answer.ok && answer.reason === 'failed' && deps.online()) {
+      lookupsPausedUntil.set(provider, deps.now() + LOOKUP_PAUSE_MS);
+    }
+    return answer;
+  }
+
+  async function lookUp(provider: GifProvider, refs: readonly GifRef[]): Promise<void> {
+    const answer = await askForIds(provider, refs);
     if (answer.ok) answer.value.forEach(keep);
     for (const key of refs.map(gifKey)) {
       lookups.delete(key);

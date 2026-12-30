@@ -1,9 +1,14 @@
 // Plays the clips of GIF cards, one after another in one video element. A phone lets a video start by itself only
 // after it was played inside a tap once, and that holds for the element, not for the page.
 
+export const START_MS = 3000; // how long a clip has to start before it counts as failed
+
+/** Runs `run` once after `ms`, unless the returned function is called before. */
+export type After = (ms: number, run: () => void) => () => void;
+
 /**
  * What came of a play: 'refused' when the browser does not let the video start without a tap, 'failed' when this clip
- * cannot be played, 'replaced' when something else took its place first.
+ * cannot be played or does not start in time, 'replaced' when something else took its place first.
  */
 export type ClipOutcome = 'playing' | 'refused' | 'failed' | 'replaced';
 
@@ -35,7 +40,7 @@ export interface ClipPlayer {
   readonly refused: boolean;
 }
 
-export function createClipPlayer(video: ClipVideo): ClipPlayer {
+export function createClipPlayer(video: ClipVideo, after: After): ClipPlayer {
   let wanted = false; // a clip should be running
   let refused = false;
   let replace = () => {}; // ends the latest start, unless it has come to its own end
@@ -45,24 +50,30 @@ export function createClipPlayer(video: ClipVideo): ClipPlayer {
     await video.play();
   }
 
+  function letGo(): void {
+    wanted = false;
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+  }
+
   function start(): Promise<ClipOutcome> {
     replace();
     return new Promise((resolve) => {
-      let isLatest = true;
-      replace = () => {
-        isLatest = false;
-        resolve('replaced');
+      let isOpen = true;
+      const settle = (outcome: ClipOutcome) => {
+        if (!isOpen) return;
+        isOpen = false;
+        stopTimer();
+        if (outcome === 'refused') refused = true;
+        if (outcome === 'refused' || outcome === 'failed') letGo();
+        resolve(outcome);
       };
+      const stopTimer = after(START_MS, () => settle('failed'));
+      replace = () => settle('replaced');
       play().then(
-        () => resolve('playing'),
-        (error: unknown) => {
-          if (!isLatest) return;
-          const outcome = outcomeOf(error);
-          if (outcome === 'refused') refused = true;
-          // A clip that was only interrupted can be resumed.
-          if (outcome !== 'replaced') wanted = false;
-          resolve(outcome);
-        },
+        () => settle('playing'),
+        (error: unknown) => settle(isRefusal(error) ? 'refused' : 'failed'),
       );
     });
   }
@@ -83,11 +94,8 @@ export function createClipPlayer(video: ClipVideo): ClipPlayer {
     },
 
     stop() {
-      wanted = false;
       replace();
-      video.pause();
-      video.removeAttribute('src');
-      video.load();
+      letGo();
     },
 
     async resume() {
@@ -102,8 +110,6 @@ export function createClipPlayer(video: ClipVideo): ClipPlayer {
   };
 }
 
-function outcomeOf(error: unknown): Exclude<ClipOutcome, 'playing'> {
-  const name = error instanceof Error ? error.name : '';
-  if (name === 'NotAllowedError') return 'refused';
-  return name === 'AbortError' ? 'replaced' : 'failed';
+function isRefusal(error: unknown): boolean {
+  return error instanceof Error && error.name === 'NotAllowedError';
 }

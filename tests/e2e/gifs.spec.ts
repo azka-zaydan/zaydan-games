@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { type BrowserContext, type Locator, type Page, type Request, type Route, expect } from '@playwright/test';
+import { landscapeAngles } from '../../src/core/tilt/synthetic';
 import { DB_NAME, STORES } from '../../src/data/db';
 import klipyItems from './fixtures/klipy-items.json' with { type: 'json' };
 import klipySearch from './fixtures/klipy-search.json' with { type: 'json' };
@@ -58,10 +59,16 @@ function resultsOn(page: number) {
 
 const nothingFound = { ...klipySearch, data: { ...klipySearch.data, data: [], has_next: false } };
 
+/** More GIFs than were recorded, each with addresses of its own. */
+const MANY: typeof klipySearch.data.data = Array.from({ length: 8 }, (_, i) => ({
+  ...JSON.parse(JSON.stringify(klipySearch.data.data[0]).replace(/\.(mp4|webp|jpg)"/g, `-${i}.$1"`)),
+  id: 1000 + i,
+}));
+
 function answerItems(route: Route, items: Klipy['items'], ids: string): Promise<void> {
   if (items === 'found') return reply(route, klipyItems);
   if (items === 'error') return route.fulfill({ status: 500, headers: withCors('text/plain'), body: 'rusak' });
-  const asked = klipySearch.data.data.filter(({ id }) => items === 'asked' && ids.split(',').includes(`${id}`));
+  const asked = [...klipySearch.data.data, ...MANY].filter(({ id }) => items === 'asked' && ids.split(',').includes(`${id}`));
   return reply(route, { result: true, data: { data: asked } });
 }
 
@@ -627,20 +634,23 @@ test.describe('during a round', () => {
   const DECK = 'campuran';
   const NOW = new Date('2026-01-01T10:00:00').getTime();
   /** What the recorded results say about each GIF, in their order. */
-  const gifs = klipySearch.data.data.map(({ id, file }) => ({
+  const describeGif = ({ id, file }: (typeof MANY)[number]) => ({
     media: { kind: 'gif', provider: 'klipy', id: `${id}` },
     video: file.md.mp4.url,
     image: file.md.webp.url,
     still: file.md.jpg.url,
-  }));
+  });
+  const gifs = klipySearch.data.data.map(describeGif);
   const [ORANGE, BLEH, HAPPY] = gifs;
   type Gif = (typeof gifs)[number];
   type Cards = Record<string, Gif | null>; // by the text of the card; null for one without media
 
   const TWO: Cards = { kucing: ORANGE, oren: BLEH };
+  const EIGHT: Cards = Object.fromEntries(MANY.map((item, i) => [`kartu ${i}`, describeGif(item)]));
   const PHONE = { viewport: { width: 844, height: 292 }, hasTouch: true, isMobile: true };
 
   const video = (page: Page) => stage(page).locator('video');
+  const place = (page: Page) => video(page).locator('..'); // what the stage shows and hides
   const image = (page: Page) => stage(page).locator('img');
   const source = (page: Page) => stage(page).getByText('KLIPY', { exact: true });
 
@@ -712,7 +722,7 @@ test.describe('during a round', () => {
     });
 
   async function expectPlaying(page: Page, gif: Gif) {
-    await expect(video(page)).toHaveCSS('opacity', '1');
+    await expect(place(page)).toHaveCSS('opacity', '1');
     await expect(video(page)).toHaveAttribute('src', gif.video);
     await expect.poll(async () => (await stateOf(video(page))).paused).toBe(false);
     const { currentTime } = await stateOf(video(page));
@@ -744,7 +754,7 @@ test.describe('during a round', () => {
   /** The text has all the room, and nothing is beside it. */
   async function expectTextOnly(page: Page) {
     await expect(card(page)).toBeVisible();
-    await expect(video(page)).toHaveCSS('opacity', '0');
+    await expect(place(page)).toHaveCSS('opacity', '0');
     await expect(source(page)).toHaveCount(0);
     expect(await textShare(page)).toBeCloseTo(1);
   }
@@ -766,8 +776,6 @@ test.describe('during a round', () => {
     });
     return asked;
   }
-  const byElement = (requests: readonly Request[]) =>
-    requests.filter((request) => request.resourceType() === 'media').map((request) => request.url());
 
   /** Holds what the stage asks for, by address. The head start of a clip is let through. */
   async function holdVideos(page: Page): Promise<Map<string, Route>> {
@@ -815,7 +823,10 @@ test.describe('during a round', () => {
         await expect(image(page)).toHaveCount(0);
         expect(await card(page).evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
         await expect(video(page)).toHaveAttribute('aria-hidden', 'true');
-        expect(await stage(page).ariaSnapshot()).not.toContain('video');
+        const read = await stage(page).ariaSnapshot();
+        expect(read).toContain(text);
+        expect(read).not.toContain('video');
+        expect(read).not.toContain('KLIPY');
       });
 
       test('the image takes the place of a clip that does not play', async ({ page }) => {
@@ -826,7 +837,7 @@ test.describe('during a round', () => {
         const text = await playFirst(page);
         await expectDrawn(image(page));
         await expect(image(page)).toHaveAttribute('src', gifOf(TWO, text).image);
-        await expect(video(page)).toHaveCSS('opacity', '0');
+        await expect(place(page)).toHaveCSS('opacity', '0');
         await expect(video(page)).not.toHaveAttribute('src');
         await expectBeside(page, image(page));
       });
@@ -847,7 +858,8 @@ test.describe('during a round', () => {
     });
   }
 
-  test('the text keeps its room until the clip runs, and makes way once', async ({ page }) => {
+  /** The share of the room the text takes, on every frame from now on. Call before the page is opened. */
+  async function watchShares(page: Page): Promise<() => Promise<number[]>> {
     await page.addInitScript(() => {
       // From before the clock of the test takes its place.
       const nextFrame = window.requestAnimationFrame.bind(window);
@@ -861,7 +873,12 @@ test.describe('during a round', () => {
       };
       nextFrame(look);
     });
-    const shares = () => page.evaluate(() => Reflect.get(window, 'shares') as number[]);
+    return () => page.evaluate(() => Reflect.get(window, 'shares') as number[]);
+  }
+  const changes = (all: readonly number[]) => all.filter((share, i) => i > 0 && Math.abs(share - all[i - 1]) > 0.01);
+
+  test('the text keeps its room until the clip runs, and makes way once', async ({ page }) => {
+    const shares = await watchShares(page);
     const held = await holdVideos(page);
     await openDeck(page, { kucing: ORANGE });
     await playFirst(page);
@@ -873,8 +890,7 @@ test.describe('during a round', () => {
     await release(held, ORANGE);
     await expectPlaying(page, ORANGE);
     await expect.poll(async () => (await shares()).at(-1)).toBeLessThan(0.5);
-    const all = await shares();
-    expect(all.filter((share, i) => i > 0 && Math.abs(share - all[i - 1]) > 0.01)).toHaveLength(1);
+    expect(changes(await shares())).toHaveLength(1);
   });
 
   test('one lookup serves every session', async ({ page, klipy }) => {
@@ -900,12 +916,12 @@ test.describe('during a round', () => {
     ]);
   });
 
-  test('once the browser refuses to play, later cards go straight to the image', async ({ page }) => {
+  test('once the browser refuses to play, no later clip is asked for', async ({ page }) => {
     const asked = watchVideos(page);
-    await openDeck(page, TWO);
+    await openDeck(page, EIGHT);
     await refusePlays(page, 'NotAllowedError');
-    const first = await playFirst(page);
-    await expect(image(page)).toHaveAttribute('src', gifOf(TWO, first).image);
+    let text = await playFirst(page);
+    await expect(image(page)).toHaveAttribute('src', gifOf(EIGHT, text).image);
     await expectBeside(page, image(page));
     // Every source the video gets from here on.
     await video(page).evaluate((node) => {
@@ -913,13 +929,21 @@ test.describe('during a round', () => {
       Reflect.set(window, 'sources', sources);
       new MutationObserver(() => sources.push(node.getAttribute('src'))).observe(node, { attributeFilter: ['src'] });
     });
-    const before = byElement(asked).length;
-    const second = await nextCard(page);
-    expect(second).not.toBe(first);
-    await expect(image(page)).toHaveAttribute('src', gifOf(TWO, second).image);
-    await expectBeside(page, image(page));
+    const before = asked.length;
+    expect(before).toBeLessThan(8);
+    for (let n = 0; n < 5; n++) {
+      text = await nextCard(page);
+      await expect(image(page)).toHaveAttribute('src', gifOf(EIGHT, text).image);
+      await expectBeside(page, image(page));
+    }
     expect(await page.evaluate(() => Reflect.get(window, 'sources'))).toEqual([]);
-    expect(byElement(asked)).toHaveLength(before);
+    await button(page, 'udahan').click();
+    await button(page, 'main lagi').click();
+    await stage(page).click();
+    text = await passCountdown(page);
+    await expect(image(page)).toHaveAttribute('src', gifOf(EIGHT, text).image);
+    // By fetch or by the video.
+    expect(asked).toHaveLength(before);
   });
 
   const motion = (page: Page) => page.getByRole('checkbox', { name: 'GIF gerak', exact: true });
@@ -988,6 +1012,138 @@ test.describe('during a round', () => {
     errors.length = 0;
   });
 
+  test('a lookup that fails is not sent again for every card', async ({ page, klipy, errors }) => {
+    klipy.items = 'error';
+    await openDeck(page, EIGHT);
+    await openSettings(page);
+    // Without covers the round is over before the provider may be asked again.
+    await page.getByRole('checkbox', { name: 'jeda antar kartu', exact: true }).uncheck();
+    await playFirst(page);
+    for (let n = 1; n < 8; n++) {
+      await answer(page);
+      await expectPhase(page, 'kartu');
+      await expectTextOnly(page);
+    }
+    await answer(page);
+    await expectTotals(page, 8, 0, 0);
+    expect(klipy.lookups).toHaveLength(1);
+    await expectLogged(errors, '500');
+  });
+
+  test('a clip that does not start in time makes way for the image', async ({ page }) => {
+    const held = await holdVideos(page);
+    await openDeck(page, { kucing: ORANGE });
+    await playFirst(page);
+    await expect.poll(() => held.has(ORANGE.video)).toBe(true);
+    await page.clock.runFor(2900);
+    await expectTextOnly(page);
+    await expect(image(page)).toHaveCount(0);
+    await page.clock.runFor(100);
+    await expect(image(page)).toHaveAttribute('src', ORANGE.image);
+    await expectBeside(page, image(page));
+    await expect(video(page)).not.toHaveAttribute('src');
+  });
+
+  test('a clip the browser interrupts makes way for the image', async ({ page }) => {
+    await openDeck(page, { kucing: ORANGE });
+    await refusePlays(page, 'AbortError');
+    await playFirst(page);
+    await expect(image(page)).toHaveAttribute('src', ORANGE.image);
+    await expectBeside(page, image(page));
+  });
+
+  test('a clip that breaks on the way makes way for the image, and the text stays put', async ({ page }) => {
+    const shares = await watchShares(page);
+    let show = () => {};
+    const shown = new Promise<void>((resolve) => (show = resolve));
+    await page.route(ORANGE.image, async (route) => {
+      await shown;
+      await route.fallback();
+    });
+    await openDeck(page, { kucing: ORANGE });
+    await playFirst(page);
+    await expectPlaying(page, ORANGE);
+    await video(page).dispatchEvent('error');
+    await expect(place(page)).toHaveCSS('opacity', '0');
+    await expect(image(page)).toHaveCount(1);
+    const before = (await shares()).length;
+    await expect.poll(async () => (await shares()).length).toBeGreaterThan(before + 10);
+    show();
+    await expectDrawn(image(page));
+    await expectBeside(page, image(page));
+    expect(changes(await shares())).toHaveLength(1);
+  });
+
+  test.describe('where a video plays only after a tap', () => {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript(() => {
+        const later = window.setTimeout.bind(window); // from before the clock of the test takes its place
+        let tapped = false;
+        for (const type of ['click', 'keydown']) {
+          window.addEventListener(
+            type,
+            () => {
+              tapped = true;
+              later(() => (tapped = false), 0);
+            },
+            true,
+          );
+        }
+        const unlocked = new WeakSet<HTMLMediaElement>();
+        const { play, load } = HTMLMediaElement.prototype;
+        HTMLMediaElement.prototype.play = function () {
+          if (tapped) unlocked.add(this);
+          return unlocked.has(this) ? play.call(this) : Promise.reject(new DOMException('no', 'NotAllowedError'));
+        };
+        HTMLMediaElement.prototype.load = function () {
+          if (tapped) unlocked.add(this);
+          load.call(this);
+        };
+      });
+    });
+
+    /** From `siap` to the first card with the phone on the forehead, and nothing touched. */
+    async function poseToCard(page: Page): Promise<string> {
+      await expectPhase(page, 'siap');
+      for (let n = 0; n < 40; n++) {
+        await page.evaluate((angles) => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', angles)), {
+          alpha: 0,
+          ...landscapeAngles(10),
+        });
+        await page.clock.runFor(25);
+      }
+      return passCountdown(page);
+    }
+
+    test('the tap on mulai is enough, and so is the one on main lagi', async ({ page }) => {
+      await openDeck(page, TWO);
+      await goOn(page, 'mulai');
+      await expectPlaying(page, gifOf(TWO, await poseToCard(page)));
+      await button(page, 'udahan').click();
+      await button(page, 'main lagi').click();
+      await expectPlaying(page, gifOf(TWO, await poseToCard(page)));
+    });
+
+    test('main lagi unlocks by itself', async ({ page }) => {
+      await openDeck(page, TWO);
+      await playFirst(page);
+      await button(page, 'udahan').click();
+      await expectTotals(page, 0, 0, 0);
+      const taps = await page.evaluateHandle(() => {
+        const plays: boolean[] = [];
+        const { play } = HTMLMediaElement.prototype;
+        HTMLMediaElement.prototype.play = function () {
+          plays.push(this.hasAttribute('src'));
+          return play.call(this);
+        };
+        return plays;
+      });
+      await button(page, 'main lagi').click();
+      await expectPhase(page, 'siap');
+      expect(await taps.jsonValue()).toEqual([false]);
+    });
+  });
+
   test('offline a GIF card plays as text', async ({ page, context, klipy }) => {
     const asked = watchVideos(page);
     await openDeck(page, TWO);
@@ -1023,7 +1179,7 @@ test.describe('during a round', () => {
     await expectBeside(page, video(page));
   });
 
-  test('one video lasts the whole session, and lets go of each clip', async ({ page }) => {
+  test('one video lasts for every session, and lets go of each clip', async ({ page }) => {
     await openDeck(page, TWO);
     await openSettings(page);
     await answerSwitch(page).check();
@@ -1037,7 +1193,7 @@ test.describe('during a round', () => {
       await expectPhase(page, phase);
       expect(await isSame()).toBe(true);
       await expect.poll(isIdle).toBe(true);
-      await expect(video(page)).toHaveCSS('opacity', '0');
+      await expect(place(page)).toHaveCSS('opacity', '0');
       await expect(video(page)).toHaveCSS('pointer-events', 'none');
       await expect(video(page)).not.toHaveCSS('display', 'none');
     }
@@ -1058,9 +1214,17 @@ test.describe('during a round', () => {
     await stage(page).click();
     await expectTotals(page, 2, 0, 0);
     expect(await isIdle()).toBe(true);
+    expect(await element.evaluate((node) => node.isConnected)).toBe(true);
+
+    await button(page, 'main lagi').click();
+    await expectIdle('siap');
+    await button(page, 'udahan').click();
+    await button(page, 'balik').click();
+    await goOn(page, 'mulai');
+    await expectIdle('siap');
   });
 
-  test('the first tap on the stage unlocks the video before a clip plays', async ({ page }) => {
+  test('taps unlock the video before a clip plays', async ({ page }) => {
     await page.addInitScript(() => {
       const plays: { tapped: boolean; src: string | null; resolved: boolean }[] = [];
       Reflect.set(window, 'plays', plays);
@@ -1086,14 +1250,15 @@ test.describe('during a round', () => {
     const gif = gifOf(TWO, await playFirst(page));
     await expectPlaying(page, gif);
     expect(await page.evaluate(() => Reflect.get(window, 'plays'))).toEqual([
-      { tapped: true, src: null, resolved: false },
+      { tapped: true, src: null, resolved: false }, // mulai
+      { tapped: true, src: null, resolved: false }, // the stage
       { tapped: false, src: gif.video, resolved: true },
     ]);
     // A key press unlocks as well.
     await page.keyboard.press('ArrowDown');
     await page.clock.runFor(KILAS);
     await passCover(page);
-    await expect(video(page)).toHaveCSS('opacity', '1');
+    await expect(place(page)).toHaveCSS('opacity', '1');
     await page.keyboard.press('Escape');
     await expectTotals(page, 1, 0, 0);
   });
@@ -1116,7 +1281,7 @@ test.describe('during a round', () => {
     await comeIntoSight();
     await expect(image(page)).toHaveAttribute('src', ORANGE.image);
     await expectBeside(page, image(page));
-    await expect(video(page)).toHaveCSS('opacity', '0');
+    await expect(place(page)).toHaveCSS('opacity', '0');
   });
 
   test('the recap names the provider only when a GIF came up', async ({ page }) => {

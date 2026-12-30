@@ -33,6 +33,11 @@ export function onVisibility(run: (visible: boolean) => void): () => void {
   return () => document.removeEventListener('visibilitychange', onChange);
 }
 
+export function after(ms: number, run: () => void): () => void {
+  const timer = setTimeout(run, ms);
+  return () => clearTimeout(timer);
+}
+
 export function browserDevices(): Devices {
   return {
     now: () => performance.now(),

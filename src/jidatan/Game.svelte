@@ -20,6 +20,7 @@
     savePlayers,
     saveSettings,
   } from '../data/prefs';
+  import { createClipVideo } from '../device/clip-video';
   import { isIOS, prefersReducedMotion } from '../device/platform';
   import { t } from '../i18n';
   import { PRESETS, presetCredit } from '../presets';
@@ -31,8 +32,9 @@
     promptInstall,
     type InstallOffer,
   } from '../pwa/prompt';
+  import { createClipPlayer } from './clip-player';
   import DeckEditor from './DeckEditor.svelte';
-  import { browserDeckStore, browserDevices, browserGifs, browserMediaStore, browserUrlMaker } from './devices';
+  import { after, browserDeckStore, browserDevices, browserGifs, browserMediaStore, browserUrlMaker } from './devices';
   import Entry from './Entry.svelte';
   import InstallNudge from './InstallNudge.svelte';
   import { createLibrary, type LibraryState } from './library';
@@ -79,6 +81,10 @@
   // The deck the editor was opened on, and whether it was made for that.
   let editing = $state.raw<{ deck: Deck; fresh: boolean } | null>(null);
   const pictures = createPictures(browserMediaStore(), browserUrlMaker(), presetCredit, browserGifs());
+
+  // One for as long as the page is open: a phone lets a video start by itself only after a tap has played that very one.
+  const video = createClipVideo();
+  const clipPlayer = createClipPlayer(video, after);
 
   const cardMedia = $derived(play?.session.current?.media);
   // Kept with the media it belongs to, so that a card never shows the picture of the one before it.
@@ -223,8 +229,8 @@
   }
 
   function askAhead(media: readonly (CardMedia | undefined)[]): void {
-    // One that holds still shows without its video.
-    if (gifsMove()) pictures.ahead(media);
+    // One that holds still shows without its video, and so does each one where no video may start.
+    if (gifsMove() && !clipPlayer.refused) pictures.ahead(media);
   }
 
   /** An action for the main button of a screen. */
@@ -427,8 +433,14 @@
     runtime.close();
   }
 
-  // Must reach the runtime inside the tap itself: browsers only unlock sensors and sound there.
+  function again(which: 'all' | 'unguessed'): void {
+    clipPlayer.unlock();
+    void runtime.again(which);
+  }
+
+  // Must reach the runtime inside the tap itself: browsers only unlock sensors, sound and video there.
   function start(): void {
+    clipPlayer.unlock();
     const session = secretDeck === null ? pickedDecks : [...pickedDecks, secretDeck];
     void runtime.start(session, $state.snapshot(settings), players).then((started) => {
       if (!started) return;
@@ -449,6 +461,12 @@
     void saveLastGame('jidatan');
   }
 </script>
+
+<!-- Where the video is while no stage has it. It stays in the page and is never `display: none`. -->
+<div
+  class="pointer-events-none fixed top-0 left-0 size-px overflow-hidden opacity-0"
+  {@attach (place) => place.append(video)}
+></div>
 
 {#if !loaded}
   <p class="page-gutter pt-12">{t('jidatan.loading')}</p>
@@ -522,7 +540,7 @@
     {keptName}
     failed={own.failed || keepFailed}
     onkeep={() => void keepFromRecap()}
-    onagain={(which) => void runtime.again(which)}
+    onagain={again}
     onnewcards={writeAgain}
     onback={() => runtime.close()}
   />
@@ -530,6 +548,8 @@
   <Stage
     {play}
     {visual}
+    {video}
+    {clipPlayer}
     access={snapshot.access}
     now={snapshot.now}
     startedAt={snapshot.startedAt}

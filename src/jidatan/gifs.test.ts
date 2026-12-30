@@ -149,7 +149,8 @@ describe('search', () => {
     net.answer = answer;
     expect(await gifs.search('klipy', 'x', 1)).toStrictEqual({ ok: false, reason });
     net.answer = good;
-    net.now += 60_000; // past the pause after a limit
+    // Only a limit holds a search back.
+    if (reason === 'limit') net.now += 60_000;
     expect((await gifs.search('klipy', 'x', 1)).ok).toBe(true);
     expect(calls).toHaveLength(2);
   });
@@ -315,14 +316,14 @@ describe('find', () => {
     expect(calls).toHaveLength(1);
   });
 
-  it.each(failures)('gives null after %s, and asks again the next time', async (_, answer) => {
+  it.each(failures)('gives null after %s, and asks again after a while', async (_, answer, reason) => {
     const { gifs, calls, net } = setUp();
     const { answer: good } = net;
     net.answer = answer;
     // The search reply of one failure would do as a lookup, so its status has to be what stops it.
     expect(await gifs.find(klipy(KLIPY_ID))).toBeNull();
     net.answer = good;
-    net.now += 60_000; // past the pause after a limit
+    net.now += reason === 'limit' ? 60_000 : 30_000;
     expect(await gifs.find(klipy(KLIPY_ID))).toStrictEqual(KLIPY_CLIP);
     expect(calls).toHaveLength(2);
   });
@@ -400,6 +401,64 @@ describe('after a limit', () => {
     expect(await gifs.find(giphy('a'))).toMatchObject({ id: 'a' });
     expect((await gifs.search('giphy', 'x', 1)).ok).toBe(true);
     expect(calls).toHaveLength(4);
+  });
+});
+
+describe('after a lookup that failed', () => {
+  const broken = () => json({}, 500);
+
+  it('sends that provider no lookup for 30 seconds', async () => {
+    const { gifs, calls, net } = setUp();
+    const { answer: good } = net;
+    net.answer = () => {
+      net.now += 5000; // the time the answer took
+      return broken();
+    };
+    await gifs.resolve(numbered(30));
+    net.answer = good;
+    net.now += 29_999;
+    for (const ref of numbered(30)) expect(await gifs.find(ref)).toBeNull();
+    expect(calls).toHaveLength(1);
+
+    net.now += 1;
+    await gifs.resolve(numbered(30));
+    expect(await gifs.find(klipy('30'))).toMatchObject({ id: '30' });
+    expect(calls).toHaveLength(2);
+  });
+
+  it('still sends a search, and lookups to the other provider', async () => {
+    const { gifs, calls, net } = setUp();
+    const { answer: good } = net;
+    net.answer = broken;
+    await gifs.find(klipy('1'));
+    net.answer = good;
+    expect((await gifs.search('klipy', 'x', 1)).ok).toBe(true);
+    expect(await gifs.find(klipy(KLIPY_ID))).toStrictEqual(KLIPY_CLIP); // which the search found
+    expect(await gifs.find(giphy('a'))).toMatchObject({ id: 'a' });
+    expect(calls).toHaveLength(3);
+  });
+
+  it.each<[string, (net: ReturnType<typeof setUp>['net']) => void]>([
+    ['the page was offline', () => {}],
+    [
+      'the page went offline on the way',
+      (net) => {
+        net.online = true;
+        net.answer = () => {
+          net.online = false;
+          return throwing();
+        };
+      },
+    ],
+  ])('asks again at once when %s', async (_, prepare) => {
+    const { gifs, net } = setUp();
+    const { answer: good } = net;
+    net.online = false;
+    prepare(net);
+    expect(await gifs.find(klipy('1'))).toBeNull();
+    net.answer = good;
+    net.online = true;
+    expect(await gifs.find(klipy('1'))).toMatchObject({ id: '1' });
   });
 });
 
