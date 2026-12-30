@@ -1,4 +1,5 @@
-import { type Page, expect } from '@playwright/test';
+import { type BrowserContext, type Page, expect } from '@playwright/test';
+import { DB_NAME, STORES } from '../../src/data/db';
 import { PRESETS } from '../../src/presets';
 import {
   button,
@@ -8,6 +9,7 @@ import {
   holdStore,
   makeDeck,
   newCard,
+  openSettings,
   openSetup,
   passCountdown,
   skipNudge,
@@ -117,10 +119,27 @@ test('a card can be changed and removed', async ({ page }) => {
   await expect(rows).toHaveText([/^dua/, /^tiga/]);
 
   await button(page, 'hapus kartu dua').click();
+  await expect(button(page, 'ubah kartu tiga')).toBeFocused();
   await expect(rows).toHaveText([/^tiga/]);
   await expect(cardCount(page, 1)).toBeVisible();
   await button(page, 'tutup').click();
   await expect(rows).toHaveCount(0);
+});
+
+test('removing a card keeps the focus nearby', async ({ page }) => {
+  await openSetup(page);
+  await makeDeck(page, ['satu', 'dua', 'tiga']);
+  await button(page, 'intip').click();
+  await button(page, 'ubah kartu dua').click();
+  await cardField(page).fill('dua lagi');
+  await button(page, 'hapus kartu tiga').click();
+  await expect(cardField(page)).toBeFocused();
+  await expect(cardField(page)).toHaveValue('dua lagi');
+  await button(page, 'batal').click();
+  await button(page, 'hapus kartu satu').click();
+  await expect(button(page, 'ubah kartu dua')).toBeFocused();
+  await button(page, 'hapus kartu dua').click();
+  await expect(newCard(page)).toBeFocused();
 });
 
 test('a refused card says why', async ({ page }) => {
@@ -141,6 +160,59 @@ test('a refused card says why', async ({ page }) => {
     await newCard(page).pressSequentially('a');
     await expect(alert).toHaveCount(0);
   }
+});
+
+test('a full deck takes no more cards', async ({ page }) => {
+  const cards = Array.from({ length: 300 }, (_, i) => ({ id: `c${i}`, text: `kartu ke-${i}` }));
+  const full = { id: 'deck:penuh', name: 'penuh', style: 'jelasin', createdAt: 1, updatedAt: 1, cards };
+  await openSetup(page);
+  await page.evaluate(
+    ({ name, store, deck }) =>
+      new Promise<void>((resolve, reject) => {
+        const opening = indexedDB.open(name);
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const writing = opening.result.transaction(store, 'readwrite');
+          writing.objectStore(store).put(deck);
+          writing.onerror = () => reject(writing.error);
+          writing.oncomplete = () => {
+            opening.result.close();
+            resolve();
+          };
+        };
+      }),
+    { name: DB_NAME, store: STORES.decks, deck: full },
+  );
+  await reload(page);
+  await button(page, 'ubah penuh').click();
+  await newCard(page).fill('satu lagi');
+  await newCard(page).press('Enter');
+  await expect(page.getByRole('alert')).toHaveText('deck ini udah penuh, isinya 300 kartu.');
+  await expect(cardCount(page, 300)).toBeVisible();
+});
+
+test('leaving adds the card that is still being typed', async ({ page }) => {
+  await openSetup(page);
+  await button(page, 'bikin deck').click();
+  await newCard(page).fill('satu');
+  await button(page, 'selesai').click();
+  await expect(ownRows(page)).toContainText('1 kartu');
+  await expect(deckBox(page, TODAY)).toBeChecked();
+
+  await button(page, `ubah ${TODAY}`).click();
+  await newCard(page).fill('dua');
+  await button(page, 'balik').click();
+  await expect(ownRows(page)).toContainText('2 kartu');
+
+  await button(page, `ubah ${TODAY}`).click();
+  await newCard(page).fill('DUA');
+  await button(page, 'selesai').click();
+  await expect(page.getByRole('alert')).toHaveText('kartu itu udah ada.');
+  await expect(newCard(page)).toBeFocused();
+  await expect(newCard(page)).toHaveValue('DUA');
+  await newCard(page).fill('  ');
+  await button(page, 'selesai').click();
+  await expect(ownRows(page)).toContainText('2 kartu');
 });
 
 test('a paste with line breaks is one card', async ({ page, context }) => {
@@ -261,17 +333,77 @@ test('own decks mix with built-in ones', async ({ page }) => {
   await expect(pickedStatus(page)).toHaveText(`2 deck · ${2 + jajanMulu().cards.length} kartu`);
 });
 
-test('decks that load late are still listed', async ({ page, context }) => {
-  await page.goto('/jidatan/');
+// A setup whose decks take longer than it waits for them, with an own deck, a built-in one and a setting stored.
+async function openWithLateDecks(page: Page, context: BrowserContext): Promise<() => Promise<void>> {
+  await page.addInitScript(() => {
+    const read: unknown[] = [];
+    Reflect.set(window, 'read', read);
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (key) {
+      const request = get.call(this, key);
+      request.addEventListener('success', () => read.push(key));
+      return request;
+    };
+  });
+  await openSetup(page);
   await makeDeck(page, ['satu']);
   await button(page, 'selesai').click();
-  await expect.poll(() => stored(page, 'jidatan.decks')).toHaveLength(1);
-  const release = await holdStore(context, 'decks');
-  await reload(page);
+  await deckBox(page, /^Jajan Mulu/).check();
+  await openSettings(page);
+  await page.getByRole('radio', { name: '30 detik', exact: true }).check();
+  await expect.poll(() => stored(page, 'jidatan.decks')).toHaveLength(2);
+  await expect.poll(() => stored(page, 'jidatan.settings')).toMatchObject({ secondsPerCard: 30 });
+
+  const release = await holdStore(context, STORES.decks);
+  await page.reload();
+  // The clock stands still, so the wait only ends once the rest has been read.
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, 'read')))
+    .toEqual(expect.arrayContaining(['jidatan.settings', 'jidatan.decks']));
+  await expect(page.getByText('bentar, lagi dimuat.')).toBeVisible();
+  await page.clock.runFor(1000);
   await expect(page.getByText(NO_OWN_DECK)).toBeVisible();
+  return release;
+}
+
+test('decks that load late hold up nothing else', async ({ page, context }) => {
+  const release = await openWithLateDecks(page, context);
+  await expect(page.locator('summary')).toContainText('30 detik');
+  await expect(deckBox(page, /^Jajan Mulu/)).toBeChecked();
+  await expect(pickedStatus(page)).toHaveText(`1 deck · ${jajanMulu().cards.length} kartu`);
   await release();
   await expect(ownRows(page)).toHaveCount(1);
-  await expect(ownRows(page).getByRole('checkbox')).not.toBeChecked();
+  await expect(deckBox(page, TODAY)).toBeChecked();
+  await expect(pickedStatus(page)).toHaveText(`2 deck · ${1 + jajanMulu().cards.length} kartu`);
+});
+
+test('decks that load late leave newer picks alone', async ({ page, context }) => {
+  const release = await openWithLateDecks(page, context);
+  await deckBox(page, /^Jalanan/).check();
+  await release();
+  await expect(ownRows(page)).toHaveCount(1);
+  await expect(deckBox(page, TODAY)).not.toBeChecked();
+  await expect(deckBox(page, /^Jajan Mulu/)).toBeChecked();
+  await expect(deckBox(page, /^Jalanan/)).toBeChecked();
+});
+
+test('a delete that fails says so on the setup', async ({ page }) => {
+  await page.addInitScript(() => {
+    const remove = IDBObjectStore.prototype.delete;
+    IDBObjectStore.prototype.delete = function (key) {
+      if (this.name === 'decks') throw new DOMException('refused', 'UnknownError');
+      return remove.call(this, key);
+    };
+  });
+  await openSetup(page);
+  await makeDeck(page, ['satu']);
+  await button(page, 'selesai').click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await button(page, `ubah ${TODAY}`).click();
+  await button(page, 'hapus deck').click();
+  await button(page, 'hapus').click();
+  await expect(page.getByText(NO_OWN_DECK)).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText('perubahan terakhir gagal kesimpen di perangkat ini.');
 });
 
 test('saving that fails says so', async ({ page }) => {

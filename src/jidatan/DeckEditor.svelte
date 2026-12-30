@@ -13,7 +13,7 @@
   } from '../core/deck/edit';
   import { randomId } from '../core/deck/random';
   import type { Card, Deck, PlayStyle } from '../core/deck/types';
-  import { CARD_TEXT_MAX, DECK_NAME_MAX } from '../core/deck/validate';
+  import { CARD_TEXT_MAX, DECK_NAME_MAX, isBlank, normalizeText } from '../core/deck/validate';
   import { t } from '../i18n';
   import { PRESETS } from '../presets';
 
@@ -76,13 +76,19 @@
     name = deck.name;
   }
 
-  function add(): void {
+  /** Whether the typed card is in the deck now. */
+  function addDraft(): boolean {
     const added = addCard(deck, { id: randomId(), text: draft }, Date.now());
     draftError = added.ok ? null : added.reason;
     if (added.ok) {
       change(added.deck);
       draft = '';
     }
+    return added.ok;
+  }
+
+  function add(): void {
+    addDraft();
     draftInput.focus();
   }
 
@@ -117,7 +123,8 @@
     const neighbour = newestFirst[at + 1] ?? newestFirst[at - 1];
     change(removeCard(deck, card.id, Date.now()));
     if (neighbour) {
-      void focusOn(`edit-${neighbour.id}`);
+      // The neighbour being changed has its field in the place of its button.
+      void focusOn(neighbour.id === row?.id ? 'row-text' : `edit-${neighbour.id}`);
     } else {
       peeking = false; // so that the next card starts out closed
       draftInput.focus();
@@ -144,6 +151,11 @@
   function close(): void {
     // Not every browser takes the focus off a field when a button is tapped.
     saveName();
+    // A card typed without Enter is not lost: it is added, or the reason why not keeps the editor open.
+    if (!isBlank(normalizeText(draft)) && !addDraft()) {
+      draftInput.focus();
+      return;
+    }
     onclose();
   }
 

@@ -31,6 +31,8 @@
 
   let settings = $state<Settings>({ ...DEFAULT_SETTINGS });
   let picked = $state<string[]>([]);
+  // What was picked the last time; null when it came too late or the player has picked since.
+  let storedPicks: string[] | null = null;
   let loaded = $state(false);
   let flip = $state<Flip>('none');
   let returning = $state(false); // the player has been on another screen than the setup
@@ -68,15 +70,21 @@
     const giveUp = setTimeout(() => {
       loaded = true;
     }, LOAD_MS);
-    // Unlike the others this answer is still of use when it is late.
+    // Settings and picks that are too late are left out: the player may have changed something by now.
+    const settingsLoad = loadSettings().then((stored) => {
+      if (!loaded) settings = stored;
+    });
+    const picksLoad = loadDeckIds().then((ids) => {
+      if (loaded) return;
+      storedPicks = ids;
+      applyStoredPicks();
+    });
+    // Decks and the answer about the message are still of use when they are late.
+    const decksLoad = library.load().then(applyStoredPicks);
     const nudgeLoad = loadNudgeSeen().then((seen) => {
       nudgeSeen = seen;
     });
-    void Promise.all([loadSettings(), loadDeckIds(), library.load(), nudgeLoad]).then(([storedSettings, storedIds]) => {
-      // Too late: the player may have changed something by now. Late decks are still listed, by the library.
-      if (loaded) return;
-      settings = storedSettings;
-      picked = storedIds.filter((id) => isPlayable(id));
+    void Promise.all([settingsLoad, picksLoad, decksLoad, nudgeLoad]).then(() => {
       loaded = true;
     });
     return () => clearTimeout(giveUp);
@@ -92,9 +100,19 @@
     return decks.some((deck) => deck.id === id && deck.cards.length > 0);
   }
 
+  /** Ticks the stored picks whose decks are there: the built-in ones at once, own ones when they have loaded. */
+  function applyStoredPicks(): void {
+    if (storedPicks !== null) picked = storedPicks.filter(isPlayable);
+  }
+
+  function savePicks(): void {
+    storedPicks = null;
+    void saveDeckIds($state.snapshot(picked));
+  }
+
   function pick(ids: string[]): void {
     picked = ids;
-    void saveDeckIds(ids);
+    savePicks();
   }
 
   function unpick(id: string): void {
@@ -168,10 +186,11 @@
 {:else if play === null}
   <Setup
     {decks}
+    failed={own.failed}
     bind:picked
     bind:settings
     {returning}
-    onpick={() => void saveDeckIds($state.snapshot(picked))}
+    onpick={savePicks}
     oncreate={createDeck}
     onedit={(deck) => {
       editing = { deck, fresh: false };

@@ -11,6 +11,7 @@
 
   interface Props {
     decks: readonly Deck[]; // the player's own and the built-in ones
+    failed: boolean; // the latest change to an own deck was not saved
     picked: string[]; // deck ids
     settings: Settings;
     returning: boolean; // the player comes back from another screen
@@ -23,6 +24,7 @@
 
   let {
     decks,
+    failed,
     picked = $bindable(),
     settings = $bindable(),
     returning,
@@ -138,6 +140,9 @@
         </li>
       {/each}
     </ul>
+  {/if}
+  {#if failed}
+    <p role="alert" class="mt-3 text-sm leading-relaxed text-pretty">{t('setup.own.failed')}</p>
   {/if}
   <button
     type="button"

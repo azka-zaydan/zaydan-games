@@ -175,8 +175,13 @@ export async function skipNudge(page: Page) {
         opening.result.createObjectStore(stores.media, { keyPath: 'id' });
       };
       opening.onsuccess = () => {
-        opening.result.transaction(stores.kv, 'readwrite').objectStore(stores.kv).put(true, key);
-        opening.result.close();
+        const db = opening.result;
+        const reading = db.transaction(stores.kv).objectStore(stores.kv).get(key);
+        reading.onsuccess = () => {
+          // Only once: a write would wait for a store that `holdStore` holds, and the page's reads for the write.
+          if (reading.result !== true) db.transaction(stores.kv, 'readwrite').objectStore(stores.kv).put(true, key);
+          db.close();
+        };
       };
     },
     { name: DB_NAME, version: DB_VERSION, stores: STORES, key: KEYS.nudge },

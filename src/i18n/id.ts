@@ -19,6 +19,7 @@ export const id = {
   'setup.decks': 'deck bawaan',
   'setup.decks.own': 'deck lu',
   'setup.own.none': 'belom ada. bikin sendiri, isinya terserah lu.',
+  'setup.own.failed': 'perubahan terakhir gagal kesimpen di perangkat ini.',
   'setup.create': 'bikin deck',
   'setup.edit': 'ubah',
   'setup.edit.label': 'ubah {name}',
