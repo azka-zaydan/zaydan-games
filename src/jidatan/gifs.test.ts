@@ -354,6 +354,45 @@ describe('find', () => {
     expect(calls).toHaveLength(1);
   });
 
+  describe('when GIPHY answers 404', () => {
+    const notFound = () => json({ data: [], meta: { status: 404, msg: 'Not Found', response_id: 'x' } }, 404);
+
+    it('takes the GIF as gone, and goes on asking for others', async () => {
+      const { gifs, calls, net } = setUp();
+      const { answer: good } = net;
+      net.answer = notFound;
+      expect(await gifs.find(giphy('a'))).toBeNull();
+      net.answer = good;
+      expect(await gifs.find(giphy('a'))).toBeNull();
+      expect(calls).toHaveLength(1);
+      expect(await gifs.find(giphy('b'))).toMatchObject({ id: 'b' });
+      net.now += 60_000;
+      expect(await gifs.find(giphy('a'))).toBeNull();
+      expect(calls.map(({ url }) => idsOf(url))).toEqual([['a'], ['b']]);
+    });
+
+    it.each<[string, GifRef, () => Response]>([
+      ['without JSON', giphy('a'), () => new Response('<!doctype html>', { status: 404 })],
+      ['at KLIPY', klipy('1'), notFound],
+    ])('takes one %s as a failure', async (_, ref, answer) => {
+      const { gifs, calls, net } = setUp();
+      const { answer: good } = net;
+      net.answer = answer;
+      expect(await gifs.find(ref)).toBeNull();
+      net.answer = good;
+      expect(await gifs.find(ref)).toBeNull();
+      net.now += 30_000;
+      expect(await gifs.find(ref)).toMatchObject({ id: ref.id });
+      expect(calls).toHaveLength(2);
+    });
+
+    it('takes one to a search as a failure', async () => {
+      const { gifs, net } = setUp();
+      net.answer = notFound;
+      expect(await gifs.search('giphy', 'x', 1)).toStrictEqual({ ok: false, reason: 'failed' });
+    });
+  });
+
   it.each(failures)('gives null after %s, and asks again after a while', async (_, answer, reason) => {
     const { gifs, calls, net } = setUp();
     const { answer: good } = net;

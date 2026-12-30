@@ -73,8 +73,12 @@ export function createGifs(deps: GifDeps): Gifs {
     known.set(gifKey(clip), clip);
   }
 
-  /** What `parse` makes of the reply; it gives null for a reply that is not a success. */
-  async function ask<T>(provider: GifProvider, url: string, parse: (reply: unknown) => T | null): Promise<Answer<T>> {
+  /** What `parse` makes of the reply and its HTTP status; it gives null for a reply that is not a success. */
+  async function ask<T>(
+    provider: GifProvider,
+    url: string,
+    parse: (reply: unknown, status: number) => T | null,
+  ): Promise<Answer<T>> {
     if (!deps.online()) return { ok: false, reason: 'offline' };
     if (!providers.includes(provider)) return { ok: false, reason: 'failed' };
     if (deps.now() < (pausedUntil.get(provider) ?? -Infinity)) return { ok: false, reason: 'limit' };
@@ -84,7 +88,7 @@ export function createGifs(deps: GifDeps): Gifs {
         pausedUntil.set(provider, deps.now() + PAUSE_MS);
         return { ok: false, reason: 'limit' };
       }
-      const value = response.ok ? parse(await response.json()) : null;
+      const value = parse(await response.json(), response.status);
       return value === null ? { ok: false, reason: 'failed' } : { ok: true, value };
     } catch {
       return { ok: false, reason: 'failed' };
@@ -92,7 +96,7 @@ export function createGifs(deps: GifDeps): Gifs {
   }
 
   async function searchAt(provider: GifProvider, url: string): Promise<GifSearch> {
-    const answer = await ask(provider, url, (reply) => parseGifSearch(provider, reply));
+    const answer = await ask(provider, url, (reply, status) => parseGifSearch(provider, reply, status));
     if (!answer.ok) {
       searches.delete(url); // so that a later search asks again
       return answer;
@@ -108,7 +112,7 @@ export function createGifs(deps: GifDeps): Gifs {
       deps.keys[provider],
       refs.map(({ id }) => id),
     );
-    const answer = await ask(provider, url, (reply) => parseGifLookup(provider, reply));
+    const answer = await ask(provider, url, (reply, status) => parseGifLookup(provider, reply, status));
     // A page that went offline on the way says nothing about the provider, and a limit has its own pause.
     if (!answer.ok && answer.reason === 'failed' && deps.online()) {
       lookupsPausedUntil.set(provider, deps.now() + LOOKUP_PAUSE_MS);

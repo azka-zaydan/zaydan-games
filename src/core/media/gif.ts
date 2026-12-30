@@ -104,16 +104,29 @@ export function gifLookupUrl(provider: GifProvider, key: string, ids: readonly s
     : `https://api.giphy.com/v1/gifs?${query({ api_key: key, ids: list })}`;
 }
 
-/** One page of results; null when `reply` is not a successful reply of that provider. */
-export function parseGifSearch(provider: GifProvider, reply: unknown): { clips: Clip[]; more: boolean } | null {
-  const page = readPage(provider, reply);
+/** One page of results; null when `reply`, which came with the HTTP status `status`, is not a successful one of that provider. */
+export function parseGifSearch(
+  provider: GifProvider,
+  reply: unknown,
+  status = 200,
+): { clips: Clip[]; more: boolean } | null {
+  const page = isSuccess(status) ? readPage(provider, reply) : null;
   return page && { clips: readClips(provider, page.items), more: page.more };
 }
 
-/** The GIFs of a lookup; null when `reply` is not a successful reply of that provider. */
-export function parseGifLookup(provider: GifProvider, reply: unknown): Clip[] | null {
-  const page = readPage(provider, reply);
+/** The GIFs of a lookup; null when `reply`, which came with the HTTP status `status`, is not a successful one of that provider. */
+export function parseGifLookup(provider: GifProvider, reply: unknown, status = 200): Clip[] | null {
+  if (provider === 'giphy' && status === 404 && hasNoneOfThem(reply)) return [];
+  const page = isSuccess(status) ? readPage(provider, reply) : null;
   return page && readClips(provider, page.items);
+}
+
+const isSuccess = (status: number) => status >= 200 && status < 300;
+
+/** What GIPHY sends with a 404 when it has none of the IDs. Where it has some, it leaves the others out of a normal reply. */
+function hasNoneOfThem(reply: unknown): boolean {
+  const { data, meta } = objectOf(reply);
+  return Array.isArray(data) && data.length === 0 && objectOf(meta).status === 404;
 }
 
 /** The key is part of the path at KLIPY. */

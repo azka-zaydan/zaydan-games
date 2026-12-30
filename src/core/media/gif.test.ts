@@ -229,6 +229,40 @@ describe('a reply that is not a successful one', () => {
   });
 });
 
+describe('the status of a reply', () => {
+  // As recorded, for a lookup of IDs that GIPHY does not have.
+  const NOT_FOUND = { data: [], meta: { status: 404, msg: 'Not Found', response_id: 'x' } };
+
+  it('is a success at GIPHY when it is a 404 that says none of the IDs is there', () => {
+    expect(parseGifLookup('giphy', NOT_FOUND, 404)).toEqual([]);
+  });
+
+  it.each<[string, unknown, number]>([
+    ['that has data', { ...NOT_FOUND, data: giphyByIds.data }, 404],
+    ['without a list', { meta: NOT_FOUND.meta }, 404],
+    ['whose body has another status', { ...NOT_FOUND, meta: { status: 200 } }, 404],
+    ['without a body to read', null, 404],
+    ['of another shape', { message: 'Not Found' }, 404],
+    ['only in the body, under a status of 200', NOT_FOUND, 200],
+    ['only in the body, under a status of 500', NOT_FOUND, 500],
+  ])('is a failure for a 404 %s', (_, reply, status) => {
+    expect(parseGifLookup('giphy', reply, status)).toBeNull();
+  });
+
+  it('is a failure for that same 404 from KLIPY, and for a search', () => {
+    expect(parseGifLookup('klipy', NOT_FOUND, 404)).toBeNull();
+    expect(parseGifSearch('klipy', NOT_FOUND, 404)).toBeNull();
+    expect(parseGifSearch('giphy', NOT_FOUND, 404)).toBeNull();
+  });
+
+  it.each([404, 429, 500])('is a failure for a good reply under a status of %i', (status) => {
+    expect(parseGifLookup('klipy', klipyItems, status)).toBeNull();
+    expect(parseGifLookup('giphy', giphyByIds, status)).toBeNull();
+    expect(parseGifSearch('klipy', klipySearch, status)).toBeNull();
+    expect(parseGifSearch('giphy', giphySearch, status)).toBeNull();
+  });
+});
+
 describe('a successful reply with odd contents', () => {
   it('has no clips when there is no list', () => {
     for (const reply of [{ result: true }, { result: true, data: null }, klipyReply('x')]) {

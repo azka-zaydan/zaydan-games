@@ -54,6 +54,7 @@ interface Giphy {
   lookups: URL[];
   search: (route: Route) => Promise<void>;
   items: typeof giphyByIds; // what a lookup is answered with
+  gone: string[]; // a lookup of nothing but these is answered with GIPHY's 404
 }
 
 const withCors = (contentType: string) => ({ 'access-control-allow-origin': '*', 'content-type': contentType });
@@ -119,7 +120,10 @@ async function answerProviders(context: BrowserContext, home: string, klipy: Kli
         }
         if (pathname === '/v1/gifs') {
           giphy.lookups.push(url);
-          return reply(route, giphy.items);
+          const ids = searchParams.get('ids')?.split(',') ?? [];
+          if (!ids.every((id) => giphy.gone.includes(id))) return reply(route, giphy.items);
+          const body = { data: [], meta: { status: 404, msg: 'Not Found', response_id: 'x' } };
+          return route.fulfill({ status: 404, headers: withCors('application/json'), body: JSON.stringify(body) });
         }
       }
       if (/^https:\/\/media[0-4]?\.giphy\.com$/.test(origin)) {
@@ -136,7 +140,7 @@ async function answerProviders(context: BrowserContext, home: string, klipy: Kli
 
 const test = base.extend<{ klipy: Klipy; giphy: Giphy }>({
   giphy: async ({}, use) => {
-    await use({ searches: [], lookups: [], search: (route) => reply(route, giphySearch), items: giphyByIds });
+    await use({ searches: [], lookups: [], search: (route) => reply(route, giphySearch), items: giphyByIds, gone: [] });
   },
   // For every test, so that none is stopped for leaving it out.
   klipy: [
@@ -999,9 +1003,16 @@ test.describe('during a round', () => {
   /** From nothing to the setup with one deck of these cards, ticked. No GIF has been looked up by then. */
   async function openDeck(page: Page, cards: Cards) {
     await openSetup(page);
+    await putDeck(page, DECK, cards);
+    await page.reload();
+    await deckBox(page, DECK).check();
+  }
+
+  /** Puts a deck straight into storage. The page reads it on its next load. */
+  async function putDeck(page: Page, name: string, cards: Cards) {
     const deck = {
-      id: 'deck:campuran',
-      name: DECK,
+      id: `deck:${name}`,
+      name,
       style: 'jelasin',
       createdAt: NOW,
       updatedAt: NOW,
@@ -1024,8 +1035,6 @@ test.describe('during a round', () => {
         }),
       { name: DB_NAME, store: STORES.decks, deck },
     );
-    await page.reload();
-    await deckBox(page, DECK).check();
   }
 
   // From the setup, with the deck ticked, to the first card.
@@ -1411,6 +1420,31 @@ test.describe('during a round', () => {
     await expect(page.locator('img')).toHaveCount(0);
     await answer(page);
     await expectTotals(page, 2, 0, 0);
+  });
+
+  test('a GIF that GIPHY answers 404 for plays as text, and holds no later lookup back', async ({ page, giphy, errors }) => {
+    const GONE: Gif = { ...CAT_NO, media: { ...GIPHY_FIRST, id: 'udahGakAda' } };
+    giphy.gone = [GONE.media.id];
+    await openSetup(page);
+    await putDeck(page, 'ilang', { ilang: GONE });
+    await putDeck(page, 'ada', { enggak: CAT_NO });
+    await page.reload();
+    await deckBox(page, 'ilang').check();
+    await playFirst(page);
+    await expectTextOnly(page);
+    await expect(page.locator('img')).toHaveCount(0);
+    await expectLogged(errors, '404'); // by the browser itself
+    await button(page, 'udahan').click();
+    await button(page, 'balik').click();
+
+    await deckBox(page, 'ada').check();
+    let text = await playFirst(page);
+    for (let n = 0; n < 2; n++) {
+      if (n > 0) text = await nextCard(page);
+      if (text === 'enggak') await expectPlaying(page, CAT_NO);
+      else await expectTextOnly(page);
+    }
+    expect(giphy.lookups.map(({ searchParams }) => searchParams.get('ids'))).toEqual([GONE.media.id, CAT_NO.media.id]);
   });
 
   test('a lookup that fails leaves the cards as text', async ({ page, klipy, errors }) => {
