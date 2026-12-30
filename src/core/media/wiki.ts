@@ -10,8 +10,8 @@ export const WIKI_QUERY_MAX = 300;
 /** Licences that allow showing a picture as long as its credit goes with it. */
 export const LICENSE_OK = /^(cc0|public domain|cc by(-sa)? \d\.\d\b)/i;
 
-const IMAGE_HOST = 'https://upload.wikimedia.org/';
-const COMMONS_IMAGES = `${IMAGE_HOST}wikipedia/commons/`; // a wiki's own files, which may not be free, are elsewhere
+const IMAGE_HOSTS = ['https://upload.wikimedia.org/', 'https://thumb.wikimedia.org/'];
+const COMMONS_PATH = 'wikipedia/commons/'; // a wiki's own files, which may not be free, are elsewhere
 
 export interface PageHit {
   index: number;
@@ -61,7 +61,7 @@ function readHit(page: Record<string, unknown>): PageHit | null {
   if (typeof index !== 'number' || typeof title !== 'string' || typeof file !== 'string') return null;
   if (isObject(pageprops) && 'disambiguation' in pageprops) return null;
   const thumb = isObject(thumbnail) ? thumbnail.source : undefined;
-  if (typeof thumb !== 'string' || !thumb.startsWith(COMMONS_IMAGES) || /\.svg$/i.test(file)) return null;
+  if (typeof thumb !== 'string' || !isImageUrl(thumb, COMMONS_PATH) || /\.svg$/i.test(file)) return null;
   return { index, title, description: textOf(description), file, thumb };
 }
 
@@ -99,7 +99,7 @@ function readCandidate(
   toText: (html: string) => string,
 ): Candidate | null {
   const { thumburl: download, mime, sha1, descriptionurl, extmetadata } = info;
-  if (typeof download !== 'string' || !download.startsWith(IMAGE_HOST) || !isPhotoType(mime)) return null;
+  if (typeof download !== 'string' || !isImageUrl(download) || !isPhotoType(mime)) return null;
 
   const metadata = isObject(extmetadata) ? extmetadata : {};
   const valueOf = (name: string): string => {
@@ -124,6 +124,11 @@ function readCandidate(
 
   const { title, description, thumb } = hit;
   return { title, description, thumb, download, credit, sha1: textOf(sha1), restrictions: valueOf('Restrictions') };
+}
+
+/** Whether a picture's address is on one of Wikimedia's image hosts, under `path` there. */
+function isImageUrl(url: string, path = ''): boolean {
+  return IMAGE_HOSTS.some((host) => url.startsWith(host + path));
 }
 
 /** `origin=*` is what lets a page on another site read the reply. */

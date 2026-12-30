@@ -13,6 +13,16 @@ const toText = (html: string) => html.replace(/<script>.*?<\/script>|<[^>]*>/g, 
 const paramsOf = (url: string) => Object.fromEntries(new URL(url).searchParams);
 const JUNK = [null, undefined, 'x', 7, [], {}, { query: null }, { query: {} }, { query: { pages: 'x' } }, { query: { pages: [null, 'x', {}] } }];
 
+/** Starts of addresses that only look like those of the image hosts. */
+const ELSEWHERE = [
+  'https://upload.wikimedia.org.example',
+  'https://thumb.wikimedia.org.example',
+  'https://evil-thumb.wikimedia.org',
+  'https://commons.wikimedia.org',
+  'http://upload.wikimedia.org',
+  'http://thumb.wikimedia.org',
+];
+
 describe('searchUrl', () => {
   it.each(['id', 'en'] as const)('asks the %s wiki', (lang) => {
     const url = new URL(searchUrl(lang, '  rendang '));
@@ -65,6 +75,20 @@ describe('parseSearch', () => {
       },
     ]);
   });
+  const withThumb = (source: string) => ({
+    query: { pages: [{ index: 1, title: 'Rendang', pageimage: 'R.jpg', thumbnail: { source } }] },
+  });
+  it.each(['https://upload.wikimedia.org', 'https://thumb.wikimedia.org'])('keeps a Commons picture on %s', (host) => {
+    const thumb = `${host}/wikipedia/commons/thumb/1/11/R.jpg/330px-R.jpg`;
+    expect(parseSearch(withThumb(thumb)).map((found) => found.thumb)).toEqual([thumb]);
+  });
+  it.each([
+    ...ELSEWHERE.map((start) => `${start}/wikipedia/commons/thumb/1/11/R.jpg`),
+    'https://thumb.wikimedia.org/wikipedia/id/thumb/1/11/R.jpg',
+    'https://upload.wikimedia.org/wikipedia/id/thumb/1/11/R.jpg',
+  ])('drops a picture at %s', (thumb) => {
+    expect(parseSearch(withThumb(thumb))).toEqual([]);
+  });
   it('gives nothing for junk', () => {
     for (const reply of JUNK) expect(parseSearch(reply)).toEqual([]);
   });
@@ -116,7 +140,8 @@ describe('parseInfo', () => {
         title: 'Rendang',
         description: 'masakan daging khas Minangkabau',
         thumb: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/33/Rendang_Padang.jpg/330px-Rendang_Padang.jpg',
-        download: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/33/Rendang_Padang.jpg/960px-Rendang_Padang.jpg',
+        download:
+          'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Rendang_Padang.jpg/960px-Rendang_Padang.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
         credit: {
           title: 'Rendang Padang',
           author: 'Nama Studio',
@@ -160,13 +185,15 @@ describe('parseInfo', () => {
   });
   it.each<[string, Record<string, unknown>]>([
     ['no image to download', { thumburl: undefined }],
-    ['an image on another host', { thumburl: 'https://upload.wikimedia.org.example/a.jpg' }],
-    ['an image over http', { thumburl: 'http://upload.wikimedia.org/a.jpg' }],
+    ...ELSEWHERE.map((start): [string, Record<string, unknown>] => [`an image at ${start}`, { thumburl: `${start}/a.jpg` }]),
     ['a file page that is not https', { descriptionurl: 'javascript:alert(1)' }],
     ['no metadata', { extmetadata: undefined }],
   ])('drops a file with %s', (_, info) => {
     expect(readWith({})).toHaveLength(1);
     expect(readWith(info)).toEqual([]);
+  });
+  it.each(['https://upload.wikimedia.org/a.jpg', 'https://thumb.wikimedia.org/a.jpg'])('keeps a file with an image at %s', (thumburl) => {
+    expect(readWith({ thumburl })[0]?.download).toBe(thumburl);
   });
   it('takes a file that does not say whether it needs attribution as one that does', () => {
     expect(readWith({}, { AttributionRequired: undefined, Artist: '' })).toEqual([]);

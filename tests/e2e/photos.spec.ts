@@ -882,6 +882,7 @@ test.describe('on the stage', () => {
   });
 });
 
+const IMAGE_HOSTS = ['upload.wikimedia.org', 'thumb.wikimedia.org'];
 const LARGE = '/960px-'; // in the address of the picture that is downloaded, and not in that of a thumbnail
 
 /** What stands in for Wikipedia. The answers can be changed during a test. */
@@ -915,6 +916,7 @@ async function answerWiki(context: BrowserContext, home: string, wiki: Wiki, str
         case 'commons.wikimedia.org':
           return reply(route, commons);
         case 'upload.wikimedia.org':
+        case 'thumb.wikimedia.org':
           if (pathname.includes(LARGE)) return wiki.download(route);
           return route.fulfill({ headers: withCors('image/jpeg'), body: thumbnail });
         default:
@@ -997,7 +999,7 @@ wikiTest.describe('a picture from Wikipedia', () => {
     await button(page, 'cari').click();
     await expect(picks(page)).toHaveText(['Rendang', 'Rendang ayam', 'Padang cuisine']);
     await expect(button(page, 'cari')).toBeFocused();
-    expect(wiki.asked.map(({ host }) => host).filter((host) => host !== 'upload.wikimedia.org')).toEqual([
+    expect(wiki.asked.map(({ host }) => host).filter((host) => !IMAGE_HOSTS.includes(host))).toEqual([
       'id.wikipedia.org',
       'commons.wikimedia.org',
       'en.wikipedia.org',
@@ -1011,6 +1013,8 @@ wikiTest.describe('a picture from Wikipedia', () => {
     await expect(button(page, 'cari foto')).toBeFocused();
     await expectDrawn(draftForm(page).locator('img'));
     await expectCredit(draftForm(page));
+    const downloads = wiki.asked.filter(({ pathname }) => pathname.includes(LARGE));
+    expect(downloads.map(({ host }) => host)).toEqual(['thumb.wikimedia.org']);
     const link = await draftForm(page).getByRole('link').boundingBox();
     expect(link?.width).toBeGreaterThanOrEqual(44);
     expect(link?.height).toBeGreaterThanOrEqual(44);
