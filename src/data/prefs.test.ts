@@ -82,6 +82,32 @@ describe('last game', () => {
   });
 });
 
+describe('players', () => {
+  it('round-trips without repeats', async () => {
+    expect(await prefs.savePlayers(['Ani', 'ani', 'Budi'])).toBe(true);
+    expect(await prefs.loadPlayers()).toEqual(['Ani', 'Budi']);
+    expect(await kv.kvGet(prefs.KEYS.players)).toEqual(['Ani', 'Budi']);
+  });
+
+  it('is empty when junk is stored', async () => {
+    await kv.kvSet(prefs.KEYS.players, 'Ani');
+    expect(await prefs.loadPlayers()).toEqual([]);
+  });
+});
+
+describe('install nudge', () => {
+  it('is unseen until it is saved as seen', async () => {
+    expect(await prefs.loadNudgeSeen()).toBe(false);
+    expect(await prefs.saveNudgeSeen()).toBe(true);
+    expect(await prefs.loadNudgeSeen()).toBe(true);
+  });
+
+  it('counts only a stored true', async () => {
+    await kv.kvSet(prefs.KEYS.nudge, 'true');
+    expect(await prefs.loadNudgeSeen()).toBe(false);
+  });
+});
+
 describe('without storage', () => {
   it('loads the defaults and reports every save as failed', async () => {
     vi.stubGlobal('indexedDB', undefined);
@@ -91,5 +117,9 @@ describe('without storage', () => {
     expect(await prefs.saveSettings(custom)).toBe(false);
     expect(await prefs.saveDeckIds(['x'])).toBe(false);
     expect(await prefs.saveLastGame('jidatan')).toBe(false);
+    expect(await prefs.loadPlayers()).toEqual([]);
+    expect(await prefs.loadNudgeSeen()).toBe(false);
+    expect(await prefs.savePlayers(['Ani'])).toBe(false);
+    expect(await prefs.saveNudgeSeen()).toBe(false);
   });
 });
