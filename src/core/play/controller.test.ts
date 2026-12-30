@@ -19,7 +19,7 @@ import {
 const pile = [card('a'), card('b'), card('c')];
 const opts = (over: Partial<PlayOptions> = {}): PlayOptions => ({
   pile,
-  config: { secondsPerCard: 60, jeda: true, jawaban: false, players: [] },
+  config: { secondsPerCard: 60, turnSeconds: null, jeda: true, jawaban: false, players: [] },
   thresholds: THRESHOLDS.normal,
   tiltMeans: 'nunduk-benar',
   now: 0,
@@ -252,7 +252,7 @@ it('named: three players hand the phone on to the recap, and nobody meets their 
     card('n1'),
   ];
   const players = ['Budi', 'Sari', 'Tono'];
-  const config = { secondsPerCard: 60, jeda: true, jawaban: false, players } as const;
+  const config = { secondsPerCard: 60, turnSeconds: null, jeda: true, jawaban: false, players } as const;
   let run = begin({ pile: written, config });
   let now = 0;
   let tilt = 10;
@@ -328,7 +328,7 @@ it('named: three players hand the phone on to the recap, and nobody meets their 
 
 describe('whole sessions', () => {
   it('a whole session by tilt (47.5 Hz, neutral 9.9)', () => {
-    let run = firstCard({ config: { secondsPerCard: 60, jeda: true, jawaban: true, players: [] } });
+    let run = firstCard({ config: { secondsPerCard: 60, turnSeconds: null, jeda: true, jawaban: true, players: [] } });
     expect(current(run)).toBe('a');
     expect(Math.abs(run.state.tilt.neutral - 9.9)).toBeLessThan(0.5);
 
@@ -427,7 +427,7 @@ describe('whole sessions', () => {
   });
 
   it('with the cover off, a tilt back that swings into a nod does not answer the next card', () => {
-    let run = firstCard({ config: { secondsPerCard: 60, jeda: false, jawaban: false, players: [] } });
+    let run = firstCard({ config: { secondsPerCard: 60, turnSeconds: null, jeda: false, jawaban: false, players: [] } });
     run = drive(run, keys([4000, 9.9], [4180, 50], [4400, 50]));
     expect(outcomes(run)).toEqual(['lewat']);
     const flash = phase(run);
@@ -510,7 +510,7 @@ describe('whole sessions', () => {
       optionsFrom({ ...DEFAULT_SETTINGS, ...over }, pile, players, 7);
     expect(from({})).toEqual({
       pile,
-      config: { secondsPerCard: 60, jeda: true, jawaban: false, players: [] },
+      config: { secondsPerCard: 60, turnSeconds: null, jeda: true, jawaban: false, players: [] },
       thresholds: THRESHOLDS.normal,
       tiltMeans: 'nunduk-benar',
       now: 7,
@@ -521,11 +521,13 @@ describe('whole sessions', () => {
     expect(from({ tiltMeans: 'dongak-benar' }).tiltMeans).toBe('dongak-benar');
     expect(from({ secondsPerCard: 120, jeda: false, jawaban: true }).config).toEqual({
       secondsPerCard: 120,
+      turnSeconds: null,
       jeda: false,
       jawaban: true,
       players: [],
     });
     expect(from({ secondsPerCard: null }).config.secondsPerCard).toBeNull();
+    expect(createPlay(from({ turnSeconds: 90 })).session.config.turnSeconds).toBe(90);
   });
 
   it('`optionsFrom` hands over players only when named and there are enough of them', () => {

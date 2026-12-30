@@ -12,7 +12,7 @@ import {
   unseenCount,
 } from './view';
 
-const base: SessionConfig = { secondsPerCard: 60, jeda: true, jawaban: false, players: [] };
+const base: SessionConfig = { secondsPerCard: 60, turnSeconds: null, jeda: true, jawaban: false, players: [] };
 const pile = [card('a'), card('b'), card('c')];
 
 const lanjut = (now: number): SessionEvent => ({ type: 'lanjut', now });
@@ -54,6 +54,10 @@ describe('timerFraction', () => {
     [0, 1],
   ])('at %i is %d', (now, fraction) => {
     expect(timerFraction(kartu(), now)).toBe(fraction);
+  });
+
+  it('is the share of the turn when the card has no timer of its own', () => {
+    expect(timerFraction(kartu({ ...base, secondsPerCard: null, turnSeconds: 60 }), 34_000)).toBe(0.5);
   });
 
   it('is null without a timer', () => {

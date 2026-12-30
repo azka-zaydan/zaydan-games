@@ -27,6 +27,7 @@ import {
   startSession,
   stored,
   test,
+  timerShare,
 } from './play-support';
 
 const NAMES = ['Ani', 'Budi', 'Citra'];
@@ -83,6 +84,24 @@ test('players take turns', async ({ page }) => {
   await button(page, 'balik').click();
   await expect(page.getByRole('heading', { level: 1, name: 'Jidatan' })).toBeFocused();
   await expect(button(page, 'lanjut')).toBeVisible();
+});
+
+test('lewat does not refill the time', async ({ page }) => {
+  await startNamedSession(page, NAMES);
+  await stage(page).click();
+  await passCountdown(page);
+  expect(await timerShare(page)).toBeGreaterThan(0.99);
+  await page.clock.runFor(15_000);
+  await button(page, 'lewat').click();
+  await page.clock.runFor(KILAS);
+  await passCover(page);
+  expect(await timerShare(page)).toBeCloseTo(0.75, 1);
+
+  await page.clock.runFor(45_000);
+  await expect(page.getByText('WAKTU ABIS', { exact: true })).toBeVisible();
+  await page.clock.runFor(KILAS);
+  await expectPhase(page, 'jawaban');
+  await expect(page.getByText('klik layar atau pencet enter, terus giliran Budi', { exact: true })).toBeVisible();
 });
 
 // From `siap` to the answer, with the card guessed.

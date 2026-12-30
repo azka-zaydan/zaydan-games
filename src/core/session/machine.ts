@@ -1,5 +1,5 @@
 import type { PileCard } from '../deck/types';
-import type { SecondsPerCard } from '../settings';
+import type { SecondsPerCard, TurnSeconds } from '../settings';
 import { drawFor, nextTurn } from './deal';
 import type { Outcome, Result } from './results';
 
@@ -7,6 +7,7 @@ export type InputSource = 'tilt' | 'button' | 'key';
 
 export interface SessionConfig {
   secondsPerCard: SecondsPerCard;
+  turnSeconds: TurnSeconds; // counts only without named players
   jeda: boolean;
   jawaban: boolean; // stop on the answer after benar and waktu abis
   players: readonly string[];
@@ -19,6 +20,7 @@ export const JEDA_AFTER_NEUTRAL_MS = 1500;
 export const JEDA_NO_SENSOR_MS = 3000;
 export const JEDA_UPRIGHT_MS = 3000; // upright this long without a break: the holder's posture has changed
 export const LAST_TICKS = 10;
+export const TURN_MIN_MS = 5000; // with less card time than this left, the turn is over
 
 export interface Sense {
   sensor: boolean;
@@ -29,7 +31,7 @@ export interface Sense {
 export type Phase =
   | { name: 'siap'; since: number }
   | { name: 'hitung'; endsAt: number }
-  | { name: 'kartu'; endsAt: number | null }
+  | { name: 'kartu'; since: number; endsAt: number | null }
   | { name: 'kilas'; outcome: Outcome; via: InputSource | 'timer'; endsAt: number }
   | { name: 'jeda'; wait: 'time'; since: number; endsAt: number }
   | {
@@ -50,6 +52,8 @@ export interface SessionState {
   readonly resume: { remainingMs: number | null } | null; // set while `current` is waiting to be shown again
   readonly results: readonly Result[];
   readonly turn: number; // index into config.players; 0 when there are none
+  readonly turnLeftMs: number | null; // card time this turn still has; null without a limit
+  readonly handover: boolean; // without named players: the turn before this one ran out, so the phone changes hands
   readonly sense: Sense;
   readonly calibrated: boolean; // a neutral has been asked for, so the pose has to be near it
   readonly poseSince: number | null; // null while in the pose too, when it has to be taken again
@@ -87,6 +91,8 @@ export function createSession(pile: readonly PileCard[], config: SessionConfig, 
     resume: null,
     results: [],
     turn: turn ?? 0,
+    turnLeftMs: turnBudgetMs(config),
+    handover: false,
     sense: { sensor: false, upright: false, nearNeutral: false },
     calibrated: false,
     poseSince: null,
@@ -121,6 +127,12 @@ export function step(state: SessionState, event: SessionEvent): StepResult {
 
 export function currentPlayer(state: SessionState): string | null {
   return state.config.players[state.turn] ?? null;
+}
+
+/** The card time one turn gets: `secondsPerCard` with named players, `turnSeconds` without. Null: no limit. */
+export function turnBudgetMs(config: SessionConfig): number | null {
+  const seconds = config.players.length > 0 ? config.secondsPerCard : config.turnSeconds;
+  return seconds === null ? null : seconds * 1000;
 }
 
 export function hasNext(state: SessionState): boolean {
@@ -173,19 +185,20 @@ function inKartu(state: SessionState, phase: PhaseOf<'kartu'>, event: PhaseEvent
   switch (event.type) {
     case 'benar':
     case 'lewat':
-      return resolve(state, event.type, event.source, event.now);
+      return resolve(state, phase, event.type, event.source, event.now);
     case 'tick':
       if (phase.endsAt === null) return only(state);
       if (event.now < phase.endsAt) return announce(state, phase.endsAt - event.now);
-      return resolve(state, 'waktu-abis', 'timer', event.now);
+      return resolve(state, phase, 'waktu-abis', 'timer', event.now);
     case 'hidden': {
       if (phase.endsAt !== null && event.now >= phase.endsAt) {
         // The time ran out with no tick to report it yet: the page is hidden during the flash instead.
-        const flash = resolve(state, 'waktu-abis', 'timer', event.now);
+        const flash = resolve(state, phase, 'waktu-abis', 'timer', event.now);
         return { state: step(flash.state, event).state, effects: flash.effects };
       }
       const remainingMs = phase.endsAt === null ? null : phase.endsAt - event.now;
-      return only(toSiap(state, event.now, { ...POSE_FORGOTTEN, resume: { remainingMs } }));
+      const turnLeftMs = turnLeftAfter(state, phase, event.now);
+      return only(toSiap(state, event.now, { ...POSE_FORGOTTEN, turnLeftMs, resume: { remainingMs } }));
     }
     case 'sense':
       return only(state.posedThisCard || !isPosed(state) ? state : { ...state, posedThisCard: true });
@@ -252,7 +265,7 @@ function inJawaban(state: SessionState, event: PhaseEvent): StepResult {
 
 function startCountdown(state: SessionState, now: number): StepResult {
   return {
-    state: { ...state, phase: { name: 'hitung', endsAt: now + HITUNG_MS }, cued: HITUNG_MS / 1000 },
+    state: { ...state, phase: { name: 'hitung', endsAt: now + HITUNG_MS }, handover: false, cued: HITUNG_MS / 1000 },
     effects: [{ type: 'cue', cue: 'tick' }],
   };
 }
@@ -264,27 +277,49 @@ function announce(state: SessionState, remainingMs: number): StepResult {
 }
 
 function showCard(state: SessionState, now: number): SessionState {
-  const { config, resume } = state;
+  const { resume } = state;
   const posedThisCard = isPosed(state);
   if (resume !== null) {
     const endsAt = resume.remainingMs === null ? null : now + resume.remainingMs;
-    return enter(state, { name: 'kartu', endsAt }, { resume: null, posedThisCard });
+    return enter(state, { name: 'kartu', since: now, endsAt }, { resume: null, posedThisCard });
   }
   const drawn = drawFor(state.pile, currentPlayer(state));
   // Every way here has already checked that this player can receive a card.
   if (drawn === null) return enter(state, { name: 'rekap' });
-  const endsAt = config.secondsPerCard === null ? null : now + config.secondsPerCard * 1000;
-  return enter(state, { name: 'kartu', endsAt }, { current: drawn.card, pile: drawn.rest, posedThisCard });
+  const phase: Phase = { name: 'kartu', since: now, endsAt: newCardEnd(state, now) };
+  return enter(state, phase, { current: drawn.card, pile: drawn.rest, posedThisCard });
 }
 
-function resolve(state: SessionState, outcome: Outcome, via: InputSource | 'timer', now: number): StepResult {
+// A card ends with its own timer or with the turn, whichever comes first.
+function newCardEnd({ config, turnLeftMs }: SessionState, now: number): number | null {
+  const cardMs = config.secondsPerCard === null ? null : config.secondsPerCard * 1000;
+  const limits = [cardMs, turnLeftMs].filter((ms) => ms !== null);
+  return limits.length === 0 ? null : now + Math.min(...limits);
+}
+
+// Only a card on the screen takes time off the turn, so it is counted when the card leaves.
+function turnLeftAfter({ turnLeftMs }: SessionState, phase: PhaseOf<'kartu'>, now: number): number | null {
+  return turnLeftMs === null ? null : Math.max(0, turnLeftMs - (now - phase.since));
+}
+
+function isTurnSpent({ turnLeftMs }: SessionState): boolean {
+  return turnLeftMs !== null && turnLeftMs < TURN_MIN_MS;
+}
+
+function resolve(
+  state: SessionState,
+  phase: PhaseOf<'kartu'>,
+  outcome: Outcome,
+  via: InputSource | 'timer',
+  now: number,
+): StepResult {
   if (state.current === null) return only(state); // `kartu` always has a card
   const result: Result = { card: state.current, outcome, player: currentPlayer(state) };
   return {
     state: enter(
       state,
       { name: 'kilas', outcome, via, endsAt: now + KILAS_MS },
-      { results: [...state.results, result] },
+      { results: [...state.results, result], turnLeftMs: turnLeftAfter(state, phase, now) },
     ),
     effects: [{ type: 'cue', cue: outcome }],
   };
@@ -293,9 +328,13 @@ function resolve(state: SessionState, outcome: Outcome, via: InputSource | 'time
 function afterFlash(state: SessionState, flash: PhaseOf<'kilas'>, now: number, pageHidden: boolean): SessionState {
   const { config } = state;
   const isNamed = config.players.length > 0;
-  if (flash.outcome !== 'lewat' && (config.jawaban || isNamed)) return enter(state, { name: 'jawaban' });
+  const isLewat = flash.outcome === 'lewat';
+  const turnEnds = isTurnSpent(state) || (isNamed && !isLewat);
+  // With named players the phone is handed over on the answer, so it shows whenever the turn ends.
+  const showsAnswer = isNamed ? turnEnds : config.jawaban && !isLewat;
+  if (showsAnswer) return enter(state, { name: 'jawaban' });
   // Without named players an empty pile leaves no turn to pass to, so this ends the session.
-  if (drawFor(state.pile, currentPlayer(state)) === null) return passTurn(state, now);
+  if (turnEnds || drawFor(state.pile, currentPlayer(state)) === null) return passTurn(state, now);
   if (pageHidden) return toSiap(state, now, { ...POSE_FORGOTTEN, current: null });
   if (!config.jeda) return showCard(state, now);
   const jeda = startJeda(state, flash.via, now);
@@ -360,9 +399,13 @@ function checkJedaPose(state: SessionState, phase: PhaseOf<'jeda'>, now: number)
 function passTurn(state: SessionState, now: number): SessionState {
   const turn = nextTurn(state.pile, state.config.players, state.turn + 1);
   if (turn === null) return enter(state, { name: 'rekap' });
-  // With named players the phone changes hands, so the previous holder's pose does not count.
-  const pose = state.config.players.length > 0 ? POSE_FORGOTTEN : {};
-  return toSiap(state, now, { ...pose, turn, current: null });
+  const isNamed = state.config.players.length > 0;
+  const handover = !isNamed && isTurnSpent(state);
+  // Without named players this may be only the way from the answer to the next card of the same turn.
+  if (!isNamed && !handover) return toSiap(state, now, { turn, current: null });
+  // The phone changes hands, so the previous holder's pose does not count.
+  const turnLeftMs = turnBudgetMs(state.config);
+  return toSiap(state, now, { ...POSE_FORGOTTEN, turn, turnLeftMs, handover, current: null });
 }
 
 function toSiap(state: SessionState, now: number, changes: Partial<SessionState> = {}): SessionState {

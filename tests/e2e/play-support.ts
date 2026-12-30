@@ -56,6 +56,12 @@ export async function openSettings(page: Page) {
 
 export const answerSwitch = (page: Page) => page.getByRole('checkbox', { name: 'liat jawaban dulu', exact: true });
 
+// The times of the two groups share their names, so a choice is looked up within its group.
+const timeChoice = (page: Page, group: string, name: string) =>
+  page.getByRole('group', { name: group, exact: true }).getByRole('radio', { name, exact: true });
+export const cardTime = (page: Page, name: string) => timeChoice(page, 'waktu per kartu', name);
+export const turnTime = (page: Page, name: string) => timeChoice(page, 'waktu per giliran', name);
+
 // Like `startSession`, with a stop on the answer after benar and waktu abis.
 export async function startSessionWithAnswers(page: Page) {
   await openSetup(page);
@@ -126,6 +132,12 @@ export async function passCover(page: Page): Promise<string> {
   await expectPhase(page, 'jeda');
   await page.clock.runFor(JEDA);
   return readCard(page);
+}
+
+// How much of the width of the stage the bar takes, from 0 to 1.
+export async function timerShare(page: Page): Promise<number> {
+  const [bar, whole] = [await boxOf(page.locator('[data-timer]')), await boxOf(stage(page))];
+  return bar.width / whole.width;
 }
 
 export async function readCard(page: Page): Promise<string> {

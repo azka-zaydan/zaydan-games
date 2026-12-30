@@ -4,10 +4,12 @@ import {
   KILAS,
   button,
   card,
+  cardTime,
   centreOf,
   denySensors,
   expectPhase,
   expectTotals,
+  openSettings,
   openSetup,
   passCountdown,
   passCover,
@@ -17,6 +19,8 @@ import {
   startSession,
   startSessionWithAnswers,
   test,
+  timerShare,
+  turnTime,
 } from './play-support';
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true });
@@ -160,6 +164,44 @@ test('time runs out', async ({ page }) => {
   await page.clock.runFor(KILAS);
   await expect(page.getByText('siap-siap')).toBeVisible();
   expect(await passCover(page)).not.toBe(a);
+});
+
+test('a turn whose time ran out goes to someone else', async ({ page }) => {
+  await openSetup(page);
+  await openSettings(page);
+  await cardTime(page, '30 detik').check();
+  await turnTime(page, '60 detik').check();
+  await pickAndStart(page);
+  const handover = page.getByText('ganti orang', { exact: true });
+  await expect(handover).toHaveCount(0);
+  await stage(page).click();
+  await passCountdown(page);
+  await page.clock.runFor(30_000 + KILAS);
+  await passCover(page);
+  await page.clock.runFor(30_000 + KILAS);
+  await expectPhase(page, 'siap');
+  await expect(handover).toBeVisible();
+  await expect(heading(page, 'taro di jidat')).toBeVisible();
+
+  await stage(page).click();
+  await passCountdown(page);
+  expect(await timerShare(page)).toBeGreaterThan(0.99);
+});
+
+test('without a time per turn nobody is told to hand over', async ({ page }) => {
+  await startSessionWithAnswers(page);
+  for (let round = 0; round < 3; round++) {
+    await expectPhase(page, 'siap');
+    await expect(page.getByText('taro di jidat')).toBeVisible();
+    await expect(page.getByText('ganti orang', { exact: true })).toHaveCount(0);
+    await stage(page).click();
+    await passCountdown(page);
+    await page.clock.runFor(60_000 + KILAS);
+    await expectPhase(page, 'jawaban');
+    await stage(page).click();
+  }
+  await expectPhase(page, 'siap');
+  await expect(page.getByText('ganti orang', { exact: true })).toHaveCount(0);
 });
 
 test('liat jawaban dulu stops on the answer and a tap anywhere goes on', async ({ page }) => {

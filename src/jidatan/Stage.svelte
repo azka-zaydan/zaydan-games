@@ -75,9 +75,13 @@
   const cardText = $derived(session.current?.text ?? '');
   const flashWord = $derived(phase.name === 'kilas' ? t(`play.flash.${phase.outcome}`) : '');
   const player = $derived(currentPlayer(session));
-  const turnText = $derived(player === null ? '' : t('play.siap.turn', { name: player }));
+  // Who takes the phone now: the player by name, or anyone else once a turn without names ran out.
+  const turnText = $derived.by(() => {
+    if (player !== null) return t('play.siap.turn', { name: player });
+    return session.handover ? t('play.siap.handover') : null;
+  });
   // The line about the turn and the long note about denied sensors leave little room between the others.
-  const siapGap = $derived(player !== null && note === 'denied' ? 'mt-[2cqh]' : 'mt-[4cqh]');
+  const siapGap = $derived(turnText !== null && note === 'denied' ? 'mt-[2cqh]' : 'mt-[4cqh]');
   const hasMore = $derived(hasNext(session));
   const next = $derived(nextPlayer(session));
   const lastOutcome = $derived(session.results.at(-1)?.outcome);
@@ -182,13 +186,13 @@
       ]}
     >
       {#if phase.name === 'siap'}
-        {#if player !== null}
+        {#if turnText !== null}
           <!-- As large as the name allows. The note about denied sensors takes several lines on a short stage. -->
           <div class={['flex w-full shrink-0 items-center', note === 'denied' ? 'h-[17cqh]' : 'h-[24cqh]']}>
             <p {@attach fitText(turnText)} class={FITTED}>{turnText}</p>
           </div>
         {/if}
-        <h1 class={player === null ? TITLE : TITLE_UNDER_TURN}>{t('play.siap.title')}</h1>
+        <h1 class={turnText === null ? TITLE : TITLE_UNDER_TURN}>{t('play.siap.title')}</h1>
         <!-- A note says how to answer as well, and a short stage has no room for both. -->
         {#if note !== null}
           <p class={[siapGap, 'max-w-[64ch] text-balance text-muted', SMALL]}>

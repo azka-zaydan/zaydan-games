@@ -51,10 +51,10 @@ export function optionsFrom(
   players: readonly string[],
   now: number,
 ): PlayOptions {
-  const { secondsPerCard, jeda, jawaban, named, sensitivity, tiltMeans } = settings;
+  const { secondsPerCard, turnSeconds, jeda, jawaban, named, sensitivity, tiltMeans } = settings;
   return {
     pile,
-    config: { secondsPerCard, jeda, jawaban, players: named && enoughPlayers(players) ? players : [] },
+    config: { secondsPerCard, turnSeconds, jeda, jawaban, players: named && enoughPlayers(players) ? players : [] },
     thresholds: sensitivity === 'mati' ? null : THRESHOLDS[sensitivity],
     tiltMeans,
     now,

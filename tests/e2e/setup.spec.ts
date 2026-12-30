@@ -8,6 +8,7 @@ import {
   expectPhase,
   goOn,
   holdStore,
+  namedSwitch,
   newCard,
   openNewDeck,
   openSettings,
@@ -17,6 +18,7 @@ import {
   stage,
   stored,
   test,
+  turnTime,
 } from './play-support';
 
 const DEFAULTS = '60 detik · tilt normal';
@@ -94,6 +96,39 @@ test('liat jawaban dulu is off until it is switched on, and is remembered', asyn
   await expect(summary(page)).toContainText('60 detik · liat jawaban · tilt normal');
   await openSettings(page);
   await expect(answerSwitch(page)).toBeChecked();
+});
+
+test('waktu per giliran is bebas until it is chosen, and is remembered', async ({ page }) => {
+  await page.goto('/jidatan/');
+  await openSettings(page);
+  await expect(turnTime(page, 'bebas')).toBeChecked();
+  await expect(summary(page)).not.toContainText('giliran');
+  await turnTime(page, '60 detik').check();
+  await expect(summary(page)).toContainText('60 detik · giliran 60 detik · tilt normal');
+  await expect.poll(() => stored(page, 'jidatan.settings')).toMatchObject({ turnSeconds: 60, secondsPerCard: 60 });
+
+  await page.reload();
+  await expect(summary(page)).toContainText('60 detik · giliran 60 detik · tilt normal');
+  await openSettings(page);
+  await expect(turnTime(page, '60 detik')).toBeChecked();
+});
+
+test('waktu per giliran says that names set it aside', async ({ page }) => {
+  await page.goto('/jidatan/');
+  await openSettings(page);
+  await turnTime(page, '60 detik').check();
+  const group = page.getByRole('group', { name: 'waktu per giliran', exact: true });
+  const help = 'yang kehitung cuma waktu pas kartunya keliatan. kalo abis, HP dioper ke yang lain.';
+  const withNames =
+    'kalo pake nama, satu giliran selalu sepanjang waktu per kartu. lewat ganti kartu, tapi waktunya jalan terus.';
+  await expect(group).toHaveAccessibleDescription(help);
+  await expect(page.getByText(withNames, { exact: true })).toHaveCount(0);
+
+  await namedSwitch(page).check();
+  await expect(page.getByText(withNames, { exact: true })).toBeVisible();
+  await expect(group).toHaveAccessibleDescription(`${help} ${withNames}`);
+  await expect(summary(page)).toContainText('60 detik · pake nama · tilt normal');
+  await expect(summary(page)).not.toContainText('giliran');
 });
 
 test('tilt off says so', async ({ page }) => {

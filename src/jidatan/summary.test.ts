@@ -25,6 +25,13 @@ describe('settingsSummary', () => {
     expect(settingsSummary(DEFAULT_SETTINGS)).not.toContain('liat jawaban');
   });
 
+  it('names the time per turn only when there is one and nobody is named', () => {
+    const turns = { ...DEFAULT_SETTINGS, turnSeconds: 90 } as const;
+    expect(settingsSummary({ ...turns, jeda: false })).toBe('60 detik · giliran 90 detik · tanpa jeda · tilt normal');
+    expect(settingsSummary({ ...turns, named: true })).toBe('60 detik · pake nama · tilt normal');
+    expect(settingsSummary({ ...turns, turnSeconds: null })).toBe('60 detik · tilt normal');
+  });
+
   it('names the players only when they are on', () => {
     expect(settingsSummary({ ...DEFAULT_SETTINGS, named: true })).toBe('60 detik · pake nama · tilt normal');
     expect(settingsSummary(DEFAULT_SETTINGS)).not.toContain('pake nama');

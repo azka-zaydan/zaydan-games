@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { SecondsPerCard, Settings, TiltMeans, TiltSetting } from '../core/settings';
+  import type { SecondsPerCard, Settings, TiltMeans, TiltSetting, TurnSeconds } from '../core/settings';
   import { canVibrate } from '../device/haptics';
   import { isAndroid } from '../device/platform';
   import { t } from '../i18n';
@@ -12,10 +12,11 @@
 
   let { settings = $bindable(), onchange }: Props = $props();
 
-  type ChoiceKey = 'secondsPerCard' | 'sensitivity' | 'tiltMeans';
+  type ChoiceKey = 'secondsPerCard' | 'turnSeconds' | 'sensitivity' | 'tiltMeans';
   type SwitchKey = 'jeda' | 'jawaban' | 'named' | 'fullscreen' | 'sound' | 'vibrate';
 
   const SECONDS: readonly SecondsPerCard[] = [30, 60, 90, 120, null];
+  const TURN_SECONDS: readonly TurnSeconds[] = [null, 60, 90, 120];
   const SENSITIVITIES: readonly TiltSetting[] = ['sensitif', 'normal', 'kalem', 'mati'];
   const TILT_MEANS: readonly TiltMeans[] = ['nunduk-benar', 'dongak-benar'];
 
@@ -107,6 +108,21 @@
           )}
         {/each}
       </div>
+    </fieldset>
+  </div>
+
+  <div class="border-t border-hairline py-4">
+    <fieldset class="min-w-0" aria-describedby="turnSeconds-help">
+      <legend class="font-mono text-sm text-muted">{t('settings.turn')}</legend>
+      <div class="mt-1 grid grid-cols-2 gap-x-6 sm:flex sm:flex-wrap">
+        {#each TURN_SECONDS as n (n)}
+          {@render choice('turnSeconds', n, n === null ? t('settings.turn.none') : t('settings.seconds.value', { n }))}
+        {/each}
+      </div>
+      {@render helpLines(
+        'turnSeconds-help',
+        settings.named ? [t('settings.turn.help'), t('settings.turn.named')] : [t('settings.turn.help')],
+      )}
     </fieldset>
   </div>
 

@@ -1,12 +1,14 @@
 import type { Sensitivity } from './tilt/trigger';
 
 export type SecondsPerCard = 30 | 60 | 90 | 120 | null; // null: no timer
+export type TurnSeconds = 60 | 90 | 120 | null; // null: a turn lasts as long as the holder likes
 export type TiltMeans = 'nunduk-benar' | 'dongak-benar';
 export type TiltSetting = Sensitivity | 'mati'; // 'mati': tilt never resolves a card, buttons only
 export type CardsEach = 0 | 3 | 4 | 5; // secret cards each player writes; 0: nobody writes
 
 export interface Settings {
   secondsPerCard: SecondsPerCard;
+  turnSeconds: TurnSeconds;
   jeda: boolean;
   jawaban: boolean;
   named: boolean;
@@ -20,6 +22,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   secondsPerCard: 60,
+  turnSeconds: null,
   jeda: true,
   jawaban: false,
   named: false,
@@ -41,6 +44,7 @@ const flag = oneOf(true, false);
 
 const ALLOWED: { [K in keyof Settings]: Guard<Settings[K]> } = {
   secondsPerCard: oneOf<SecondsPerCard>(30, 60, 90, 120, null),
+  turnSeconds: oneOf<TurnSeconds>(60, 90, 120, null),
   jeda: flag,
   jawaban: flag,
   named: flag,

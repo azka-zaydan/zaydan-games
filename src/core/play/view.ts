@@ -1,5 +1,5 @@
 import { nextTurn } from '../session/deal';
-import { HITUNG_MS, unguessed, type SessionState } from '../session/machine';
+import { HITUNG_MS, turnBudgetMs, unguessed, type SessionState } from '../session/machine';
 import type { TiltMeans } from '../settings';
 
 export type SensorAccess = 'granted' | 'denied' | 'unsupported';
@@ -16,11 +16,13 @@ export function countdown(session: SessionState, now: number): number | null {
   return clamp(Math.ceil((phase.endsAt - now) / 1000), 1, HITUNG_MS / 1000);
 }
 
-// The share of the card's time that is left.
+// The share of the card's time that is left, or of the turn's when the card has no timer of its own. A card that
+// gets only what is left of the turn starts with less than a full share.
 export function timerFraction(session: SessionState, now: number): number | null {
   const { phase, config } = session;
-  if (phase.name !== 'kartu' || phase.endsAt === null || config.secondsPerCard === null) return null;
-  return clamp((phase.endsAt - now) / (config.secondsPerCard * 1000), 0, 1);
+  const fullMs = config.secondsPerCard === null ? turnBudgetMs(config) : config.secondsPerCard * 1000;
+  if (phase.name !== 'kartu' || phase.endsAt === null || fullMs === null) return null;
+  return clamp((phase.endsAt - now) / fullMs, 0, 1);
 }
 
 // Cards that never got a result.
@@ -51,7 +53,8 @@ export function answerHint(input: {
 }
 
 // Who holds the phone after a card that ends the turn, which is what the answer screen follows. A card passed with
-// lewat does not: the same player goes on. Null without named players and when nobody is next.
+// lewat only does so once the time of the turn is gone; until then the same player goes on. Null without named
+// players and when nobody is next.
 export function nextPlayer(session: SessionState): string | null {
   const { pile, config, turn } = session;
   const next = nextTurn(pile, config.players, turn + 1);

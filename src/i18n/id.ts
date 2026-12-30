@@ -40,6 +40,11 @@ export const id = {
   'settings.seconds': 'waktu per kartu',
   'settings.seconds.value': '{n} detik',
   'settings.seconds.none': 'tanpa timer',
+  'settings.turn': 'waktu per giliran',
+  'settings.turn.none': 'bebas',
+  'settings.turn.help': 'yang kehitung cuma waktu pas kartunya keliatan. kalo abis, HP dioper ke yang lain.',
+  'settings.turn.named':
+    'kalo pake nama, satu giliran selalu sepanjang waktu per kartu. lewat ganti kartu, tapi waktunya jalan terus.',
   'settings.jeda': 'jeda antar kartu',
   'settings.jeda.help': 'kartu berikutnya ketutup dulu, jadi gak keintip pas HP diturunin.',
   'settings.jawaban': 'liat jawaban dulu',
@@ -59,6 +64,7 @@ export const id = {
   'settings.fullscreen': 'layar penuh',
   'settings.sound': 'suara',
   'settings.vibrate': 'getar',
+  'settings.summary.turn': 'giliran {n} detik',
   'settings.summary.noJeda': 'tanpa jeda',
   'settings.summary.jawaban': 'liat jawaban',
   'settings.summary.named': 'pake nama',
@@ -148,6 +154,7 @@ export const id = {
   'nudge.continue': 'lanjut di sini aja',
 
   'play.siap.turn': 'giliran {name}',
+  'play.siap.handover': 'ganti orang',
   'play.siap.title': 'taro di jidat',
   'play.siap.tap': 'atau tap layar buat mulai',
   'play.siap.click': 'atau klik layar, atau pencet enter',
