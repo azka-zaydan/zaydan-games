@@ -20,6 +20,7 @@
     onedit: (deck: Deck) => void; // one of the player's own
     onsettings: () => void; // the player changed `settings`
     onstart: () => void;
+    onnext: () => void; // takes the place of `onstart` while the players have names
   }
 
   let {
@@ -33,6 +34,7 @@
     onedit,
     onsettings,
     onstart,
+    onnext,
   }: Props = $props();
 
   let title: HTMLElement;
@@ -52,6 +54,11 @@
   const presets = $derived(decks.filter(isPreset));
   const pickedDecks = $derived(decks.filter((deck) => picked.includes(deck.id)));
   const cardCount = $derived(pickedDecks.reduce((sum, deck) => sum + deck.cards.length, 0));
+
+  const status = $derived.by(() => {
+    if (pickedDecks.length > 0) return t('setup.total', { decks: pickedDecks.length, cards: cardCount });
+    return t(settings.named ? 'setup.none.named' : 'setup.none');
+  });
 
   // One seed for as long as the screen is open: the cards shown stay put, and the next visit shows others.
   const seed = randomSeed();
@@ -168,16 +175,14 @@
   >
     <UpdateNotice inline />
     <div class="flex items-center justify-between gap-4">
-      <p role="status" class="font-mono text-sm">
-        {pickedDecks.length === 0 ? t('setup.none') : t('setup.total', { decks: pickedDecks.length, cards: cardCount })}
-      </p>
+      <p role="status" class="min-w-0 font-mono text-sm text-pretty">{status}</p>
       <button
         type="button"
-        disabled={cardCount === 0}
-        class="min-h-12 cursor-pointer rounded-md bg-cobalt px-8 font-mono font-bold text-paper hover:bg-ink disabled:cursor-default disabled:bg-hairline disabled:text-muted"
-        onclick={onstart}
+        disabled={!settings.named && cardCount === 0}
+        class="min-h-12 shrink-0 cursor-pointer rounded-md bg-cobalt px-8 font-mono font-bold text-paper hover:bg-ink disabled:cursor-default disabled:bg-hairline disabled:text-muted"
+        onclick={settings.named ? onnext : onstart}
       >
-        {t('setup.start')}
+        {t(settings.named ? 'setup.next' : 'setup.start')}
       </button>
     </div>
   </div>

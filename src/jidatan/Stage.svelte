@@ -3,8 +3,16 @@
   import type { PlayState } from '../core/play/controller';
   import { keyAction, type PlayAction } from '../core/play/keys';
   import { isFlipped, stageRotation, toggleFlip, type Flip } from '../core/play/stage';
-  import { answerHint, answerLine, countdown, sensorNote, timerFraction, type SensorAccess } from '../core/play/view';
-  import { hasNext } from '../core/session/machine';
+  import {
+    answerHint,
+    answerLine,
+    countdown,
+    nextPlayer,
+    sensorNote,
+    timerFraction,
+    type SensorAccess,
+  } from '../core/play/view';
+  import { currentPlayer, hasNext } from '../core/session/machine';
   import { hasCoarsePointer, hasFinePointer, isIOS, onPortrait } from '../device/platform';
   import { t } from '../i18n';
   import { fitText } from './fit-text';
@@ -66,7 +74,12 @@
   // Plain strings, so the text is only measured again when it really changes.
   const cardText = $derived(session.current?.text ?? '');
   const flashWord = $derived(phase.name === 'kilas' ? t(`play.flash.${phase.outcome}`) : '');
+  const player = $derived(currentPlayer(session));
+  const turnText = $derived(player === null ? '' : t('play.siap.turn', { name: player }));
+  // The line about the turn takes some of the room between the others.
+  const siapGap = $derived(player === null ? 'mt-[4cqh]' : 'mt-[2cqh]');
   const hasMore = $derived(hasNext(session));
+  const next = $derived(nextPlayer(session));
   const lastOutcome = $derived(session.results.at(-1)?.outcome);
 
   $effect(() =>
@@ -101,6 +114,7 @@
   const SMALL = 'text-[clamp(0.875rem,min(5.5cqh,4cqw),1.5rem)]';
   const MEDIUM = 'text-[clamp(1rem,min(7cqh,4.5cqw),2rem)]';
   const TITLE = 'font-display text-[min(32cqh,14cqw)] leading-none font-semibold';
+  const TITLE_UNDER_TURN = 'font-display text-[min(12cqh,10cqw)] leading-none font-semibold';
   // Descenders reach below a line this tight; the padding keeps them inside the measured box.
   const FITTED = 'w-full pb-[0.1em] text-center font-display leading-[1.05] font-semibold text-balance';
   const PILL = `min-h-13 cursor-pointer rounded-full border px-[max(1.25rem,3cqw)] py-[1.5cqh] font-mono whitespace-nowrap ${MEDIUM}`;
@@ -168,16 +182,22 @@
       ]}
     >
       {#if phase.name === 'siap'}
-        <h1 class={TITLE}>{t('play.siap.title')}</h1>
+        {#if player !== null}
+          <!-- As large as the name allows. The note about denied sensors takes several lines on a short stage. -->
+          <div class={['flex w-full shrink-0 items-center', note === 'denied' ? 'h-[17cqh]' : 'h-[24cqh]']}>
+            <p {@attach fitText(turnText)} class={FITTED}>{turnText}</p>
+          </div>
+        {/if}
+        <h1 class={player === null ? TITLE : TITLE_UNDER_TURN}>{t('play.siap.title')}</h1>
         <!-- A note says how to answer as well, and a short stage has no room for both. -->
         {#if note !== null}
-          <p class={['mt-[4cqh] max-w-[64ch] text-balance text-muted', SMALL]}>
+          <p class={[siapGap, 'max-w-[64ch] text-balance text-muted', SMALL]}>
             {t(note === 'denied' ? deniedNote : 'play.note.silent')}
           </p>
         {:else if hint !== null}
-          <p class={['mt-[4cqh] text-balance', MEDIUM]}>{t(`play.hint.${hint}`)}</p>
+          <p class={[siapGap, 'text-balance', MEDIUM]}>{t(`play.hint.${hint}`)}</p>
         {/if}
-        <p id="tap" class={['mt-[4cqh] font-mono text-cobalt', SMALL]}>
+        <p id="tap" class={[siapGap, 'font-mono text-cobalt', SMALL]}>
           {t(mouseOnly ? 'play.siap.click' : 'play.siap.tap')}
         </p>
       {:else if phase.name === 'hitung'}
@@ -232,7 +252,9 @@
         {#if hasMore}
           {@render udahan()}
         {/if}
-        <p id="tap" class={['ml-auto text-right font-mono text-cobalt', SMALL]}>{t(answerLine(hasMore, mouseOnly))}</p>
+        <p id="tap" class={['ml-auto min-w-0 text-right font-mono wrap-anywhere text-cobalt', SMALL]}>
+          {t(answerLine(hasMore, mouseOnly, next), { name: next ?? '' })}
+        </p>
       {/if}
     </div>
   </div>

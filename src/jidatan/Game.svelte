@@ -7,10 +7,12 @@
   import {
     loadDeckIds,
     loadNudgeSeen,
+    loadPlayers,
     loadSettings,
     saveDeckIds,
     saveLastGame,
     saveNudgeSeen,
+    savePlayers,
     saveSettings,
   } from '../data/prefs';
   import { t } from '../i18n';
@@ -21,6 +23,7 @@
   import InstallNudge from './InstallNudge.svelte';
   import { createLibrary, type LibraryState } from './library';
   import { dayName } from './names';
+  import Players from './Players.svelte';
   import Rekap from './Rekap.svelte';
   import { createRuntime, type Snapshot } from './runtime';
   import Setup from './Setup.svelte';
@@ -49,8 +52,14 @@
   });
   let own = $state.raw<LibraryState>(library.state());
   const decks = $derived([...own.decks, ...PRESETS]);
+  const pickedDecks = $derived(decks.filter((deck) => picked.includes(deck.id)));
   // The deck the editor was opened on, and whether it was made for that.
   let editing = $state.raw<{ deck: Deck; fresh: boolean } | null>(null);
+
+  // Handed to the runtime as it is, so it is not made deeply reactive.
+  let players = $state.raw<readonly string[]>([]);
+  let playersChanged = false; // the player has added or removed a name
+  let naming = $state(false); // on the way from the setup to a session with names
 
   let nudging = $state(false);
   // Counts as seen until the stored answer is in, so that nobody waits for it.
@@ -59,7 +68,8 @@
   const screen = $derived.by(() => {
     if (play === null) {
       if (nudging) return 'nudge';
-      return editing === null ? 'setup' : 'editor';
+      if (editing !== null) return 'editor';
+      return naming ? 'players' : 'setup';
     }
     return play.session.phase.name === 'rekap' ? 'rekap' : 'stage';
   });
@@ -79,12 +89,15 @@
       storedPicks = ids;
       applyStoredPicks();
     });
-    // Decks and the answer about the message are still of use when they are late.
+    // Decks, names and the answer about the message are still of use when they are late.
     const decksLoad = library.load().then(applyStoredPicks);
     const nudgeLoad = loadNudgeSeen().then((seen) => {
       nudgeSeen = seen;
     });
-    void Promise.all([settingsLoad, picksLoad, decksLoad, nudgeLoad]).then(() => {
+    const playersLoad = loadPlayers().then((stored) => {
+      if (!playersChanged) players = stored;
+    });
+    void Promise.all([settingsLoad, picksLoad, decksLoad, nudgeLoad, playersLoad]).then(() => {
       loaded = true;
     });
     return () => clearTimeout(giveUp);
@@ -162,10 +175,18 @@
     editing = null;
   }
 
+  function changePlayers(next: readonly string[]): void {
+    playersChanged = true;
+    players = next;
+    void savePlayers(next);
+  }
+
   // Must reach the runtime inside the tap itself: browsers only unlock sensors and sound there.
   function start(): void {
-    const chosen = decks.filter((deck) => picked.includes(deck.id));
-    void runtime.start(chosen, $state.snapshot(settings), []);
+    void runtime.start(pickedDecks, $state.snapshot(settings), players).then((started) => {
+      // Until then the screen stays, also while the browser asks about the sensors. The recap leads back to the setup.
+      if (started) naming = false;
+    });
     void saveLastGame('jidatan');
   }
 </script>
@@ -183,6 +204,16 @@
     ondelete={deleteDeck}
     onclose={closeEditor}
   />
+{:else if screen === 'players'}
+  <Players
+    {players}
+    hasCards={pickedDecks.some((deck) => deck.cards.length > 0)}
+    onchange={changePlayers}
+    onstart={start}
+    onback={() => {
+      naming = false;
+    }}
+  />
 {:else if play === null}
   <Setup
     {decks}
@@ -197,6 +228,9 @@
     }}
     onsettings={() => void saveSettings($state.snapshot(settings))}
     onstart={start}
+    onnext={() => {
+      naming = true;
+    }}
   />
 {:else if screen === 'rekap'}
   <Rekap session={play.session} onagain={(which) => void runtime.again(which)} onback={() => runtime.close()} />

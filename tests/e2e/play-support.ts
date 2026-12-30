@@ -54,6 +54,34 @@ export async function startSessionWithAnswers(page: Page) {
   await pickAndStart(page);
 }
 
+export const namedSwitch = (page: Page) => page.getByRole('checkbox', { name: 'pake nama pemain', exact: true });
+export const playerField = (page: Page) => page.getByRole('textbox', { name: 'nama pemain', exact: true });
+
+// From a fresh setup to the players screen, with "Jajan Mulu" ticked.
+export async function openPlayers(page: Page) {
+  await openSettings(page);
+  await namedSwitch(page).check();
+  await deckBox(page, /Jajan Mulu/).check();
+  await button(page, 'lanjut').click();
+  await expect(playerField(page)).toBeVisible();
+}
+
+export async function addPlayers(page: Page, names: readonly string[]) {
+  for (const name of names) {
+    await playerField(page).fill(name);
+    await playerField(page).press('Enter');
+    await expect(playerField(page)).toHaveValue('');
+  }
+}
+
+export async function startNamedSession(page: Page, names: readonly string[]) {
+  await openSetup(page);
+  await openPlayers(page);
+  await addPlayers(page, names);
+  await button(page, 'mulai').click();
+  await expectPhase(page, 'siap');
+}
+
 // Call before the page is opened.
 export async function denySensors(page: Page) {
   await page.addInitScript(() => {

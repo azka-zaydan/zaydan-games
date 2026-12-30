@@ -13,7 +13,7 @@
   let { settings = $bindable(), onchange }: Props = $props();
 
   type ChoiceKey = 'secondsPerCard' | 'sensitivity' | 'tiltMeans';
-  type SwitchKey = 'jeda' | 'jawaban' | 'fullscreen' | 'sound' | 'vibrate';
+  type SwitchKey = 'jeda' | 'jawaban' | 'named' | 'fullscreen' | 'sound' | 'vibrate';
 
   const SECONDS: readonly SecondsPerCard[] = [30, 60, 90, 120, null];
   const SENSITIVITIES: readonly TiltSetting[] = ['sensitif', 'normal', 'kalem', 'mati'];
@@ -32,8 +32,12 @@
     'flex min-h-11 cursor-pointer items-center gap-3 decoration-1 underline-offset-4 hover:underline has-checked:text-cobalt';
 </script>
 
-{#snippet helpLine(id: string, text: string)}
-  <p {id} class="max-w-[60ch] text-sm leading-relaxed text-pretty text-muted">{text}</p>
+{#snippet helpLines(id: string, lines: readonly string[])}
+  <div {id} class="max-w-[60ch] text-sm leading-relaxed text-pretty text-muted">
+    {#each lines as line (line)}
+      <p>{line}</p>
+    {/each}
+  </div>
 {/snippet}
 
 {#snippet choice<K extends ChoiceKey>(key: K, value: Settings[K], label: string)}
@@ -51,7 +55,7 @@
 {/snippet}
 
 <!-- The label is the legend as well, so the name is on the screen once. -->
-{#snippet toggle(key: SwitchKey, help: string | null)}
+{#snippet toggle(key: SwitchKey, help: readonly string[] = [])}
   <div class="border-t border-hairline py-2">
     <fieldset class="min-w-0">
       <legend class="w-full">
@@ -59,15 +63,15 @@
           <input
             type="checkbox"
             checked={settings[key]}
-            aria-describedby={help === null ? undefined : `${key}-help`}
+            aria-describedby={help.length === 0 ? undefined : `${key}-help`}
             onchange={(event) => set(key, event.currentTarget.checked)}
             class={INPUT}
           />
           {t(`settings.${key}`)}
         </label>
       </legend>
-      {#if help !== null}
-        <div class="pb-2 pl-8">{@render helpLine(`${key}-help`, help)}</div>
+      {#if help.length > 0}
+        <div class="pb-2 pl-8">{@render helpLines(`${key}-help`, help)}</div>
       {/if}
     </fieldset>
   </div>
@@ -106,8 +110,12 @@
     </fieldset>
   </div>
 
-  {@render toggle('jeda', t('settings.jeda.help'))}
-  {@render toggle('jawaban', t('settings.jawaban.help'))}
+  {@render toggle('jeda', [t('settings.jeda.help')])}
+  {@render toggle(
+    'jawaban',
+    settings.named ? [t('settings.jawaban.help'), t('settings.jawaban.named')] : [t('settings.jawaban.help')],
+  )}
+  {@render toggle('named', [t('settings.named.help')])}
 
   <div class="border-t border-hairline py-4">
     <fieldset class="min-w-0" aria-describedby="sensitivity-help">
@@ -117,7 +125,7 @@
           {@render choice('sensitivity', level, t(`settings.sensitivity.${level}`))}
         {/each}
       </div>
-      {@render helpLine('sensitivity-help', t('settings.sensitivity.help'))}
+      {@render helpLines('sensitivity-help', [t('settings.sensitivity.help')])}
     </fieldset>
   </div>
 
@@ -134,10 +142,10 @@
   </div>
 
   {#if isAndroid()}
-    {@render toggle('fullscreen', null)}
+    {@render toggle('fullscreen')}
   {/if}
-  {@render toggle('sound', null)}
+  {@render toggle('sound')}
   {#if canVibrate()}
-    {@render toggle('vibrate', null)}
+    {@render toggle('vibrate')}
   {/if}
 </details>

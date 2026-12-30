@@ -171,6 +171,15 @@ describe('answerLine', () => {
   ])('with more cards %s and only a mouse %s is %s', (hasMore, mouseOnly, key) => {
     expect(answerLine(hasMore, mouseOnly)).toBe(key);
   });
+
+  it.each([
+    [true, 'Budi', false, 'play.jawaban.tap.named'],
+    [true, 'Budi', true, 'play.jawaban.click.named'],
+    [false, null, false, 'play.jawaban.tap.last'],
+    [false, null, true, 'play.jawaban.click.last'],
+  ])('with more cards %s, next player %s and only a mouse %s is %s', (hasMore, next, mouseOnly, key) => {
+    expect(answerLine(hasMore, mouseOnly, next)).toBe(key);
+  });
 });
 
 describe('nextPlayer', () => {

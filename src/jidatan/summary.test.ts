@@ -24,4 +24,9 @@ describe('settingsSummary', () => {
     expect(settingsSummary({ ...DEFAULT_SETTINGS, jawaban: true })).toContain('liat jawaban');
     expect(settingsSummary(DEFAULT_SETTINGS)).not.toContain('liat jawaban');
   });
+
+  it('names the players only when they are on', () => {
+    expect(settingsSummary({ ...DEFAULT_SETTINGS, named: true })).toBe('60 detik · pake nama · tilt normal');
+    expect(settingsSummary(DEFAULT_SETTINGS)).not.toContain('pake nama');
+  });
 });

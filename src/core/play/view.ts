@@ -5,7 +5,7 @@ import type { TiltMeans } from '../settings';
 export type SensorAccess = 'granted' | 'denied' | 'unsupported';
 export type SensorNote = 'denied' | 'silent' | null;
 export type AnswerHint = 'nunduk' | 'dongak' | 'keys' | 'buttons' | null;
-export type AnswerLine = `play.jawaban.${'tap' | 'click'}${'' | '.last'}`;
+export type AnswerLine = `play.jawaban.${'tap' | 'click'}${'' | '.named' | '.last'}`;
 
 // How long a sensor may take to report before it is taken to be silent.
 export const SENSOR_WAIT_MS = 1500;
@@ -58,10 +58,11 @@ export function nextPlayer(session: SessionState): string | null {
   return next === null ? null : (config.players[next] ?? null);
 }
 
-// What a tap on the answer screen leads to, as a key of the dictionary.
-export function answerLine(hasMore: boolean, mouseOnly: boolean): AnswerLine {
-  if (mouseOnly) return hasMore ? 'play.jawaban.click' : 'play.jawaban.click.last';
-  return hasMore ? 'play.jawaban.tap' : 'play.jawaban.tap.last';
+// What a tap on the answer screen leads to, as a key of the dictionary. `next` is who gets the phone, if anyone does.
+export function answerLine(hasMore: boolean, mouseOnly: boolean, next: string | null = null): AnswerLine {
+  const line = mouseOnly ? 'play.jawaban.click' : 'play.jawaban.tap';
+  if (!hasMore) return `${line}.last`;
+  return next === null ? line : `${line}.named`;
 }
 
 function isPending(access: SensorAccess, sensorLive: boolean, sinceStartMs: number): boolean {

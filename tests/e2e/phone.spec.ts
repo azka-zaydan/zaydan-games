@@ -10,6 +10,7 @@ import {
   expectTotals,
   passCountdown,
   stage,
+  startNamedSession,
   startSession,
   startSessionWithAnswers,
   test,
@@ -186,6 +187,9 @@ const LANDSCAPE_SIZES = [{ width: 844, height: 292 }];
 // Left over for the safe areas of a real phone, which are zero in this browser.
 const SPARE = 8; // px
 
+const WIDE_NAME = 'W'.repeat(20); // the longest name there can be
+const turnLine = (page: Page) => page.getByText(/^giliran /);
+
 // The height of the stage's middle that its lines leave empty. Offsets do not turn with the stage.
 const spareHeight = (page: Page) =>
   page.locator('[aria-live]').evaluate((box) => {
@@ -195,9 +199,10 @@ const spareHeight = (page: Page) =>
     return box.clientHeight - (bottom - top);
   });
 
-async function expectSiapHasRoom(page: Page, noteText: string | RegExp) {
+async function expectSiapHasRoom(page: Page, noteText: string | RegExp, turn?: Locator) {
   const note = page.getByText(noteText);
   const lines = [page.getByRole('heading', { name: 'taro di jidat' }), note, page.getByText(TAP_LINE)];
+  if (turn) lines.unshift(turn);
   await expect(note).toBeVisible();
   // The note says how to answer, so no other line does.
   await expect(page.locator('[aria-live] > *')).toHaveCount(lines.length);
@@ -249,6 +254,45 @@ test.describe('on an iPhone', () => {
     await startSession(page);
     await expectSiapHasRoom(page, /^izin sensor ditolak.*tutup browsernya/);
   });
+
+  test('siap has room for the turn and the longer note', async ({ page }) => {
+    await denySensors(page);
+    await startNamedSession(page, [WIDE_NAME, 'Budi']);
+    await expectSiapHasRoom(page, /^izin sensor ditolak.*tutup browsernya/, turnLine(page));
+  });
+});
+
+test('siap tells a short name in large letters', async ({ page }) => {
+  await startNamedSession(page, ['Ani', 'Budi']);
+  await page.clock.runFor(1600);
+  await expect(turnLine(page)).toHaveText('giliran Ani');
+  await expectSiapHasRoom(page, SILENT_NOTE, turnLine(page));
+  expect(await fontSize(turnLine(page))).toBeGreaterThanOrEqual(50);
+});
+
+test('an answer that names the next player fits the screen', async ({ page }) => {
+  await startNamedSession(page, ['Ani', WIDE_NAME]);
+  await stage(page).click();
+  await passCountdown(page);
+  await button(page, 'benar').click();
+  await page.clock.runFor(KILAS);
+  await expectPhase(page, 'jawaban');
+  const parts = [
+    card(page),
+    button(page, 'udahan'),
+    page.getByText(`tap layar, terus oper ke ${WIDE_NAME}`, { exact: true }),
+  ];
+  const viewport = page.viewportSize();
+  const upright = viewport !== null && viewport.width < viewport.height;
+  for (const size of upright ? PORTRAIT_SIZES : LANDSCAPE_SIZES) {
+    await test.step(`${size.width}x${size.height}`, async () => {
+      await page.setViewportSize(size);
+      await expect.poll(() => overflowOfParent(card(page))).toBe(0);
+      await expectInViewport(page, ...parts);
+      await expectNoOverlap(parts);
+      await expectNoScroll(page);
+    });
+  }
 });
 
 test.describe('landscape', () => {
