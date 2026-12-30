@@ -134,6 +134,12 @@ describe('url', () => {
     expect(created).toEqual([]);
   });
 
+  it('has none for a built-in picture that builtIn has no credit for', async () => {
+    const { pictures } = setUp([], (file) => (file === 'a/b.webp' ? credit : null));
+    expect(await pictures.url(preset('a/lama.webp'))).toBeNull();
+    expect(await pictures.url(preset('a/b.webp'))).toBe('/preset-img/a/b.webp');
+  });
+
   it('has none for a gif or for no picture', async () => {
     const { pictures, loads } = setUp();
     expect(await pictures.url(gif)).toBeNull();
@@ -228,6 +234,12 @@ describe('warm', () => {
     pictures.close();
     pictures.warm([preset('a/b.webp')]);
     expect(loads).toEqual(['m', 'n']);
+    expect(preloaded).toEqual(['/preset-img/a/b.webp']);
+  });
+
+  it('does not preload a built-in picture that builtIn has no credit for', () => {
+    const { pictures, preloaded } = setUp([], (file) => (file === 'a/b.webp' ? credit : null));
+    pictures.warm([preset('a/lama.webp'), preset('a/b.webp')]);
     expect(preloaded).toEqual(['/preset-img/a/b.webp']);
   });
 

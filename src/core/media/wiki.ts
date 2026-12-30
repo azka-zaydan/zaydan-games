@@ -115,7 +115,8 @@ function readCandidate(
     title: spaced(hit.file).replace(/\.[^.]*$/, ''),
     author: isBlank(normalizeText(attribution)) ? toText(valueOf('Artist')) : attribution,
     license,
-    licenseUrl: valueOf('LicenseUrl'),
+    // Commons writes some of these links in their old form, and only https ones are kept.
+    licenseUrl: valueOf('LicenseUrl').replace(/^http:\/\/creativecommons\.org\//, 'https://creativecommons.org/'),
     source: descriptionurl,
   });
   if (!credit) return null;

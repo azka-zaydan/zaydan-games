@@ -158,16 +158,29 @@ describe('parseInfo', () => {
   it('keeps the order of the hits', () => {
     expect(read('Nasi_Padang.png', 'Rendang_Padang.jpg').map(({ title }) => title)).toEqual(['Nasi_Padang.png', 'Rendang_Padang.jpg']);
   });
-  it('keeps CC0 without an author, and drops a license link that is not https', () => {
+  it('keeps CC0 without an author', () => {
     const [found] = read('Rendang_ayam.jpg');
     expect(found?.credit).toStrictEqual({
       title: 'Rendang ayam',
       author: '',
       license: 'CC0',
+      licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/deed.en',
       source: 'https://commons.wikimedia.org/wiki/File:Rendang_ayam.jpg',
     });
     expect(found?.restrictions).toBe('');
   });
+  it('links to a Creative Commons licence over https, however the reply writes it', () => {
+    const [found] = readWith({}, { LicenseUrl: 'http://creativecommons.org/licenses/by-sa/3.0/' });
+    expect(found?.credit.licenseUrl).toBe('https://creativecommons.org/licenses/by-sa/3.0/');
+  });
+  it.each(['http://creativecommons.org.example/by', 'http://example.org/', 'http://example.org/?http://creativecommons.org/'])(
+    'drops the licence link %s',
+    (LicenseUrl) => {
+      const [found] = readWith({}, { LicenseUrl });
+      expect(found?.credit.license).toBe('CC BY-SA 4.0');
+      expect(found?.credit).not.toHaveProperty('licenseUrl');
+    },
+  );
   it('names the attribution before the artist', () => {
     expect(read('Nasi_Padang.png')[0]?.credit.author).toBe('Dapur Contoh');
     expect(readWith({}, { Attribution: '<br> \u200B' })[0]?.credit.author).toBe('Nama Studio');

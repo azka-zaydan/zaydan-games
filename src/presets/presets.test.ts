@@ -76,6 +76,10 @@ describe('pictures', () => {
     const wanted = asked.ok ? asked.wanted.map(({ deck, card }) => `${deck}: ${card}`) : [];
     expect(entries.map(([, { deck, card }]) => `${deck}: ${card}`).sort()).toEqual(wanted.sort());
   });
+  it('links to the licence wherever it asks for that', () => {
+    const attributed = entries.filter(([, { credit }]) => credit.license.startsWith('CC BY'));
+    expect(attributed.filter(([, { credit }]) => credit.licenseUrl === undefined).map(([file]) => file)).toEqual([]);
+  });
   it('names each file after its deck, card and source', () => {
     for (const [file, { deck, card, sha1 }] of entries) expect(file).toBe(fileFor(deck, card, sha1));
   });

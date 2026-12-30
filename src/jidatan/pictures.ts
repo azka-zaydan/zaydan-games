@@ -24,7 +24,7 @@ export interface UrlMaker {
 export interface Pictures {
   /** Stores a picture. Resolves false when storage refuses it. */
   add(record: MediaRecord): Promise<boolean>;
-  /** A URL to show the card's picture with, or null when it has none or its bytes are gone. Made once per picture. */
+  /** A URL to show the card's picture with, or null when it has none, its bytes are gone or its credit is missing from `builtIn`. Made once per picture. */
   url(media: CardMedia | undefined): Promise<string | null>;
   /** The credit of a picture, if it has one: a stored picture's own, a built-in picture's through `builtIn`. */
   credit(media: CardMedia | undefined): Promise<Credit | null>;
@@ -53,7 +53,10 @@ async function quietly<T>(run: () => Promise<T>, fallback: T): Promise<T> {
   }
 }
 
-/** `builtIn` gives the credit of a built-in picture by its file; without it built-in pictures have none. */
+/**
+ * `builtIn` gives the credit of a built-in picture by its file; without it built-in pictures have none.
+ * One it has no credit for is not shown: a copied card can point at a file that was replaced since.
+ */
 export function createPictures(store: MediaStore, urls: UrlMaker, builtIn?: (file: string) => Credit | null): Pictures {
   const reads = new Map<string, Promise<Shown | null>>(); // stored pictures read or being read, by id
   const made = new Map<string, string>(); // the URLs to revoke, by id
@@ -93,8 +96,12 @@ export function createPictures(store: MediaStore, urls: UrlMaker, builtIn?: (fil
     for (const id of ids) forget(id);
   }
 
+  function isShowable(file: string): boolean {
+    return builtIn === undefined || builtIn(file) !== null;
+  }
+
   function preload(file: string): void {
-    if (preloaded.has(file)) return;
+    if (preloaded.has(file) || !isShowable(file)) return;
     preloaded.add(file);
     try {
       urls.preload(presetUrl(file));
@@ -109,7 +116,7 @@ export function createPictures(store: MediaStore, urls: UrlMaker, builtIn?: (fil
     async url(media) {
       if (!media) return null;
       if (isStored(media)) return (await read(media.mediaId))?.url ?? null;
-      return media.kind === 'preset' ? presetUrl(media.file) : null;
+      return media.kind === 'preset' && isShowable(media.file) ? presetUrl(media.file) : null;
     },
 
     async credit(media) {

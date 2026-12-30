@@ -938,6 +938,26 @@ test.describe('a built-in picture', () => {
     expect(asked).toEqual([]);
   });
 
+  test('that is not in the table any more is neither asked for nor shown', async ({ page }) => {
+    const asked: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/preset-img/')) asked.push(request.url());
+    });
+    await openSetup(page);
+    const media = { kind: 'preset', file: 'jajan-mulu/rendang-00000000.webp' };
+    const cards = [{ id: 'card:lama', text: 'rendang', media }];
+    await putRaw(page, STORES.decks, { id: 'deck:lama', name: 'salinan lama', style: 'jelasin', createdAt: NOW, updatedAt: NOW, cards });
+    await reload(page);
+    await deckBox(page, 'salinan lama').check();
+    expect(await playFirst(page)).toBe('rendang');
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('img')).toHaveCount(0);
+    await answer(page);
+    await expectTotals(page, 1, 0, 0);
+    await expect(page.getByRole('heading', { name: 'kredit foto' })).toHaveCount(0);
+    expect(asked).toEqual([]);
+  });
+
   test('comes along with its credit into a copy of the deck', async ({ page }) => {
     const [first] = pictured(most);
     await openSetup(page);

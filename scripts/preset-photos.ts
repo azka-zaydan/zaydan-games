@@ -145,6 +145,7 @@ function problemWith(candidate: Candidate | undefined): string | null {
   const { credit, restrictions, sha1 } = candidate;
   if (restrictions !== '') return `restricted (${restrictions})`;
   if (!/^[0-9a-f]{40}$/.test(sha1)) return 'no hash of the file';
+  if (/^CC BY/i.test(credit.license) && credit.licenseUrl === undefined) return 'no link to its licence';
   const markup = Object.values(credit).find((text) => /[<>]|&(?:#\w+|[a-z][a-z\d]*);/i.test(text));
   return markup === undefined ? null : `markup left in its credit (${markup})`;
 }
