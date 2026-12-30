@@ -2,25 +2,33 @@ import { describe, expect, it } from 'vitest';
 import { LINK_DATA_MAX, findLinkData, linkFragment, packLink, unpackLink } from './link';
 
 describe('linkFragment', () => {
-  it('ends with the version, never with a character that chat apps cut off', () => {
-    expect(linkFragment('ab_')).toBe('#d=ab_1');
+  it('puts the version in front and ends with a mark that chat apps do not cut off', () => {
+    expect(linkFragment('ab_')).toBe('#d=1ab_0');
   });
 });
 
 describe('findLinkData', () => {
   it.each([
-    ['a whole link', 'https://x.test/jidatan/#d=AbC-_1', 'AbC-_'],
-    ['a message with a link in it', 'nih deck gua https://x.test/jidatan/#d=AbC1 cobain', 'AbC'],
-    ['a bare fragment', '#d=AbC1', 'AbC'],
-    ['data that ends in the version character', '#d=Ab11', 'Ab1'],
+    ['a whole link', 'https://x.test/jidatan/#d=1AbC-_0', 'AbC-_'],
+    ['a message with a link in it', 'nih deck gua https://x.test/jidatan/#d=1AbC0 cobain', 'AbC'],
+    ['a bare fragment', '#d=1AbC0', 'AbC'],
+    ['data that starts with the version and ends in the end mark', '#d=11Ab00', '1Ab0'],
   ])('finds the data in %s', (_, text, data) => {
     expect(findLinkData(text)).toEqual({ ok: true, data });
   });
-  it.each(['', 'https://x.test/jidatan/', 'd=AbC1', '#d=', '#d= AbC1', '#d=1'])('finds none in %j', (text) => {
+  it.each(['', 'https://x.test/jidatan/', 'd=1AbC0', '#d=', '#d= 1AbC0'])('finds none in %j', (text) => {
     expect(findLinkData(text)).toEqual({ ok: false, reason: 'none' });
   });
   it('tells a link of another version', () => {
-    expect(findLinkData('https://x.test/jidatan/#d=AbC2')).toEqual({ ok: false, reason: 'version' });
+    expect(findLinkData('https://x.test/jidatan/#d=2abc0')).toEqual({ ok: false, reason: 'version' });
+    expect(findLinkData('#d=2abc')).toEqual({ ok: false, reason: 'version' });
+  });
+  it.each([
+    ['cut by one character', linkFragment('AbC').slice(0, -1)],
+    ['cut right after the version', '#d=1'],
+    ['with nothing between the version and the end mark', '#d=10'],
+  ])('tells a link %s', (_, text) => {
+    expect(findLinkData(text)).toEqual({ ok: false, reason: 'broken' });
   });
   it('takes data up to the maximum length and no longer', () => {
     const longest = 'a'.repeat(LINK_DATA_MAX);

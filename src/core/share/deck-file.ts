@@ -3,9 +3,10 @@
 import { DECK_CARDS_MAX } from '../deck/edit';
 import { sanitizeMedia } from '../deck/stored';
 import type { Card, CardMedia, Deck, GifProvider, PlayStyle } from '../deck/types';
-import { CARD_TEXT_MAX, DECK_NAME_MAX, checkCardText, checkDeckName, textKey, type TextCheck } from '../deck/validate';
+import { CARD_TEXT_MAX, DECK_NAME_MAX, checkCardText, checkDeckName, textKey } from '../deck/validate';
 import { isStored } from '../media/refs';
 import { CREDIT_URL_MAX, isObject, sanitizeCredit, type Credit } from '../media/types';
+import { FILE_PAGE, isClean, isShort, parse } from './strict';
 import { PHOTO_BYTES_MAX, photoName } from './zip';
 
 export type FileMedia =
@@ -31,15 +32,11 @@ const FORMAT = 'jidatan-deck';
 const VERSION = 1;
 const FILE_NAME_MAX = 40; // characters of the deck's name in the name of its file
 
-const FILE_PAGE = 'https://commons.wikimedia.org/wiki/File:';
 const LICENSE_PAGE = 'https://creativecommons.org/';
 
-// Lengths in UTF-16 units, looked at before anything goes through the whole string: normalizing a very long one
-// would freeze the page.
+// Lengths in UTF-16 units, looked at before anything goes through the whole string.
 const REF_UNITS_MAX = 100; // a preset file or a GIF's ID
 const CREDIT_UNITS_MAX = 400;
-
-const LONE_SURROGATE = /\p{Surrogate}/u; // with the u flag a whole pair is one character, which this does not match
 
 /** Every key of a manifest, in the order they are written. */
 const KEYS =
@@ -114,14 +111,6 @@ export function decodeFileDeck(json: string, photoNames: readonly string[]): Fil
   return used.size === given.size && [...used].every((file) => given.has(file)) ? packed : null;
 }
 
-function parse(json: string): unknown {
-  try {
-    return JSON.parse(json);
-  } catch {
-    return null;
-  }
-}
-
 function readDeck(value: unknown): FileDeck | null {
   if (!isObject(value)) return null;
   const { name, style, cards: list } = value;
@@ -180,18 +169,6 @@ function fileCredit(value: unknown): Credit | null {
   if (!isShort(source, CREDIT_URL_MAX) || !source.startsWith(FILE_PAGE)) return null;
   const isLinked = isShort(licenseUrl, CREDIT_URL_MAX) && licenseUrl.startsWith(LICENSE_PAGE);
   return sanitizeCredit({ title, author, license, source, ...(isLinked ? { licenseUrl } : {}) });
-}
-
-/** Whether `value` is a text of at most `max` characters that passes `check` and is already in the form it gives back. */
-function isClean(value: unknown, max: number, check: (raw: string) => TextCheck): value is string {
-  // A character takes at most two units.
-  if (!isShort(value, 2 * max) || LONE_SURROGATE.test(value)) return false;
-  const checked = check(value);
-  return checked.ok && checked.text === value;
-}
-
-function isShort(value: unknown, units: number): value is string {
-  return typeof value === 'string' && value.length <= units;
 }
 
 /** Whether the picture itself is in the archive. */

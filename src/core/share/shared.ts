@@ -2,10 +2,11 @@
 // only when it is exactly what this file writes.
 import { DECK_CARDS_MAX } from '../deck/edit';
 import type { Card, CardMedia, Deck, GifProvider, PlayStyle } from '../deck/types';
-import { checkCardText, checkDeckName, textKey, type TextCheck } from '../deck/validate';
+import { CARD_TEXT_MAX, DECK_NAME_MAX, checkCardText, checkDeckName, textKey } from '../deck/validate';
 import { isGifId } from '../media/gif';
 import { PRESET_FILE } from '../media/refs';
 import { isObject, type Credit } from '../media/types';
+import { FILE_PAGE, hasLoneSurrogate, isClean, isShort, parse } from './strict';
 
 export const COMMONS_FILE_MAX = 240; // UTF-8 bytes of a Commons file name
 
@@ -25,7 +26,10 @@ export interface SharedDeck {
   cards: readonly SharedCard[];
 }
 
-const FILE_PAGE = 'https://commons.wikimedia.org/wiki/File:';
+// Lengths in UTF-16 units, looked at before a pattern runs on the string.
+const GIF_ID_UNITS_MAX = 40;
+const PRESET_UNITS_MAX = 100;
+
 const NOT_IN_FILE = /[#<>[\]{}|_\u0000-\u001F\u007F-\u009F]/;
 const PICTURE_EXTENSION = /\.(jpe?g|png|webp)$/i;
 const PRESET_EXTENSION = '.webp';
@@ -33,18 +37,21 @@ const PRESET_EXTENSION = '.webp';
 /** The Commons file a credit belongs to, from its `source`; null when that is not a Commons file page or the name fails `isCommonsFile`. */
 export function commonsFile(credit: Credit): string | null {
   if (!credit.source.startsWith(FILE_PAGE)) return null;
+  const encoded = credit.source.slice(FILE_PAGE.length);
+  if (/[?#]/.test(encoded)) return null; // a name has these percent-encoded, so here it is over
   try {
-    const name = decodeURIComponent(credit.source.slice(FILE_PAGE.length)).replaceAll('_', ' ');
+    const name = decodeURIComponent(encoded).replaceAll('_', ' ');
     return isCommonsFile(name) ? name : null;
   } catch {
     return null; // a broken percent escape
   }
 }
 
-/** Not empty, at most COMMONS_FILE_MAX bytes, none of `# < > [ ] { } |` or a control character, no leading or trailing space, no underscore, ends in .jpg .jpeg .png or .webp in any case. */
+/** Not empty, at most COMMONS_FILE_MAX bytes, none of `# < > [ ] { } |` or a control character, no leading or trailing space, no underscore, no half of a surrogate pair, ends in .jpg .jpeg .png or .webp in any case. */
 export function isCommonsFile(name: unknown): name is string {
   return (
-    typeof name === 'string' &&
+    isShort(name, COMMONS_FILE_MAX) && // a unit is at least a byte
+    !hasLoneSurrogate(name) &&
     PICTURE_EXTENSION.test(name) &&
     !NOT_IN_FILE.test(name) &&
     name.trim() === name &&
@@ -110,19 +117,11 @@ export function decodeShared(json: string): SharedDeck | null {
   return shared && encodeShared(shared) === json ? shared : null;
 }
 
-function parse(json: string): unknown {
-  try {
-    return JSON.parse(json);
-  } catch {
-    return null;
-  }
-}
-
 function readShared(value: unknown): SharedDeck | null {
   if (!isObject(value) || Array.isArray(value)) return null;
   if (!Object.keys(value).every((key) => key === 'n' || key === 'c' || key === 's')) return null;
   const { n: name, c: list, s: style } = value;
-  if (!isClean(name, checkDeckName)) return null;
+  if (!isClean(name, DECK_NAME_MAX, checkDeckName)) return null;
   if ('s' in value && style !== 'p') return null;
   if (!Array.isArray(list) || list.length < 1 || list.length > DECK_CARDS_MAX) return null;
 
@@ -138,10 +137,10 @@ function readShared(value: unknown): SharedDeck | null {
 }
 
 function readCard(value: unknown): SharedCard | null {
-  if (isClean(value, checkCardText)) return { text: value };
+  if (isClean(value, CARD_TEXT_MAX, checkCardText)) return { text: value };
   if (!Array.isArray(value) || value.length !== 2) return null;
   const [text, ref]: unknown[] = value;
-  if (!isClean(text, checkCardText) || typeof ref !== 'string') return null;
+  if (!isClean(text, CARD_TEXT_MAX, checkCardText) || typeof ref !== 'string') return null;
   const media = readRef(ref);
   return media && { text, media };
 }
@@ -150,25 +149,22 @@ function readRef(ref: string): SharedMedia | null {
   const rest = ref.slice(2);
   switch (ref.slice(0, 2)) {
     case 'k:':
-      return isGifId('klipy', rest) ? { kind: 'gif', provider: 'klipy', id: rest } : null;
+      return readGif('klipy', rest);
     case 'g:':
-      return isGifId('giphy', rest) ? { kind: 'gif', provider: 'giphy', id: rest } : null;
+      return readGif('giphy', rest);
     case 'w:':
       return isCommonsFile(rest) ? { kind: 'wiki', file: rest } : null;
     case 'p:': {
       const file = rest + PRESET_EXTENSION;
-      return PRESET_FILE.test(file) ? { kind: 'preset', file } : null;
+      return isShort(file, PRESET_UNITS_MAX) && PRESET_FILE.test(file) ? { kind: 'preset', file } : null;
     }
     default:
       return null;
   }
 }
 
-/** Whether `value` is a text that passes `check` and is already in the form that `check` gives back. */
-function isClean(value: unknown, check: (raw: string) => TextCheck): value is string {
-  if (typeof value !== 'string') return false;
-  const checked = check(value);
-  return checked.ok && checked.text === value;
+function readGif(provider: GifProvider, id: string): SharedMedia | null {
+  return isShort(id, GIF_ID_UNITS_MAX) && isGifId(provider, id) ? { kind: 'gif', provider, id } : null;
 }
 
 export function sharedCounts(shared: SharedDeck): { cards: number; gifs: number; wiki: number; preset: number } {

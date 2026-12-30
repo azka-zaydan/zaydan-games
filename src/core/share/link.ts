@@ -2,25 +2,29 @@
 import { crc32 } from './crc32';
 
 export const LINK_VERSION = '1';
+export const LINK_END = '0'; // the last character of a link, so that one that was cut off is known
 export const LINK_DATA_MAX = 16_000; // characters of base64url in a link
 export const SHARED_JSON_MAX = 262_144; // bytes of JSON a link may inflate to
 export const LINK_LONG = 1_000; // from this many characters a whole link is called long
 
 const CRC_BYTES = 4;
 
-/** `#d=` + data + LINK_VERSION. The last character is never `_`, which chat apps cut off. */
+/** `#d=` + LINK_VERSION + data + LINK_END. The last character is never `_`, which chat apps cut off. */
 export function linkFragment(data: string): string {
-  return `#d=${data}${LINK_VERSION}`;
+  return `#d=${LINK_VERSION}${data}${LINK_END}`;
 }
 
-export type LinkData = { ok: true; data: string } | { ok: false; reason: 'none' | 'version' | 'too-long' };
+export type LinkData =
+  | { ok: true; data: string }
+  | { ok: false; reason: 'none' | 'version' | 'too-long' | 'broken' };
 
 /** Finds `#d=` followed by base64url characters anywhere in `text` (a whole link, a message with a link in it, a bare fragment). */
 export function findLinkData(text: string): LinkData {
-  const found = /#d=([A-Za-z0-9_-]+)([A-Za-z0-9_-])/.exec(text);
-  if (!found) return { ok: false, reason: 'none' };
-  const [, data, version] = found;
-  if (version !== LINK_VERSION) return { ok: false, reason: 'version' };
+  const run = /#d=([A-Za-z0-9_-]+)/.exec(text)?.[1];
+  if (run === undefined) return { ok: false, reason: 'none' };
+  if (!run.startsWith(LINK_VERSION)) return { ok: false, reason: 'version' };
+  const data = run.slice(LINK_VERSION.length, -LINK_END.length);
+  if (!run.endsWith(LINK_END) || data === '') return { ok: false, reason: 'broken' };
   if (data.length > LINK_DATA_MAX) return { ok: false, reason: 'too-long' };
   return { ok: true, data };
 }

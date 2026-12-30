@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DECK_CARDS_MAX, newDeck } from '../deck/edit';
 import { sanitizeDeck } from '../deck/stored';
 import type { Card, Deck } from '../deck/types';
@@ -35,6 +35,8 @@ describe('commonsFile', () => {
     ['with a broken percent escape', `${COMMONS}File:Rendang%E0%A4.jpg`],
     ['of an svg', `${COMMONS}File:Rendang.svg`],
     ['that is no address', 'File:Rendang.jpg'],
+    ['with a query', `${COMMONS}File:Rendang.jpg?x=.jpg`],
+    ['with a fragment', `${COMMONS}File:Rendang.jpg#x.jpg`],
   ])('gives null for a source %s', (_, source) => {
     expect(fileOf(source)).toBeNull();
   });
@@ -47,7 +49,7 @@ describe('isCommonsFile', () => {
   it.each([...'#<>[]{}|', '\n', '\u0000', '\u007f', '\u0085'])('refuses a name with %j', (character) => {
     expect(isCommonsFile(`a${character}b.jpg`)).toBe(false);
   });
-  it.each([undefined, 1, '', 'a', 'a.svg', 'a.jpg.exe', 'a.jpg ', ' a.jpg', 'a_b.jpg', 'a.jpg\n'])('refuses %j', (name) => {
+  it.each([undefined, 1, '', 'a', 'a.svg', 'a.jpg.exe', 'a.jpg ', ' a.jpg', 'a_b.jpg', 'a.jpg\n', 'a\ud83d.jpg'])('refuses %j', (name) => {
     expect(isCommonsFile(name)).toBe(false);
   });
   it('counts the length in bytes', () => {
@@ -163,6 +165,10 @@ describe('decodeShared', () => {
     ['a card array with a text that is not a string', withCards([1, 'k:1'])],
     ['a card array with a ref that is not a string', withCards(['x', 1])],
     ['a blank text', withCards('')],
+    ['a name with half a surrogate pair', JSON.stringify({ n: 'a\ud83d', c: ['x'] })],
+    ['a text with half a surrogate pair', withCards('\ude00a')],
+    ['a Commons file with half a surrogate pair', withCards(['x', 'w:a\ud83d.jpg'])],
+    ['a preset of more than 100 characters', withCards(['x', `p:a/${'b'.repeat(94)}`])],
     ['a text of 61 characters', withCards('a'.repeat(61))],
     ['a text with a zero-width space', withCards('ci\u200blok')],
     ['a text that is not in its composed form', withCards('e\u0301clair')],
@@ -180,6 +186,34 @@ describe('decodeShared', () => {
     ['a key given twice', '{"n":"b","n":"a","c":["x"]}'],
   ])('refuses %s', (_, json) => {
     expect(decodeShared(json)).toBeNull();
+  });
+  it('takes the longest name and text, also in characters of two units', () => {
+    expect(decodeShared(JSON.stringify({ n: '😀'.repeat(40), c: ['😀'.repeat(60)] }))).not.toBeNull();
+  });
+
+  describe('with an overlong part', () => {
+    afterEach(() => vi.restoreAllMocks());
+    const marks = `e${'\u0316\u0301'.repeat(100_000)}`;
+    const letters = 'a'.repeat(200_000);
+
+    it.each([
+      ['a name of combining marks', JSON.stringify({ n: marks, c: ['x'] })],
+      ['a text of combining marks', withCards(marks)],
+      ['a text of combining marks next to a picture', withCards([marks, 'k:1'])],
+      ['a KLIPY id of digits', withCards(['x', `k:${'1'.repeat(200_000)}`])],
+      ['a GIPHY id of letters', withCards(['x', `g:${letters}`])],
+      ['a Commons file of combining marks', withCards(['x', `w:${marks}.jpg`])],
+      ['a preset of letters', withCards(['x', `p:a/${letters}`])],
+    ])('refuses %s before it is normalized or matched', (_, json) => {
+      const normalize = vi.spyOn(String.prototype, 'normalize');
+      const test = vi.spyOn(RegExp.prototype, 'test');
+      const decoded = decodeShared(json);
+      const read = [...normalize.mock.contexts, ...test.mock.calls.map(([text]) => text)];
+      const longest = Math.max(0, ...read.map((text) => String(text).length));
+      vi.restoreAllMocks();
+      expect(decoded).toBeNull();
+      expect(longest).toBeLessThan(1000);
+    });
   });
 });
 
