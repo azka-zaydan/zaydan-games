@@ -2,15 +2,19 @@ import { sanitizeDeck } from '../core/deck/stored';
 import type { Deck } from '../core/deck/types';
 import { attempt, STORES } from './db';
 
-/** Own decks, newest made first. Resolves [] when storage fails. */
+/** Own decks, newest made first. Resolves [] when storage fails. Waits for a database that opens late. */
 export function loadDecks(): Promise<Deck[]> {
-  return attempt<Deck[]>(async (db) => {
-    const records: unknown[] = await db.getAll(STORES.decks);
-    return records
-      .map(sanitizeDeck)
-      .filter((deck) => deck !== null)
-      .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1));
-  }, []);
+  return attempt<Deck[]>(
+    async (db) => {
+      const records: unknown[] = await db.getAll(STORES.decks);
+      return records
+        .map(sanitizeDeck)
+        .filter((deck) => deck !== null)
+        .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1));
+    },
+    [],
+    { wait: true },
+  );
 }
 
 /** Resolves false when the deck is not one or storage fails. */

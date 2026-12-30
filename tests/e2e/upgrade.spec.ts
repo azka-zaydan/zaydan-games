@@ -1,5 +1,5 @@
 import { type Page, expect } from '@playwright/test';
-import { button, cardCount, deckBox, makeDeck, newCard, openNewDeck, test } from './play-support';
+import { button, cardCount, deckBox, makeDeck, newCard, openNewDeck, openSettings, stored, test } from './play-support';
 
 const summary = (page: Page) => page.locator('summary');
 const ownRows = (page: Page) => page.getByRole('list', { name: 'deck lu', exact: true }).getByRole('listitem');
@@ -64,7 +64,7 @@ test('an old database that stays open elsewhere holds up nothing', async ({ page
   await page.goto('/jidatan/');
   await expect(summary(page)).toContainText('60 detik · tilt normal', { timeout: 2000 });
   await expect(page.getByRole('checkbox', { checked: true, name: /kartu/ })).toHaveCount(0);
-  expect(await page.evaluate(() => Reflect.get(window, 'held').version)).toBe(1);
+  expect(await databases(page)).toEqual([{ name: 'zaydan-games', version: 1 }]);
 
   await openNewDeck(page);
   await newCard(page).fill('satu');
@@ -73,4 +73,48 @@ test('an old database that stays open elsewhere holds up nothing', async ({ page
   await expect(cardCount(page, 1)).toBeVisible();
   await button(page, 'selesai').click();
   await expect(ownRows(page)).toContainText('1 kartu');
+});
+
+test.describe('an old database that lets go after a while', () => {
+  // The setup as it is while the stored values cannot be read, with every later write to the database noted.
+  async function openWhileHeld(page: Page) {
+    await startFromVersion1(page, { held: true });
+    await page.goto('/jidatan/');
+    await expect(summary(page)).toContainText('60 detik · tilt normal', { timeout: 2000 });
+    await page.evaluate(() => {
+      const written: unknown[] = [];
+      Reflect.set(window, 'written', written);
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (...args) {
+        written.push(args[1]);
+        return put.apply(this, args);
+      };
+    });
+    await page.waitForTimeout(1000);
+    expect(await databases(page)).toEqual([{ name: 'zaydan-games', version: 1 }]);
+  }
+
+  const letGo = (page: Page) => page.evaluate(() => Reflect.get(window, 'held').close());
+  const written = (page: Page) => page.evaluate(() => Reflect.get(window, 'written'));
+
+  test('gives the stored settings and picks without a reload', async ({ page }) => {
+    await openWhileHeld(page);
+    await letGo(page);
+    await expect(summary(page)).toContainText('30 detik');
+    await expect(deckBox(page, /^Jajan Mulu/)).toBeChecked();
+    expect(await databases(page)).toEqual([{ name: 'zaydan-games', version: 2 }]);
+    expect(await written(page)).toEqual([]);
+    expect(await stored(page, 'jidatan.settings')).toEqual(STORED['jidatan.settings']);
+    expect(await stored(page, 'jidatan.decks')).toEqual(STORED['jidatan.decks']);
+  });
+
+  test('leaves settings changed in the meantime alone, but not the picks', async ({ page }) => {
+    await openWhileHeld(page);
+    await openSettings(page);
+    await page.getByRole('checkbox', { name: 'suara', exact: true }).uncheck();
+    await letGo(page);
+    await expect(deckBox(page, /^Jajan Mulu/)).toBeChecked();
+    await expect(summary(page)).toContainText('60 detik · tilt normal · suara mati');
+    expect(await stored(page, 'jidatan.decks')).toEqual(STORED['jidatan.decks']);
+  });
 });

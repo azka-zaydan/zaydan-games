@@ -1,4 +1,4 @@
-import { type Page, expect } from '@playwright/test';
+import { type BrowserContext, type Page, expect } from '@playwright/test';
 import { PRESETS } from '../../src/presets';
 import {
   FRAMES,
@@ -192,20 +192,43 @@ test('storage that never answers', async ({ page }) => {
   await pickAndStart(page);
 });
 
-test('storage that answers late changes nothing', async ({ page, context }) => {
-  await page.goto('/jidatan/');
-  await expect(button(page, 'mulai')).toBeVisible();
+test.describe('storage that answers late', () => {
   const settings = { secondsPerCard: null, sound: false };
-  await store(page, { 'jidatan.settings': settings, 'jidatan.decks': ['jajan-mulu'] });
 
-  const release = await holdStore(context, 'kv');
-  await page.reload();
-  await expect(summary(page)).toContainText(DEFAULTS);
-  await release();
-  expect(await stored(page, 'jidatan.settings')).toEqual(settings);
-  expect(await stored(page, 'jidatan.decks')).toEqual(['jajan-mulu']);
-  await expect(summary(page)).toContainText(DEFAULTS);
-  await expect(tickedDecks(page)).toHaveCount(0);
+  // The setup with its defaults, while what is stored waits for the release.
+  async function openWithLateStorage(page: Page, context: BrowserContext) {
+    await page.goto('/jidatan/');
+    await expect(button(page, 'mulai')).toBeVisible();
+    await store(page, { 'jidatan.settings': settings, 'jidatan.decks': ['preset:jajan-mulu'] });
+    const release = await holdStore(context, 'kv');
+    await page.reload();
+    await expect(summary(page)).toContainText(DEFAULTS);
+    await expect(tickedDecks(page)).toHaveCount(0);
+    return release;
+  }
+
+  test('still brings back the settings and picks', async ({ page, context }) => {
+    const release = await openWithLateStorage(page, context);
+    await release();
+    await expect(summary(page)).toContainText(NO_TIMER_NO_SOUND);
+    await expect(tickedDecks(page)).toHaveCount(1);
+    await expect(deck(page, /Jajan Mulu/)).toBeChecked();
+    // As they were put there: showing them has not written them again.
+    expect(await stored(page, 'jidatan.settings')).toEqual(settings);
+    expect(await stored(page, 'jidatan.decks')).toEqual(['preset:jajan-mulu']);
+  });
+
+  test('leaves newer picks alone', async ({ page, context }) => {
+    const release = await openWithLateStorage(page, context);
+    await deck(page, /Jalanan/).check();
+    await release();
+    // The settings, which nobody touched, tell that the stored values are in.
+    await expect(summary(page)).toContainText(NO_TIMER_NO_SOUND);
+    await expect.poll(() => stored(page, 'jidatan.decks')).toEqual(['preset:jalanan']);
+    await expect(tickedDecks(page)).toHaveCount(1);
+    await expect(deck(page, /Jalanan/)).toBeChecked();
+    expect(await stored(page, 'jidatan.settings')).toEqual(settings);
+  });
 });
 
 test('junk in storage', async ({ page }) => {

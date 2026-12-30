@@ -3,15 +3,15 @@ import { openDB, type IDBPDatabase } from 'idb';
 export const DB_NAME = 'zaydan-games';
 export const DB_VERSION = 2;
 export const STORES = { kv: 'kv', decks: 'decks', media: 'media' } as const;
-/** How long a call waits for the database to open. */
+/** How long a write waits for the database to open. */
 export const OPEN_LIMIT_MS = 3000;
 
 interface Connection {
   /** The open request itself. It settles late, or never, while an older connection holds the database. */
   opening: Promise<IDBPDatabase>;
-  /** What a call waits for: rejects when the open is blocked or takes longer than the limit. */
+  /** What a write waits for: rejects when the open is blocked or takes longer than the limit. */
   ready: Promise<IDBPDatabase>;
-  /** Calls have stopped waiting for this open, which is still pending. */
+  /** Writes have stopped waiting for this open, which is still pending. */
   waiting: boolean;
 }
 
@@ -45,6 +45,7 @@ function connect(): Connection {
     },
   });
   const made: Connection = { opening, ready: Promise.race([opening, refused]), waiting: false };
+  made.ready.catch(() => {}); // Nobody listens to it when only reads are waiting.
   // `blocked` is not sure to fire: a frozen page never hears `versionchange`, and a request queued
   // behind another one gets no event at all.
   const limit = setTimeout(giveUp, OPEN_LIMIT_MS);
@@ -72,12 +73,20 @@ function drop(stale: Connection): void {
   );
 }
 
-/** Runs `run` on the open database; resolves `fallback` when storage is missing or anything fails. */
-export async function attempt<T>(run: (db: IDBPDatabase) => Promise<T>, fallback: T): Promise<T> {
+/**
+ * Runs `run` on the open database; resolves `fallback` when storage is missing or anything fails.
+ * An open that takes too long counts as a failure, unless the call is set to `wait` for it: a read has to,
+ * because its fallback says that nothing is stored.
+ */
+export async function attempt<T>(
+  run: (db: IDBPDatabase) => Promise<T>,
+  fallback: T,
+  { wait = false }: { wait?: boolean } = {},
+): Promise<T> {
   let used: Connection | null = null;
   try {
     used = connect(); // Inside the try: openDB throws synchronously when storage is missing.
-    return await run(await used.ready);
+    return await run(await (wait ? used.opening : used.ready));
   } catch {
     // A pending open is kept: a second request would only queue behind it.
     if (used && !used.waiting) drop(used);

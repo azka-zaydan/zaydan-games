@@ -35,8 +35,10 @@
 
   let settings = $state<Settings>({ ...DEFAULT_SETTINGS });
   let picked = $state<string[]>([]);
-  // What was picked the last time; null when it came too late or the player has picked since.
+  let settingsChanged = false; // the player has changed a setting
+  // What was picked the last time; null until it is in and once the player has picked since.
   let storedPicks: string[] | null = null;
+  let picksChanged = false; // the player has picked or unpicked a deck
   let loaded = $state(false);
   let flip = $state<Flip>('none');
   let returning = $state(false); // the player has been on another screen than the setup
@@ -85,16 +87,15 @@
     const giveUp = setTimeout(() => {
       loaded = true;
     }, LOAD_MS);
-    // Settings and picks that are too late are left out: the player may have changed something by now.
+    // What comes in late is still used, except where the player has changed that very thing by now.
     const settingsLoad = loadSettings().then((stored) => {
-      if (!loaded) settings = stored;
+      if (!settingsChanged) settings = stored;
     });
     const picksLoad = loadDeckIds().then((ids) => {
-      if (loaded) return;
+      if (picksChanged) return;
       storedPicks = ids;
       applyStoredPicks();
     });
-    // Decks, names and the answer about the message are still of use when they are late.
     const decksLoad = library.load().then(applyStoredPicks);
     const nudgeLoad = loadNudgeSeen().then((seen) => {
       nudgeSeen = seen;
@@ -123,7 +124,13 @@
     if (storedPicks !== null) picked = storedPicks.filter(isPlayable);
   }
 
+  function keepSettings(): void {
+    settingsChanged = true;
+    void saveSettings($state.snapshot(settings));
+  }
+
   function savePicks(): void {
+    picksChanged = true;
     storedPicks = null;
     void saveDeckIds($state.snapshot(picked));
   }
@@ -188,7 +195,7 @@
 
   function changeCardsEach(cardsEach: CardsEach): void {
     settings.cardsEach = cardsEach;
-    void saveSettings($state.snapshot(settings));
+    keepSettings();
   }
 
   function keepWritten(deck: Deck): Promise<boolean> {
@@ -273,7 +280,7 @@
     onedit={(deck) => {
       editing = { deck, fresh: false };
     }}
-    onsettings={() => void saveSettings($state.snapshot(settings))}
+    onsettings={keepSettings}
     onstart={start}
     onnext={() => {
       naming = true;

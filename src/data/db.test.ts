@@ -62,23 +62,23 @@ describe('the database', () => {
 });
 
 describe('while an older connection does not let go', () => {
-  it('gives the fallbacks without hanging, then works once that connection closes', async () => {
+  it('refuses writes without hanging, and answers the reads once that connection closes', async () => {
     const holder = await openVersion1();
     const open = vi.spyOn(indexedDB, 'open');
-    expect(await kv.kvGet('jidatan.settings')).toBeUndefined();
-    expect(await decks.loadDecks()).toEqual([]);
+    const read = kv.kvGet('jidatan.settings');
+    expect(await kv.kvSet('a', 1)).toBe(false);
     expect(await decks.saveDeck(deck)).toBe(false);
 
     holder.close();
-    await vi.waitFor(async () => expect(await decks.saveDeck(deck)).toBe(true));
-    expect(await kv.kvGet('jidatan.settings')).toEqual({ sound: false });
+    expect(await read).toEqual({ sound: false });
+    expect(await decks.saveDeck(deck)).toBe(true);
     // The open that was blocked is the one in use: no second connection is left behind.
     expect(open).toHaveBeenCalledTimes(1);
   });
 
   it('closes the late connection for a newer version', async () => {
     const holder = await openVersion1();
-    await kv.kvGet('a');
+    await kv.kvSet('a', 1);
     holder.close();
     await vi.waitFor(async () => expect(await kv.kvSet('a', 1)).toBe(true));
     const blocked = vi.fn();
@@ -122,18 +122,86 @@ describe('when an open does not answer', () => {
     return holder;
   }
 
-  it('gives the fallbacks once the limit is up, and not before', async () => {
+  it('gives up on writes once the limit is up, and not before', async () => {
     const holder = await jamQueue();
     const settled = vi.fn();
-    const calls = [kv.kvGet('jidatan.settings'), decks.loadDecks(), decks.saveDeck(deck)];
+    const calls = [kv.kvSet('a', 1), decks.saveDeck(deck), decks.deleteDeck(deck.id)];
     for (const call of calls) void call.then(settled);
 
     await vi.advanceTimersByTimeAsync(db.OPEN_LIMIT_MS - 1);
     expect(settled).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(settled).toHaveBeenCalledTimes(3);
-    expect(await Promise.all(calls)).toEqual([undefined, [], false]);
+    expect(await Promise.all(calls)).toEqual([false, false, false]);
     holder.close();
+  });
+
+  it('keeps reads waiting past the limit, and answers them from what is stored', async () => {
+    const holder = await jamQueue();
+    const settled = vi.fn();
+    const settings = kv.kvGet('jidatan.settings');
+    const own = decks.loadDecks();
+    for (const read of [settings, own]) void read.then(settled);
+
+    await vi.advanceTimersByTimeAsync(db.OPEN_LIMIT_MS * 10);
+    expect(await decks.saveDeck(deck)).toBe(false);
+    expect(settled).not.toHaveBeenCalled();
+
+    holder.close();
+    expect(await settings).toEqual({ sound: false });
+    expect(await own).toEqual([]);
+  });
+
+  /** Holds back the answer to every open made from here on. */
+  function holdAnswers(): () => void {
+    const real = indexedDB.open.bind(indexedDB);
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.spyOn(indexedDB, 'open').mockImplementation((name, version) => {
+      const request = real(name, version);
+      const listen = request.addEventListener.bind(request);
+      request.addEventListener = (type: string, listener: EventListenerOrEventListenerObject | null) =>
+        listen(type, (event) => {
+          if (typeof listener === 'function') void released.then(() => listener.call(request, event));
+        });
+      return request;
+    });
+    return release;
+  }
+
+  it('gives a late read the own decks', async () => {
+    expect(await decks.saveDeck(deck)).toBe(true);
+    vi.resetModules();
+    const release = holdAnswers();
+    const own = (await import('./decks')).loadDecks();
+    const settled = vi.fn();
+    void own.then(settled);
+
+    await vi.advanceTimersByTimeAsync(db.OPEN_LIMIT_MS);
+    expect(settled).not.toHaveBeenCalled();
+    release();
+    expect(await own).toEqual([deck]);
+  });
+
+  it('gives a late read its fallback when the open fails after all', async () => {
+    await new Promise<void>((resolve) => {
+      const newer = indexedDB.open(db.DB_NAME, db.DB_VERSION + 1);
+      newer.onsuccess = () => {
+        newer.result.close();
+        resolve();
+      };
+    });
+    const release = holdAnswers();
+    const own = decks.loadDecks();
+    const settled = vi.fn();
+    void own.then(settled);
+
+    await vi.advanceTimersByTimeAsync(db.OPEN_LIMIT_MS);
+    expect(settled).not.toHaveBeenCalled();
+    release();
+    expect(await own).toEqual([]);
   });
 
   it('uses the same request when it succeeds late', async () => {
@@ -143,7 +211,7 @@ describe('when an open does not answer', () => {
     await vi.advanceTimersByTimeAsync(db.OPEN_LIMIT_MS);
     expect(await first).toBe(false);
     // Later calls do not wait for the limit again.
-    expect(await decks.loadDecks()).toEqual([]);
+    expect(await decks.saveDeck(deck)).toBe(false);
 
     holder.close();
     await vi.waitFor(async () => expect(await decks.saveDeck(deck)).toBe(true));
