@@ -32,6 +32,11 @@ describe('commonsFile', () => {
     ['on a host that only starts the same', 'https://commons.wikimedia.org.x.test/wiki/File:Rendang.jpg'],
     ['not over https', 'http://commons.wikimedia.org/wiki/File:Rendang.jpg'],
     ['without "File:"', `${COMMONS}Rendang.jpg`],
+    ['with a slash in the name', `${COMMONS}File:/../Rendang.jpg`],
+    ['with an encoded slash in the name', `${COMMONS}File:a%2FRendang.jpg`],
+    ['with a backslash in the name', `${COMMONS}File:a\\Rendang.jpg`],
+    ['with an encoded backslash in the name', `${COMMONS}File:a%5CRendang.jpg`],
+    ['without a name', `${COMMONS}File:`],
     ['with a broken percent escape', `${COMMONS}File:Rendang%E0%A4.jpg`],
     ['of an svg', `${COMMONS}File:Rendang.svg`],
     ['that is no address', 'File:Rendang.jpg'],
@@ -46,7 +51,7 @@ describe('isCommonsFile', () => {
   it.each(['a.jpg', 'a.jpeg', 'a.PNG', 'a.WebP', 'Kue éclair (2), "enak".jpg'])('takes %j', (name) => {
     expect(isCommonsFile(name)).toBe(true);
   });
-  it.each([...'#<>[]{}|', '\n', '\u0000', '\u007f', '\u0085'])('refuses a name with %j', (character) => {
+  it.each([...'#<>[]{}|/\\', '\n', '\u0000', '\u007f', '\u0085'])('refuses a name with %j', (character) => {
     expect(isCommonsFile(`a${character}b.jpg`)).toBe(false);
   });
   it.each([undefined, 1, '', 'a', 'a.svg', 'a.jpg.exe', 'a.jpg ', ' a.jpg', 'a_b.jpg', 'a.jpg\n', 'a\ud83d.jpg'])('refuses %j', (name) => {
@@ -119,6 +124,16 @@ describe('shareDeck', () => {
       { text: 'Monas', media: { kind: 'gif', provider: 'klipy', id: '1' } },
       { text: 'cilok' },
     ]);
+    expect(decodeShared(encodeShared(shared))).toStrictEqual(shared);
+  });
+  it('writes half a surrogate pair as the replacement character, so that the deck can be read', () => {
+    const cards = [
+      { id: '1', text: 'a\ud83d' },
+      { id: '2', text: 'a\ude00', author: 'Ani' },
+      { id: '3', text: '😀' },
+    ];
+    const { shared } = shareDeck(deckOf(cards, { name: '\ude00jajan' }), new Map());
+    expect(shared).toStrictEqual({ name: '\ufffdjajan', style: 'jelasin', cards: [{ text: 'a\ufffd' }, { text: '😀' }] });
     expect(decodeShared(encodeShared(shared))).toStrictEqual(shared);
   });
 });

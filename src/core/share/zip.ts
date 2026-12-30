@@ -14,6 +14,7 @@ const DIRECTORY_SIGNATURE = 0x02014b50;
 const END_SIGNATURE = 0x06054b50;
 const LOCAL_SIZE = 30; // of a local header without its name
 const DIRECTORY_SIZE = 46; // of a directory entry without its name
+const NAME_SIZE = MANIFEST_NAME.length; // the names of the photos are as long
 const VERSION = 10; // 1.0, enough for stored entries
 const UTF8_NAMES = 0x0800;
 const FIRST_DATE = 0x0021; // 1 January 1980, so that a file does not tell when it was made
@@ -56,7 +57,8 @@ export function readZipEnd(end: Uint8Array, fileSize: number): { count: number; 
   const view = viewOf(end);
   const found = { count: view.getUint16(10, true), offset: view.getUint32(16, true), size: view.getUint32(12, true) };
   if (!isSame(end, endRecord(found))) return null;
-  if (found.count < 1 || found.count > ZIP_ENTRIES_MAX || found.size < DIRECTORY_SIZE * found.count) return null;
+  if (found.count < 1 || found.count > ZIP_ENTRIES_MAX) return null;
+  if (found.size !== (DIRECTORY_SIZE + NAME_SIZE) * found.count) return null;
   return found.offset + found.size === fileSize - ZIP_END_SIZE ? found : null;
 }
 

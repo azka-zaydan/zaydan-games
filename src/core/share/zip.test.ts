@@ -118,14 +118,16 @@ describe('readZipEnd', () => {
     expect(read(1, 55, offset + 1)).toBeNull();
   });
   it('takes 1 entry up to the maximum number', () => {
-    const size = 100 * ZIP_ENTRIES_MAX;
-    expect(read(0, size, 0)).toBeNull();
+    const size = 55 * ZIP_ENTRIES_MAX;
+    expect(read(0, 0, 0)).toBeNull();
+    expect(read(1, 55, 0)).toEqual({ count: 1, size: 55, offset: 0 });
     expect(read(ZIP_ENTRIES_MAX, size, 0)).toEqual({ count: ZIP_ENTRIES_MAX, size, offset: 0 });
-    expect(read(ZIP_ENTRIES_MAX + 1, size, 0)).toBeNull();
+    expect(read(ZIP_ENTRIES_MAX + 1, size + 55, 0)).toBeNull();
   });
-  it('refuses a directory too small for its entries', () => {
-    expect(read(2, 92, 0)).not.toBeNull();
-    expect(read(2, 91, 0)).toBeNull();
+  it('refuses a directory of another size than its entries take', () => {
+    expect(read(2, 110, 0)).not.toBeNull();
+    expect(read(2, 109, 0)).toBeNull();
+    expect(read(2, 111, 0)).toBeNull();
   });
 });
 

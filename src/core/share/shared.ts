@@ -6,7 +6,7 @@ import { CARD_TEXT_MAX, DECK_NAME_MAX, checkCardText, checkDeckName, textKey } f
 import { isGifId } from '../media/gif';
 import { PRESET_FILE } from '../media/refs';
 import { isObject, type Credit } from '../media/types';
-import { FILE_PAGE, hasLoneSurrogate, isClean, isShort, parse } from './strict';
+import { FILE_PAGE, hasLoneSurrogate, isClean, isShort, parse, wellFormed } from './strict';
 
 export const COMMONS_FILE_MAX = 240; // UTF-8 bytes of a Commons file name
 
@@ -30,7 +30,7 @@ export interface SharedDeck {
 const GIF_ID_UNITS_MAX = 40;
 const PRESET_UNITS_MAX = 100;
 
-const NOT_IN_FILE = /[#<>[\]{}|_\u0000-\u001F\u007F-\u009F]/;
+const NOT_IN_FILE = /[#<>[\]{}|/\\_\u0000-\u001F\u007F-\u009F]/;
 const PICTURE_EXTENSION = /\.(jpe?g|png|webp)$/i;
 const PRESET_EXTENSION = '.webp';
 
@@ -47,7 +47,7 @@ export function commonsFile(credit: Credit): string | null {
   }
 }
 
-/** Not empty, at most COMMONS_FILE_MAX bytes, none of `# < > [ ] { } |` or a control character, no leading or trailing space, no underscore, no half of a surrogate pair, ends in .jpg .jpeg .png or .webp in any case. */
+/** Not empty, at most COMMONS_FILE_MAX bytes, none of `# < > [ ] { } | / \` or a control character, no leading or trailing space, no underscore, no half of a surrogate pair, ends in .jpg .jpeg .png or .webp in any case. */
 export function isCommonsFile(name: unknown): name is string {
   return (
     isShort(name, COMMONS_FILE_MAX) && // a unit is at least a byte
@@ -70,11 +70,12 @@ export function shareDeck(deck: Deck, wikiFiles: ReadonlyMap<string, string>): {
   for (const card of deck.cards) {
     const media = card.media && shareMedia(card.media, wikiFiles);
     if (card.media && !media) left += 1;
-    const key = textKey(card.text);
-    const kept = cards.get(key) ?? { text: card.text };
+    const text = wellFormed(card.text);
+    const key = textKey(text);
+    const kept = cards.get(key) ?? { text };
     cards.set(key, media && !kept.media ? { ...kept, media } : kept);
   }
-  return { shared: { name: deck.name, style: deck.style, cards: [...cards.values()] }, left };
+  return { shared: { name: wellFormed(deck.name), style: deck.style, cards: [...cards.values()] }, left };
 }
 
 function shareMedia(media: CardMedia, wikiFiles: ReadonlyMap<string, string>): SharedMedia | undefined {

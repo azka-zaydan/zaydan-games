@@ -26,6 +26,11 @@ export function hasLoneSurrogate(text: string): boolean {
   return LONE_SURROGATE.test(text);
 }
 
+/** `text` with each half of a surrogate pair that stands alone turned into U+FFFD, the replacement character. */
+export function wellFormed(text: string): string {
+  return text.replace(/\p{Surrogate}/gu, '\uFFFD');
+}
+
 /** Whether `value` is a text of at most `max` characters that passes `check` and is already in the form it gives back. */
 export function isClean(value: unknown, max: number, check: (raw: string) => TextCheck): value is string {
   // A character takes at most two units.

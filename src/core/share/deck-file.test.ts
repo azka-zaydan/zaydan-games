@@ -129,6 +129,19 @@ describe('packDeck', () => {
   });
 });
 
+describe('packDeck with half a surrogate pair', () => {
+  it('writes the replacement character, so that the deck can be read', () => {
+    const cards = [
+      { id: '1', text: 'a\ud83d' },
+      { id: '2', text: 'a\ude00', author: 'Ani' },
+      { id: '3', text: '😀' },
+    ];
+    const { packed } = packDeck(deckOf(cards, { name: '\ude00jajan' }), new Map());
+    expect(packed).toStrictEqual({ name: '\ufffdjajan', style: 'jelasin', cards: [{ text: 'a\ufffd' }, { text: '😀' }] });
+    expect(decodeFileDeck(encodeFileDeck(packed), [])).toStrictEqual(packed);
+  });
+});
+
 describe('encodeFileDeck', () => {
   it('writes every kind of card', () => {
     expect(encodeFileDeck(full)).toBe(fullJson);
@@ -148,6 +161,7 @@ describe('decodeFileDeck', () => {
   const withMedia = (media: unknown) => withCards({ text: 'x', media });
   const withCredit = (over: Record<string, unknown>) =>
     withMedia({ kind: 'wiki', file: 'p/000.jpg', credit: { ...credit, ...over } });
+  const commons = (name: string) => withCredit({ source: `https://commons.wikimedia.org/wiki/File:${name}` });
   const numbered = (length: number) => Array.from({ length }, (_, i) => ({ text: `kartu ${i}` }));
 
   it('gives back what was encoded', () => {
@@ -210,7 +224,41 @@ describe('decodeFileDeck', () => {
     expect(decodeFileDeck(json, [])).toBeNull();
   });
 
+  it('takes one picture on several cards, in any order, when each describes it the same', () => {
+    const photo = { text: 'a', media: { kind: 'photo', file: 'p/001.jpg' } };
+    const wiki = { text: 'b', media: { kind: 'wiki', file: 'p/000.jpg', credit } };
+    const cards = [photo, wiki, { ...photo, text: 'c' }, { ...wiki, text: 'd' }];
+    expect(decodeFileDeck(withCards(...cards), FULL_PHOTOS)?.cards).toStrictEqual(cards);
+  });
+  it.each([
+    ['another credit', { kind: 'wiki', file: 'p/000.jpg', credit: { ...credit, author: 'Cici' } }],
+    ['another kind', { kind: 'photo', file: 'p/000.jpg' }],
+  ])('refuses one picture with %s on a second card', (_, media) => {
+    const first = { text: 'a', media: { kind: 'wiki', file: 'p/000.jpg', credit } };
+    expect(decodeFileDeck(withCards(first, { text: 'b', media }), ['p/000.jpg'])).toBeNull();
+    expect(decodeFileDeck(withCards({ text: 'b', media }, first), ['p/000.jpg'])).toBeNull();
+  });
+  it('takes a source with percent escapes', () => {
+    expect(decodeFileDeck(commons('Kue_%C3%A9clair%3F.jpg'), ['p/000.jpg'])).not.toBeNull();
+  });
+
   it.each<[string, string]>([
+    ['a source that leads to a search', commons('/../Special:Search?search=x')],
+    ['a source that leads out of the wiki', commons('/../../w/index.php?title=x')],
+    ['a source without a name', commons('')],
+    ['a source with a slash', commons('a/Rendang.jpg')],
+    ['a source with an encoded slash', commons('a%2FRendang.jpg')],
+    ['a source with a backslash', commons('a\\Rendang.jpg')],
+    ['a source with a query', commons('Rendang.jpg?x=.jpg')],
+    ['a source with a fragment', commons('Rendang.jpg#.jpg')],
+    ['a source with a space', commons('Rendang sapi.jpg')],
+    ['a source with a no-break space', commons('Rendang\u00a0sapi.jpg')],
+    ['a source with a line break', commons('Rendang\n.jpg')],
+    ['a source with a control character', commons('Rendang\u0001.jpg')],
+    ['a source of another type', commons('Rendang.svg')],
+    ['a credit title with half a surrogate pair', withCredit({ title: 'a\ud83d' })],
+    ['a credit author with half a surrogate pair', withCredit({ author: 'a\ud83d' })],
+    ['a credit licence with half a surrogate pair', withCredit({ license: 'a\ud83d' })],
     ['a picture file that is not a string', withMedia({ kind: 'photo', file: 0 })],
     ['a picture file that is not there', withMedia({ kind: 'photo', file: 'p/001.jpg' })],
     ['a picture file that no card uses', manifest()],
@@ -242,6 +290,8 @@ describe('decodeFileDeck', () => {
       ['the name', manifest({ name: marks })],
       ['a card text', withCards({ text: marks })],
       ['a credit title', withCredit({ title: marks })],
+      ['a credit author', withCredit({ author: marks })],
+      ['a credit licence', withCredit({ license: marks })],
     ])('refuses it as %s before it is normalized', (_, json) => {
       const normalize = vi.spyOn(String.prototype, 'normalize');
       const decoded = decodeFileDeck(json, ['p/000.jpg']);

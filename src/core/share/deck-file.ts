@@ -6,7 +6,8 @@ import type { Card, CardMedia, Deck, GifProvider, PlayStyle } from '../deck/type
 import { CARD_TEXT_MAX, DECK_NAME_MAX, checkCardText, checkDeckName, textKey } from '../deck/validate';
 import { isStored } from '../media/refs';
 import { CREDIT_URL_MAX, isObject, sanitizeCredit, type Credit } from '../media/types';
-import { FILE_PAGE, isClean, isShort, parse } from './strict';
+import { commonsFile } from './shared';
+import { hasLoneSurrogate, isClean, isShort, parse, wellFormed } from './strict';
 import { PHOTO_BYTES_MAX, photoName } from './zip';
 
 export type FileMedia =
@@ -63,7 +64,8 @@ export function packDeck(
     return name;
   };
   let left = 0;
-  for (const { text, media } of deck.cards) {
+  for (const { text: raw, media } of deck.cards) {
+    const text = wellFormed(raw);
     const pack = media && packMedia(media, stored);
     if (media && !pack) left += 1;
     const key = textKey(text);
@@ -72,7 +74,7 @@ export function packDeck(
     cards.set(key, pack && !kept.media ? { ...kept, media: pack(nameOf) } : kept);
   }
   return {
-    packed: { name: deck.name, style: deck.style, cards: [...cards.values()] },
+    packed: { name: wellFormed(deck.name), style: deck.style, cards: [...cards.values()] },
     photos: [...names].map(([mediaId, name]) => ({ mediaId, name })),
     left,
   };
@@ -99,16 +101,23 @@ export function encodeFileDeck({ name, style, cards }: FileDeck): string {
 
 /**
  * null unless `json` is what `encodeFileDeck` writes, passes every check, and its picture files are exactly
- * `photoNames`, each used by at least one card.
+ * `photoNames`, each used by at least one card and described the same by all that use it.
  */
 export function decodeFileDeck(json: string, photoNames: readonly string[]): FileDeck | null {
   const packed = readDeck(parse(json));
   // Writing it again shows whatever the reading left out or changed: another key at any level, a credit that had to
   // be cleaned, another format or version, spaces, another order of the keys, a key given twice.
   if (!packed || encodeFileDeck(packed) !== json) return null;
-  const used = new Set(packed.cards.flatMap(({ media }) => (media && isPicture(media) ? [media.file] : [])));
+  const used = new Map<string, string>(); // picture file -> its kind and credit
+  for (const { media } of packed.cards) {
+    if (!media || !isPicture(media)) continue;
+    const description = JSON.stringify(media);
+    // A picture is stored once, with one credit.
+    if ((used.get(media.file) ?? description) !== description) return null;
+    used.set(media.file, description);
+  }
   const given = new Set(photoNames);
-  return used.size === given.size && [...used].every((file) => given.has(file)) ? packed : null;
+  return used.size === given.size && [...used.keys()].every((file) => given.has(file)) ? packed : null;
 }
 
 function readDeck(value: unknown): FileDeck | null {
@@ -159,16 +168,18 @@ function readMedia(value: unknown): FileMedia | null {
 }
 
 /**
- * The credit as it goes into a file, cleaned; null when it does not name a Commons file page. A licence link to
- * anywhere but Creative Commons is left out.
+ * The credit as it goes into a file, cleaned; null when its source is not the page of one Commons file, since the
+ * source becomes a link. A licence link to anywhere but Creative Commons is left out.
  */
 function fileCredit(value: unknown): Credit | null {
   if (!isObject(value)) return null;
   const { title, author, license, licenseUrl, source } = value;
-  if (![title, author, license].every((text) => isShort(text, CREDIT_UNITS_MAX))) return null;
-  if (!isShort(source, CREDIT_URL_MAX) || !source.startsWith(FILE_PAGE)) return null;
+  const isText = (text: unknown) => isShort(text, CREDIT_UNITS_MAX) && !hasLoneSurrogate(text);
+  if (![title, author, license].every(isText)) return null;
+  if (!isShort(source, CREDIT_URL_MAX) || /\s/.test(source)) return null;
   const isLinked = isShort(licenseUrl, CREDIT_URL_MAX) && licenseUrl.startsWith(LICENSE_PAGE);
-  return sanitizeCredit({ title, author, license, source, ...(isLinked ? { licenseUrl } : {}) });
+  const credit = sanitizeCredit({ title, author, license, source, ...(isLinked ? { licenseUrl } : {}) });
+  return credit && commonsFile(credit) !== null ? credit : null;
 }
 
 /** Whether the picture itself is in the archive. */
