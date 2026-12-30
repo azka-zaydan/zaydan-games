@@ -85,6 +85,12 @@
   const forgetLoaded = () => () => {
     loaded = null;
   };
+  // An image goes on loading after its card has gone, and what comes of it says nothing about the next card's.
+  function onImage(event: Event & { currentTarget: Element }): void {
+    if (!event.currentTarget.isConnected) return;
+    if (event.type === 'load') loaded = shownPicture;
+    else broken = shownPicture;
+  }
   const player = $derived(currentPlayer(session));
   // Who takes the phone now: the player by name, or anyone else once a turn without names ran out.
   const turnText = $derived.by(() => {
@@ -248,8 +254,8 @@
               decoding="async"
               draggable="false"
               class={['size-full min-h-0 min-w-0 object-contain', !beside && 'hidden']}
-              onload={() => (loaded = shownPicture)}
-              onerror={() => (broken = shownPicture)}
+              onload={onImage}
+              onerror={onImage}
             />
           {/if}
           <div class="flex min-h-0 min-w-0 flex-col items-center justify-center">

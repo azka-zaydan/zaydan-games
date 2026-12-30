@@ -9,9 +9,10 @@ export const WIKI_SHOWN = 6;
 export const WIKI_QUERY_MAX = 300;
 /**
  * Licences that allow showing a picture as long as its credit goes with it. The whole name has to fit, since what
- * follows can take the permission back; only the code of a country or a body may come after a version.
+ * follows can take the permission back; only the code of a country or a body may come after a version, which NC and
+ * ND are not.
  */
-export const LICENSE_OK = /^(cc0( 1\.0)?|public domain|cc by(-sa)? \d\.\d( [a-z]{2,4})?)$/i;
+export const LICENSE_OK = /^(cc0( 1\.0)?|public domain|cc by(-sa)? \d\.\d( (?!n[cd]$)[a-z]{2,4})?)$/i;
 
 const IMAGE_HOSTS = ['https://upload.wikimedia.org/', 'https://thumb.wikimedia.org/'];
 const FILE_PAGES = 'https://commons.wikimedia.org/wiki/';

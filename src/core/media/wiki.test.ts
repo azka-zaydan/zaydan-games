@@ -124,6 +124,7 @@ describe('LICENSE_OK', () => {
     'cc by-sa 3.0 nl',
     'CC BY-SA 2.0 de',
     'CC BY 3.0 igo',
+    'CC BY 3.0 ncx',
   ])('takes %s', (name) => {
     expect(LICENSE_OK.test(name)).toBe(true);
   });
@@ -136,6 +137,10 @@ describe('LICENSE_OK', () => {
     'CC BY',
     'CC BY 2.0 anything else here',
     'CC BY 2.0 de at',
+    'CC BY 2.0 NC',
+    'CC BY 2.0 ND',
+    'CC BY-SA 2.0 nc',
+    'CC BY-SA 2.0 nd',
     'CC BY-SA 4.0,3.0',
     'CC0 2.0',
     'Public domain in the US only',

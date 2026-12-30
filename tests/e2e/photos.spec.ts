@@ -942,6 +942,89 @@ test.describe('a built-in picture', () => {
     await expect(link).toHaveAttribute('href', /^https:\/\/commons\.wikimedia\.org\//);
   });
 
+  test.describe('that comes after its card has gone', () => {
+    // The worker would answer for the pictures before the test can hold them.
+    test.use({ serviceWorkers: 'block' });
+
+    const image = (page: Page) => stage(page).locator('img');
+
+    /** Holds what the stage asks for, by path. The head start of the session is let through. */
+    async function holdImages(page: Page): Promise<Map<string, Route>> {
+      const held = new Map<string, Route>();
+      await page.route('**/preset-img/**', async (route) => {
+        const request = route.request();
+        if (request.resourceType() === 'image') held.set(new URL(request.url()).pathname, route);
+        else await route.continue();
+      });
+      return held;
+    }
+
+    // From a card that is on screen, whose text is `text`, to the first one from there on that has a picture.
+    async function toPictured(page: Page, text: string): Promise<void> {
+      const texts = new Set(pictured(most).map((one) => one.text));
+      while (!texts.has(text)) {
+        await answer(page);
+        text = await passCover(page);
+      }
+      await expect(image(page)).toHaveCount(1);
+    }
+
+    /** The held request for the picture on the stage. */
+    async function requestOf(page: Page, held: Map<string, Route>): Promise<Route> {
+      const src = (await image(page).getAttribute('src')) ?? '';
+      await expect.poll(() => held.has(src)).toBe(true);
+      const route = held.get(src);
+      if (!route) throw new Error(`not asked for: ${src}`);
+      return route;
+    }
+
+    /** How much of the room for the card the box of its text takes, from 0 to 1. */
+    const textShare = (page: Page) =>
+      card(page).evaluate((node) => {
+        const box = node.parentElement;
+        const room = box?.parentElement;
+        if (!box || !room) throw new Error('no room around the card');
+        return box.getBoundingClientRect().width / room.getBoundingClientRect().width;
+      });
+
+    const lateEvents: ['load' | 'error', (route: Route) => Promise<void>][] = [
+      ['load', (route) => route.continue()],
+      ['error', (route) => route.abort()],
+    ];
+    for (const [name, finish] of lateEvents) {
+      test(`changes nothing on the next card with its ${name}`, async ({ page, errors }) => {
+        const held = await holdImages(page);
+        await openSetup(page);
+        await deckBox(page, most.name).check();
+        await toPictured(page, await playFirst(page));
+        const first = await requestOf(page, held);
+        // After the listeners of the stage, so that they have run once this has.
+        await image(page).evaluate((img, type) => {
+          img.addEventListener(type, () => void Reflect.set(window, 'late', true));
+        }, name);
+
+        await answer(page);
+        await toPictured(page, await passCover(page));
+        const second = await requestOf(page, held);
+        expect(second).not.toBe(first);
+        expect(await textShare(page)).toBeCloseTo(1);
+
+        await finish(first);
+        await expect.poll(() => page.evaluate(() => Reflect.get(window, 'late'))).toBe(true);
+        await expect(image(page)).toHaveCount(1);
+        await expect(image(page)).toBeHidden();
+        expect(await textShare(page)).toBeCloseTo(1);
+
+        await second.continue();
+        await expect(image(page)).toBeVisible();
+        await expectSideBySide(page);
+        // The browser writes a request that failed to the console by itself.
+        expect(errors).toEqual(name === 'error' ? [expect.stringContaining('net::ERR_FAILED')] : []);
+        errors.length = 0;
+      });
+    }
+  });
+
   test('is not asked for by the setup', async ({ page }) => {
     const asked: string[] = [];
     page.on('request', (request) => {
