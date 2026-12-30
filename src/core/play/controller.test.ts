@@ -528,6 +528,14 @@ describe('whole sessions', () => {
     expect(from({ secondsPerCard: null }).config.secondsPerCard).toBeNull();
   });
 
+  it('`optionsFrom` hands over players only when named and there are enough of them', () => {
+    const from = (named: boolean, players: readonly string[]) =>
+      optionsFrom({ ...DEFAULT_SETTINGS, named }, pile, players, 7).config.players;
+    expect(from(true, ['Budi'])).toEqual([]);
+    expect(from(true, ['Budi', 'Sari'])).toEqual(['Budi', 'Sari']);
+    expect(from(false, ['Budi', 'Sari'])).toEqual([]);
+  });
+
   it('nothing changes, same object', () => {
     // the sensor has gone quiet since it was last reported, which a finished session ignores
     const rekap = send(firstCard(), { type: 'udahan', now: 4100 }).state;

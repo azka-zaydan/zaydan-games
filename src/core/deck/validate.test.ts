@@ -2,8 +2,10 @@ import { expect, it } from 'vitest';
 import {
   CARD_TEXT_MAX,
   DECK_NAME_MAX,
+  PLAYER_NAME_MAX,
   checkCardText,
   checkDeckName,
+  checkPlayerName,
   normalizeText,
   textKey,
   textLength,
@@ -51,4 +53,23 @@ it('limits deck names to 40', () => {
 it('treats case and spacing as the same card', () => {
   expect(textKey('  JOKOWI ')).toBe(textKey('jokowi'));
   expect(textKey('Jokowi')).not.toBe(textKey('Jokowi 2'));
+});
+it('counts a text made only of unseen characters as empty, for cards, deck names and player names', () => {
+  const empty = { ok: false, reason: 'empty' };
+  expect(checkCardText('\u200d')).toEqual(empty);
+  expect(checkCardText('\u00ad \u2060')).toEqual(empty);
+  expect(checkDeckName('\u200e')).toEqual(empty);
+  for (const char of ['\u00ad', '\u200c', '\u200d', '\u200e', '\u200f', '\u2060'])
+    for (const check of [checkCardText, checkDeckName, checkPlayerName]) expect(check(`${char} ${char}`)).toEqual(empty);
+});
+it('keeps unseen characters inside a text that shows something', () => {
+  const family = '\u{1F468}\u200d\u{1F469}\u200d\u{1F467}';
+  expect(checkCardText(family)).toEqual({ ok: true, text: family });
+  expect(checkCardText('a\u200db')).toEqual({ ok: true, text: 'a\u200db' });
+});
+it('limits player names to 20 code points, trimmed and with single spaces', () => {
+  expect(PLAYER_NAME_MAX).toBe(20);
+  expect(checkPlayerName('\u{1F600}'.repeat(20))).toEqual({ ok: true, text: '\u{1F600}'.repeat(20) });
+  expect(checkPlayerName('n'.repeat(21))).toEqual({ ok: false, reason: 'too-long' });
+  expect(checkPlayerName('  Budi \t  Santoso ')).toEqual({ ok: true, text: 'Budi Santoso' });
 });

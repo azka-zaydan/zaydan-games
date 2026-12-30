@@ -55,6 +55,18 @@ it('lists trimmed, non-empty authors once each', () => {
   ]);
   expect(buildPile([a], createRng(1))[0]?.authors).toEqual(['Sari', 'Budi']);
 });
+it('normalizes authors and ignores one that shows nothing', () => {
+  for (const author of ['\u200b', '  ', '\u200d', '\u00ad \u2060']) {
+    const a = deck('a', 'jelasin', [{ id: '1', text: 'Monas', author }]);
+    expect(buildPile([a], createRng(1))[0]?.authors).toEqual([]);
+  }
+  const b = deck('b', 'jelasin', [
+    { id: '1', text: 'Monas', author: ' Budi  ' },
+    { id: '2', text: 'Monas', author: 'Bu\u200bdi' },
+    { id: '3', text: 'Monas', author: 'Sari \n  Dewi' },
+  ]);
+  expect(buildPile([b], createRng(1))[0]?.authors).toEqual(['Budi', 'Sari Dewi']);
+});
 it('leaves media out when no duplicate has any', () => {
   const a = deck('a', 'jelasin', [{ id: '1', text: 'Monas' }, { id: '2', text: 'monas' }]);
   expect(buildPile([a], createRng(1))).toStrictEqual([

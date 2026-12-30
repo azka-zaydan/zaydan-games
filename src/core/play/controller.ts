@@ -8,6 +8,7 @@ import {
   type SessionEvent,
   type SessionState,
 } from '../session/machine';
+import { enoughPlayers } from '../session/players';
 import type { Settings, TiltMeans } from '../settings';
 import { calibrate, createTilt, feed, isLive, nearNeutral, type TiltState } from '../tilt/engine';
 import { THRESHOLDS, type Thresholds, type TiltDirection } from '../tilt/trigger';
@@ -53,7 +54,7 @@ export function optionsFrom(
   const { secondsPerCard, jeda, jawaban, named, sensitivity, tiltMeans } = settings;
   return {
     pile,
-    config: { secondsPerCard, jeda, jawaban, players: named ? players : [] },
+    config: { secondsPerCard, jeda, jawaban, players: named && enoughPlayers(players) ? players : [] },
     thresholds: sensitivity === 'mati' ? null : THRESHOLDS[sensitivity],
     tiltMeans,
     now,

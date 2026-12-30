@@ -1,6 +1,6 @@
 import { shuffle, type Rng } from './random';
 import type { Card, Deck, PileCard, PlayStyle } from './types';
-import { checkCardText, textKey } from './validate';
+import { checkCardText, isBlank, normalizeText, textKey } from './validate';
 
 export type PileStyle = PlayStyle | 'campur';
 
@@ -39,9 +39,9 @@ function claimKey(base: string, taken: Set<string>): string {
 
 /** Adds what `card` contributes to the pile card that shares its text. */
 function absorb(pileCard: PileCard, card: Card): PileCard {
-  const author = card.author?.trim();
+  const author = normalizeText(card.author ?? '');
   const authors =
-    author && !pileCard.authors.includes(author) ? [...pileCard.authors, author] : pileCard.authors;
+    isBlank(author) || pileCard.authors.includes(author) ? pileCard.authors : [...pileCard.authors, author];
   const media = pileCard.media ?? card.media;
   return media ? { ...pileCard, authors, media } : { ...pileCard, authors };
 }
