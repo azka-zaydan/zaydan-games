@@ -8,6 +8,12 @@ interface InstallPromptEvent extends Event {
 
 let watching = false;
 let kept: InstallPromptEvent | undefined;
+const listeners = new Set<() => void>();
+
+function keep(offer: InstallPromptEvent | undefined): void {
+  kept = offer;
+  for (const run of listeners) run();
+}
 
 /** Call once when the page loads: keeps the browser's install offer for later and stops its own banner. */
 export function watchInstallPrompt(): void {
@@ -15,11 +21,9 @@ export function watchInstallPrompt(): void {
   watching = true;
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault();
-    kept = event as InstallPromptEvent;
+    keep(event as InstallPromptEvent);
   });
-  window.addEventListener('appinstalled', () => {
-    kept = undefined;
-  });
+  window.addEventListener('appinstalled', () => keep(undefined));
 }
 
 export function canPromptInstall(): boolean {
@@ -30,7 +34,7 @@ export function canPromptInstall(): boolean {
 export async function promptInstall(): Promise<'accepted' | 'dismissed' | 'unavailable'> {
   const offer = kept;
   if (!offer) return 'unavailable';
-  kept = undefined;
+  keep(undefined);
   try {
     // Nothing waits before this: browsers only allow it inside the tap itself.
     await offer.prompt();
@@ -38,6 +42,30 @@ export async function promptInstall(): Promise<'accepted' | 'dismissed' | 'unava
   } catch {
     return 'dismissed';
   }
+}
+
+/** Runs `run` each time the answer of `canPromptInstall()` may have changed. Returns how to stop. */
+export function onInstallChange(run: () => void): () => void {
+  listeners.add(run);
+  return () => void listeners.delete(run);
+}
+
+export type InstallOffer = 'prompt' | 'steps';
+
+/** How this visit can be led to installing; null when it runs installed or the browser gives no way. */
+export function installOffer({
+  standalone,
+  canPrompt,
+  ios,
+}: {
+  standalone: boolean;
+  canPrompt: boolean;
+  ios: boolean;
+}): InstallOffer | null {
+  if (standalone) return null;
+  if (canPrompt) return 'prompt';
+  // Safari never asks by itself, but the player can add the page to the Home Screen.
+  return ios ? 'steps' : null;
 }
 
 /** Running as an installed app (display mode standalone, fullscreen or minimal-ui, or iOS `navigator.standalone`). */

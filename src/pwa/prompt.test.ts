@@ -105,6 +105,73 @@ describe('install prompt', () => {
   });
 });
 
+describe('installOffer', () => {
+  it.each([
+    [{ standalone: false, canPrompt: true, ios: false }, 'prompt'],
+    [{ standalone: false, canPrompt: true, ios: true }, 'prompt'],
+    [{ standalone: false, canPrompt: false, ios: true }, 'steps'],
+    [{ standalone: false, canPrompt: false, ios: false }, null],
+    [{ standalone: true, canPrompt: true, ios: true }, null],
+  ] as const)('leads %o to %s', (input, expected) => {
+    expect(prompts.installOffer(input)).toBe(expected);
+  });
+});
+
+describe('onInstallChange', () => {
+  function listen() {
+    const target = stubWindow();
+    const run = vi.fn<() => void>();
+    const stop = prompts.onInstallChange(run);
+    prompts.watchInstallPrompt();
+    return { target, run, stop };
+  }
+
+  it('runs when the offer arrives, with the offer already kept', () => {
+    const { target, run } = listen();
+    run.mockImplementation(() => expect(prompts.canPromptInstall()).toBe(true));
+
+    target.dispatchEvent(offer());
+
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs when the offer is used', async () => {
+    const { target, run } = listen();
+    const event = offer();
+    target.dispatchEvent(event);
+    run.mockClear();
+
+    const shown = prompts.promptInstall();
+
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(event.prompt).toHaveBeenCalledTimes(1); // the listener does not put off the question
+    expect(prompts.canPromptInstall()).toBe(false);
+    await shown;
+  });
+
+  it('runs once the app is installed', () => {
+    const { target, run } = listen();
+
+    target.dispatchEvent(new Event('appinstalled'));
+
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('no longer runs a listener that was stopped', async () => {
+    const { target, run, stop } = listen();
+    const other = vi.fn();
+    prompts.onInstallChange(other);
+
+    stop();
+    target.dispatchEvent(offer());
+    await prompts.promptInstall();
+    target.dispatchEvent(new Event('appinstalled'));
+
+    expect(run).not.toHaveBeenCalled();
+    expect(other).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe('isStandalone', () => {
   const inMode = (mode: string) =>
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === `(display-mode: ${mode})` }));

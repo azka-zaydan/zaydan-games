@@ -21,6 +21,7 @@ export const id = {
   'setup.own.none': 'belom ada. bikin sendiri, isinya terserah lu.',
   'setup.own.failed': 'perubahan terakhir gagal kesimpen di perangkat ini.',
   'setup.create': 'bikin deck',
+  'setup.install': 'pasang aplikasinya',
   'setup.edit': 'ubah',
   'setup.edit.label': 'ubah {name}',
   'setup.cards': '{n} kartu',
@@ -151,10 +152,12 @@ export const id = {
   'nudge.title': 'pasang dulu, biar deck lu awet',
   'nudge.ios':
     'deck disimpen di HP ini. kalo mainnya dari browser, Safari bisa ngapus datanya abis seminggu gak dibuka. kalo dari ikon di Home Screen, aman.',
-  'nudge.ios.how': 'caranya: pencet tombol Share, terus pilih Add to Home Screen.',
+  'nudge.ios.separate':
+    'Safari sama aplikasi di Home Screen nyimpennya misah. deck yang udah dibikin di Safari gak ikut pindah.',
+  'nudge.ios.how':
+    'caranya: pencet tombol Share (kalo gak keliatan, ada di menu halaman di sebelah kolom alamat), pilih Add to Home Screen, biarin "Open as Web App" nyala, terus pencet Add.',
   'nudge.other':
     'deck disimpen di perangkat ini. browser bisa ngapus data situs kalo penyimpanan lagi sempit. kalo dipasang, lebih awet.',
-  'nudge.separate': 'browser sama aplikasi yang dipasang nyimpennya misah. deck yang dibikin di sini gak ikut pindah.',
   'nudge.install': 'pasang',
   'nudge.continue': 'lanjut di sini aja',
 

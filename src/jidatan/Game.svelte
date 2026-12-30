@@ -16,9 +16,17 @@
     savePlayers,
     saveSettings,
   } from '../data/prefs';
+  import { isIOS } from '../device/platform';
   import { t } from '../i18n';
   import { PRESETS } from '../presets';
-  import { isStandalone } from '../pwa/prompt';
+  import {
+    canPromptInstall,
+    installOffer,
+    isStandalone,
+    onInstallChange,
+    promptInstall,
+    type InstallOffer,
+  } from '../pwa/prompt';
   import DeckEditor from './DeckEditor.svelte';
   import { browserDeckStore, browserDevices } from './devices';
   import Entry from './Entry.svelte';
@@ -76,13 +84,15 @@
   let wrote = $state(false); // the session was started with cards its players wrote
   let keptName = $state<string | null>(null); // what the round was saved as from the recap
 
-  let nudging = $state(false);
+  // Which way led to the message about installing: only the first own deck goes on to the editor.
+  let nudging = $state<'deck' | 'link' | null>(null);
+  let offer = $state<InstallOffer | null>(null); // what the setup's install link does
   // Counts as seen until the stored answer is in, so that nobody waits for it.
   let nudgeSeen = true;
 
   const screen = $derived.by(() => {
     if (play === null) {
-      if (nudging) return 'nudge';
+      if (nudging !== null) return 'nudge';
       if (editing !== null) return 'editor';
       if (entering) return 'entry';
       return naming ? 'players' : 'setup';
@@ -91,6 +101,14 @@
   });
 
   $effect(() => () => runtime.close());
+
+  $effect(() => {
+    const read = () => {
+      offer = installOffer({ standalone: isStandalone(), canPrompt: canPromptInstall(), ios: isIOS() });
+    };
+    read(); // the browser may have offered before this component was there
+    return onInstallChange(read);
+  });
 
   $effect(() => {
     const giveUp = setTimeout(() => {
@@ -172,14 +190,21 @@
     }
     nudgeSeen = true;
     void saveNudgeSeen();
-    nudging = true;
+    nudging = 'deck';
+  }
+
+  function install(): void {
+    // The browser's question has to be asked inside the tap itself.
+    if (offer === 'prompt') void promptInstall();
+    else if (offer === 'steps') nudging = 'link';
   }
 
   function leaveNudge(): void {
     // The answer to the install question may come after the player went on without it.
-    if (!nudging) return;
-    nudging = false;
-    openNewDeck();
+    if (nudging === null) return;
+    const from = nudging;
+    nudging = null;
+    if (from === 'deck') openNewDeck();
   }
 
   function openNewDeck(): void {
@@ -332,6 +357,8 @@
     {pickedCards}
     bind:settings
     {returning}
+    {offer}
+    oninstall={install}
     onpick={savePicks}
     oncreate={createDeck}
     onedit={(deck) => {

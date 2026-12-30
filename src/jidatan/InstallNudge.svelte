@@ -43,10 +43,12 @@
     {t('nudge.title')}
   </h1>
   <div class="mt-6 mb-8 max-w-[52ch] space-y-4 text-lg leading-relaxed text-pretty">
-    <p>{t(ios ? 'nudge.ios' : 'nudge.other')}</p>
-    <p>{t('nudge.separate')}</p>
     {#if ios}
+      <p>{t('nudge.ios')}</p>
+      <p>{t('nudge.ios.separate')}</p>
       <p>{t('nudge.ios.how')}</p>
+    {:else}
+      <p>{t('nudge.other')}</p>
     {/if}
   </div>
 

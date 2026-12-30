@@ -8,6 +8,7 @@
   import type { Deck } from '../core/deck/types';
   import type { Settings } from '../core/settings';
   import { t } from '../i18n';
+  import type { InstallOffer } from '../pwa/prompt';
   import SettingsPanel from './SettingsPanel.svelte';
 
   interface Props {
@@ -18,6 +19,8 @@
     pickedCards: number; // and how many cards they hold together
     settings: Settings;
     returning: boolean; // the player comes back from another screen
+    offer: InstallOffer | null; // whether installing can be offered, and how
+    oninstall: () => void;
     onpick: () => void; // the player changed `picked`
     oncreate: () => void;
     onedit: (deck: Deck) => void; // one of the player's own
@@ -35,6 +38,8 @@
     pickedCards,
     settings = $bindable(),
     returning,
+    offer,
+    oninstall,
     onpick,
     oncreate,
     onedit,
@@ -45,10 +50,18 @@
   }: Props = $props();
 
   let title: HTMLElement;
+  let createButton: HTMLButtonElement;
+  let installLink = $state<HTMLButtonElement>();
 
   // The button that led here is gone, and the focus with it. A first visit starts where the browser starts.
   onMount(() => {
     if (returning) title.focus({ preventScroll: true });
+  });
+
+  // The link goes away once the browser's offer is used up. This runs while it is still on the page.
+  $effect.pre(() => {
+    if (offer !== null) return;
+    if (installLink && document.activeElement === installLink) void tick().then(() => createButton.focus());
   });
 
   const howToAnswer = $derived.by(() => {
@@ -179,12 +192,23 @@
     <p role="alert" class="mt-3 text-sm leading-relaxed text-pretty">{t('setup.own.failed')}</p>
   {/if}
   <button
+    bind:this={createButton}
     type="button"
     class="mt-4 min-h-12 scroll-mb-40 cursor-pointer self-start rounded-md border border-ink px-4 font-mono text-sm hover:bg-ink hover:text-paper"
     onclick={oncreate}
   >
     {t('setup.create')}
   </button>
+  {#if offer !== null}
+    <button
+      bind:this={installLink}
+      type="button"
+      class="link-quiet mt-2 min-w-11 scroll-mb-40 cursor-pointer self-start"
+      onclick={oninstall}
+    >
+      {t('setup.install')}
+    </button>
+  {/if}
 
   <h2 id="decks" class="mt-10 mb-2 font-mono text-sm text-muted">{t('setup.decks')}</h2>
   <ul role="list" aria-labelledby="decks" class="mb-8 border-b border-hairline">

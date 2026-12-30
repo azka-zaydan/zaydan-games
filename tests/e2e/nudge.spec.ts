@@ -4,8 +4,10 @@ import { FRAMES, button, holdStore, newCard, openSetup, stored, test } from './p
 const OTHER = 'deck disimpen di perangkat ini. browser bisa ngapus data situs kalo penyimpanan lagi sempit. kalo dipasang, lebih awet.';
 const IOS =
   'deck disimpen di HP ini. kalo mainnya dari browser, Safari bisa ngapus datanya abis seminggu gak dibuka. kalo dari ikon di Home Screen, aman.';
-const IOS_HOW = 'caranya: pencet tombol Share, terus pilih Add to Home Screen.';
-const SEPARATE = 'browser sama aplikasi yang dipasang nyimpennya misah. deck yang dibikin di sini gak ikut pindah.';
+const IOS_SEPARATE =
+  'Safari sama aplikasi di Home Screen nyimpennya misah. deck yang udah dibikin di Safari gak ikut pindah.';
+const IOS_HOW =
+  'caranya: pencet tombol Share (kalo gak keliatan, ada di menu halaman di sebelah kolom alamat), pilih Add to Home Screen, biarin "Open as Web App" nyala, terus pencet Add.';
 
 const message = (page: Page) => page.getByRole('heading', { level: 1, name: 'pasang dulu, biar deck lu awet', exact: true });
 
@@ -21,7 +23,7 @@ test('the first bikin deck in a tab explains installing, once', async ({ page })
   await button(page, 'bikin deck').click();
   await expect(message(page)).toBeFocused();
   await expect(page.getByText(OTHER, { exact: true })).toBeVisible();
-  await expect(page.getByText(SEPARATE, { exact: true })).toBeVisible();
+  await expect(page.getByText('misah')).toHaveCount(0);
   await expect(page.getByText(IOS_HOW)).toHaveCount(0);
   await expect(page.getByRole('button')).toHaveText(['lanjut di sini aja']);
   await expect(newCard(page)).toHaveCount(0);
@@ -101,6 +103,28 @@ test('an answer that comes after lanjut leaves the editor alone', async ({ page 
   await expect(newCard(page)).toHaveCount(0);
 });
 
+const installLink = (page: Page) => button(page, 'pasang aplikasinya');
+
+test('the setup has no install link without an offer', async ({ page }) => {
+  await openSetup(page);
+  await expect(button(page, 'bikin deck')).toBeVisible();
+  await expect(installLink(page)).toHaveCount(0);
+});
+
+test("the setup's link shows the browser's offer and goes away with it", async ({ page }) => {
+  await openSetup(page);
+  await expect(installLink(page)).toHaveCount(0);
+  await offerInstall(page);
+  await expect(installLink(page)).toBeVisible();
+  expect(await prompts(page)).toBe(0);
+
+  await installLink(page).click();
+  expect(await prompts(page)).toBe(1);
+  await expect(installLink(page)).toHaveCount(0);
+  await expect(button(page, 'bikin deck')).toBeFocused();
+  await expect(message(page)).toHaveCount(0);
+});
+
 test('the installed app never shows it', async ({ page }) => {
   await page.addInitScript(() => {
     const real = window.matchMedia.bind(window);
@@ -111,6 +135,8 @@ test('the installed app never shows it', async ({ page }) => {
     };
   });
   await openSetup(page);
+  await offerInstall(page);
+  await expect(installLink(page)).toHaveCount(0);
   await button(page, 'bikin deck').click();
   await expectEditor(page);
 });
@@ -135,9 +161,20 @@ test.describe('on an iPhone', () => {
     await openSetup(page);
     await button(page, 'bikin deck').click();
     await expect(page.getByText(IOS, { exact: true })).toBeVisible();
-    await expect(page.getByText(SEPARATE, { exact: true })).toBeVisible();
+    await expect(page.getByText(IOS_SEPARATE, { exact: true })).toBeVisible();
     await expect(page.getByText(IOS_HOW, { exact: true })).toBeVisible();
     await expect(page.getByText(OTHER)).toHaveCount(0);
     await expect(button(page, 'pasang')).toHaveCount(0);
+  });
+
+  test("the setup's link opens the steps and leads back to the setup", async ({ page }) => {
+    await openSetup(page);
+    await installLink(page).click();
+    await expect(message(page)).toBeFocused();
+    await expect(page.locator('main p')).toHaveText([IOS, IOS_SEPARATE, IOS_HOW]);
+    await button(page, 'lanjut di sini aja').click();
+    await expect(installLink(page)).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Jidatan', exact: true })).toBeFocused();
+    await expect(newCard(page)).toHaveCount(0);
   });
 });
