@@ -1,4 +1,5 @@
 import { type BrowserContext, type Page, expect, test } from '@playwright/test';
+import { button, card, expectPhase, makeDeck, stage } from './play-support';
 
 async function waitForControl(page: Page) {
   await page.goto('/');
@@ -108,6 +109,30 @@ test('offline: a card can be played', async ({ page, context }) => {
   await expect(page.locator('[data-phase="kartu"]')).toBeVisible({ timeout: 10_000 });
   await expect(page.locator('[data-card]')).not.toBeEmpty();
   await page.waitForLoadState('networkidle');
+  expect(failures).toEqual([]);
+});
+
+test('offline: a deck can be made, played and found again', async ({ page, context }) => {
+  const cards = ['nasi uduk', 'pak rt'];
+  const ownRows = page.getByRole('list', { name: 'deck lu', exact: true }).getByRole('listitem');
+  await waitForControl(page);
+  await goOffline(page, context);
+  const failures = watchFailures(page);
+  await page.goto('/jidatan/');
+  await makeDeck(page, cards);
+  await button(page, 'selesai').click();
+  await expect(ownRows.getByRole('checkbox')).toBeChecked();
+  await button(page, 'mulai').click();
+  await expectPhase(page, 'siap');
+  await stage(page).click();
+  await expect(stage(page)).toHaveAttribute('data-phase', 'kartu', { timeout: 10_000 });
+  await expect(card(page)).not.toBeEmpty();
+  expect(cards).toContain(await card(page).innerText());
+
+  await page.reload();
+  await expect(ownRows).toHaveCount(1);
+  await expect(ownRows).toContainText('2 kartu');
+  await expectStyled(page);
   expect(failures).toEqual([]);
 });
 

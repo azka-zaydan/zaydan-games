@@ -7,6 +7,8 @@ import {
   card,
   expectPhase,
   holdStore,
+  newCard,
+  openNewDeck,
   openSettings,
   openSetup,
   passCountdown,
@@ -157,6 +159,22 @@ test('storage that refuses', async ({ page }) => {
   await pickAndStart(page);
   await stage(page).click();
   await passCountdown(page);
+});
+
+test('storage that is missing', async ({ page }) => {
+  await page.addInitScript(() => Reflect.deleteProperty(window, 'indexedDB'));
+  await openSetup(page);
+  expect(await page.evaluate(() => 'indexedDB' in window)).toBe(false);
+  await expect(summary(page)).toContainText(DEFAULTS);
+  await openNewDeck(page);
+  await newCard(page).fill('satu');
+  await newCard(page).press('Enter');
+  await expect(page.getByRole('alert')).toHaveText('gagal nyimpen. cek ruang penyimpanan lu.');
+  await button(page, 'selesai').click();
+  await button(page, 'mulai').click();
+  await expectPhase(page, 'siap');
+  await stage(page).click();
+  expect(await passCountdown(page)).toBe('satu');
 });
 
 test('storage that never answers', async ({ page }) => {

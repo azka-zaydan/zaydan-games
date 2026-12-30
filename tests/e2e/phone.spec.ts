@@ -1,13 +1,19 @@
 import { type Locator, type Page, expect } from '@playwright/test';
 import {
+  JEDA,
   KILAS,
+  addPlayers,
   boxOf,
   button,
   card,
+  cardsChoice,
   centreOf,
   denySensors,
   expectPhase,
   expectTotals,
+  makeDeck,
+  openPlayers,
+  openSetup,
   passCountdown,
   stage,
   startNamedSession,
@@ -262,6 +268,13 @@ test.describe('on an iPhone', () => {
   });
 });
 
+test('siap has room for a long name', async ({ page }) => {
+  await startNamedSession(page, [WIDE_NAME, 'Budi']);
+  await page.clock.runFor(1600);
+  await expect(turnLine(page)).toHaveText(`giliran ${WIDE_NAME}`);
+  await expectSiapHasRoom(page, SILENT_NOTE, turnLine(page));
+});
+
 test('siap tells a short name in large letters', async ({ page }) => {
   await startNamedSession(page, ['Ani', 'Budi']);
   await page.clock.runFor(1600);
@@ -293,6 +306,129 @@ test('an answer that names the next player fits the screen', async ({ page }) =>
       await expectNoScroll(page);
     });
   }
+});
+
+// Every target a finger goes for; a radio button is tapped by its label.
+const TARGETS = 'main :is(button, a, select, label:has(input), input:not([type=radio], [type=checkbox]))';
+const MIN_TARGET = 44; // px
+
+const bottomBar = (page: Page) => page.locator('main > .sticky');
+
+// What the bar at the bottom lies over, by its text or tag, with the page scrolled to its end.
+const coveredByBar = (page: Page) =>
+  bottomBar(page).evaluate((bar, rounding) => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const top = bar.getBoundingClientRect().top + rounding;
+    return [...document.querySelectorAll('main *')]
+      .filter((node) => !bar.contains(node) && node.getBoundingClientRect().bottom > top)
+      .map((node) => node.textContent?.trim() || node.tagName);
+  }, ROUNDING);
+
+async function expectScreenFits(page: Page, { bar = true } = {}) {
+  const viewport = page.viewportSize();
+  if (viewport === null) throw new Error('no viewport');
+  for (const size of viewport.width < viewport.height ? PORTRAIT_SIZES : LANDSCAPE_SIZES) {
+    await test.step(`${size.width}x${size.height}`, async () => {
+      await page.setViewportSize(size);
+      const sideways = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(sideways).toBe(0);
+
+      const targets = await page.locator(TARGETS).all();
+      expect(targets.length).toBeGreaterThan(0);
+      for (const target of targets) {
+        const box = await boxOf(target);
+        const label = `${await target.evaluate((node) => node.outerHTML)} at ${JSON.stringify(box)}`;
+        expect(box.width, label).toBeGreaterThanOrEqual(MIN_TARGET);
+        expect(box.height, label).toBeGreaterThanOrEqual(MIN_TARGET);
+        expect(box.x, label).toBeGreaterThanOrEqual(-ROUNDING);
+        expect(box.x + box.width, label).toBeLessThanOrEqual(size.width + ROUNDING);
+      }
+
+      await expect(bottomBar(page)).toHaveCount(bar ? 1 : 0);
+      if (!bar) return;
+      expect(await coveredByBar(page)).toEqual([]);
+      await expectInViewport(page, bottomBar(page));
+    });
+  }
+}
+
+// Different texts of one length, about as wide as that many letters can be.
+const wideTexts = (count: number, length: number) =>
+  Array.from({ length: count }, (_, i) => String.fromCharCode(97 + i).padStart(length, 'Wm'));
+
+const secretField = (page: Page) => page.getByRole('textbox', { name: 'kartu buat ditebak yang lain', exact: true });
+
+// From a fresh setup to the first hand-over screen, with three cards to write for each of two players.
+async function openWriting(page: Page, names: readonly string[]) {
+  await openSetup(page);
+  await openPlayers(page);
+  await addPlayers(page, names);
+  await cardsChoice(page, '3 kartu').check();
+  await button(page, 'lanjut').click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`oper HP ke ${names[0]}`);
+}
+
+test('the editor with its cards open fits the screen', async ({ page }) => {
+  const cards = wideTexts(12, 60);
+  await openSetup(page);
+  await makeDeck(page, cards);
+  await button(page, 'intip').click();
+  await expect(page.getByRole('listitem')).toHaveCount(cards.length);
+  await expectScreenFits(page);
+
+  await button(page, `ubah kartu ${cards[0]}`).click();
+  await expect(page.getByRole('textbox', { name: 'isi kartu', exact: true })).toBeVisible();
+  await expectScreenFits(page);
+});
+
+test('the players screen fits twelve long names', async ({ page }) => {
+  const names = wideTexts(12, 20);
+  await openSetup(page);
+  await openPlayers(page);
+  await addPlayers(page, names);
+  await expect(page.getByRole('listitem')).toHaveCount(names.length);
+  await expectScreenFits(page);
+});
+
+test('handing over, writing and the named recap fit the screen', async ({ page }) => {
+  const names = wideTexts(2, 20);
+  const cards = wideTexts(3, 60);
+  await openWriting(page, names);
+  await expectScreenFits(page);
+
+  await button(page, `gua ${names[0]}, mulai nulis`).click();
+  await expect(secretField(page)).toBeVisible();
+  await expectScreenFits(page, { bar: false });
+
+  for (const [turn, name] of names.entries()) {
+    if (turn > 0) await button(page, `gua ${name}, mulai nulis`).click();
+    for (const [index, text] of cards.entries()) {
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${name}, kartu ${index + 1} dari 3`);
+      await secretField(page).fill(text);
+      await secretField(page).press('Enter');
+    }
+  }
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('semua udah nulis');
+  await expectScreenFits(page);
+
+  // One passed and one that runs out of time, so that the score has all its parts.
+  await button(page, 'mulai').click();
+  await expectPhase(page, 'siap');
+  await stage(page).click();
+  await passCountdown(page);
+  await button(page, 'lewat').click();
+  await page.clock.runFor(KILAS);
+  await expectPhase(page, 'jeda');
+  await page.clock.runFor(JEDA);
+  await expectPhase(page, 'kartu');
+  await page.clock.runFor(60_000 + KILAS);
+  await expectPhase(page, 'jawaban');
+  await button(page, 'udahan').click();
+  await expectTotals(page, 0, 1, 1);
+  for (const name of ['yang belom ketebak aja', 'isi kartu baru']) await expect(button(page, name)).toBeVisible();
+  await expectScreenFits(page);
 });
 
 test.describe('landscape', () => {
