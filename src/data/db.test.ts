@@ -92,3 +92,66 @@ describe('while an older connection does not let go', () => {
     newer.close();
   });
 });
+
+describe('when an open does not answer', () => {
+  beforeEach(() => {
+    // Only the timeouts: fake-indexeddb needs the rest to deliver its events.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /**
+   * A version 1 holder with another request for the new version already waiting on it. Open requests queue,
+   * so the one made next gets no event at all, not even `blocked`, until the holder closes.
+   */
+  async function jamQueue(): Promise<IDBDatabase> {
+    const holder = await openVersion1();
+    await new Promise<void>((resolve, reject) => {
+      const first = indexedDB.open(db.DB_NAME, db.DB_VERSION);
+      first.onblocked = () => resolve();
+      // It gives up its turn without upgrading, which would leave version 2 with no stores.
+      first.onupgradeneeded = () => first.transaction?.abort();
+      first.onerror = (event) => {
+        event.preventDefault();
+        reject(first.error);
+      };
+    });
+    return holder;
+  }
+
+  it('gives the fallbacks once the limit is up, and not before', async () => {
+    const holder = await jamQueue();
+    const settled = vi.fn();
+    const calls = [kv.kvGet('jidatan.settings'), decks.loadDecks(), decks.saveDeck(deck)];
+    for (const call of calls) void call.then(settled);
+
+    await vi.advanceTimersByTimeAsync(db.OPEN_LIMIT_MS - 1);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toHaveBeenCalledTimes(3);
+    expect(await Promise.all(calls)).toEqual([undefined, [], false]);
+    holder.close();
+  });
+
+  it('uses the same request when it succeeds late', async () => {
+    const holder = await jamQueue();
+    const open = vi.spyOn(indexedDB, 'open');
+    const first = decks.saveDeck(deck);
+    await vi.advanceTimersByTimeAsync(db.OPEN_LIMIT_MS);
+    expect(await first).toBe(false);
+    // Later calls do not wait for the limit again.
+    expect(await decks.loadDecks()).toEqual([]);
+
+    holder.close();
+    await vi.waitFor(async () => expect(await decks.saveDeck(deck)).toBe(true));
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves no timer behind an open that succeeds', async () => {
+    expect(await kv.kvSet('a', 1)).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

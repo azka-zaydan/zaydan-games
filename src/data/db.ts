@@ -3,13 +3,16 @@ import { openDB, type IDBPDatabase } from 'idb';
 export const DB_NAME = 'zaydan-games';
 export const DB_VERSION = 2;
 export const STORES = { kv: 'kv', decks: 'decks', media: 'media' } as const;
+/** How long a call waits for the database to open. */
+export const OPEN_LIMIT_MS = 3000;
 
 interface Connection {
   /** The open request itself. It settles late, or never, while an older connection holds the database. */
   opening: Promise<IDBPDatabase>;
-  /** What a call waits for: rejects instead of waiting when the open is blocked. */
+  /** What a call waits for: rejects when the open is blocked or takes longer than the limit. */
   ready: Promise<IDBPDatabase>;
-  blocked: boolean;
+  /** Calls have stopped waiting for this open, which is still pending. */
+  waiting: boolean;
 }
 
 let connection: Connection | null = null;
@@ -20,6 +23,10 @@ function connect(): Connection {
   const refused = new Promise<never>((_, reject) => {
     refuse = reject;
   });
+  const giveUp = () => {
+    made.waiting = true;
+    refuse(new Error('the database did not open'));
+  };
   const opening = openDB(DB_NAME, DB_VERSION, {
     upgrade(db, oldVersion) {
       if (oldVersion < 1) db.createObjectStore(STORES.kv);
@@ -28,10 +35,7 @@ function connect(): Connection {
         db.createObjectStore(STORES.media, { keyPath: 'id' });
       }
     },
-    blocked() {
-      made.blocked = true;
-      refuse(new Error('blocked'));
-    },
+    blocked: giveUp,
     // Another tab wants a newer version and cannot upgrade while this one holds the database.
     blocking() {
       drop(made);
@@ -40,13 +44,20 @@ function connect(): Connection {
       drop(made);
     },
   });
-  const made: Connection = { opening, ready: Promise.race([opening, refused]), blocked: false };
+  const made: Connection = { opening, ready: Promise.race([opening, refused]), waiting: false };
+  // `blocked` is not sure to fire: a frozen page never hears `versionchange`, and a request queued
+  // behind another one gets no event at all.
+  const limit = setTimeout(giveUp, OPEN_LIMIT_MS);
   opening.then(
     () => {
+      clearTimeout(limit);
       made.ready = opening;
-      made.blocked = false;
+      made.waiting = false;
     },
-    () => drop(made),
+    () => {
+      clearTimeout(limit);
+      drop(made);
+    },
   );
   connection = made;
   return made;
@@ -68,8 +79,8 @@ export async function attempt<T>(run: (db: IDBPDatabase) => Promise<T>, fallback
     used = connect(); // Inside the try: openDB throws synchronously when storage is missing.
     return await run(await used.ready);
   } catch {
-    // A blocked open is kept: a second request would only queue behind it, with no event to say so.
-    if (used && !used.blocked) drop(used);
+    // A pending open is kept: a second request would only queue behind it.
+    if (used && !used.waiting) drop(used);
     return fallback;
   }
 }
