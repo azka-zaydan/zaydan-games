@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSession, currentPlayer, step, type SessionConfig, type SessionEvent, type SessionState } from '../session/machine';
-import type { CardMedia } from '../deck/types';
+import type { CardMedia, GifProvider } from '../deck/types';
 import { card, deepFreeze } from '../test-support';
 import {
   answerHint,
@@ -11,6 +11,7 @@ import {
   SENSOR_WAIT_MS,
   sensorNote,
   shownMedia,
+  shownProviders,
   timerFraction,
   unseenCount,
 } from './view';
@@ -155,20 +156,20 @@ describe('unseenCount', () => {
   });
 });
 
-describe('shownMedia', () => {
-  const photo = (mediaId: string): CardMedia => ({ kind: 'photo', mediaId });
-  const preset = (file: string): CardMedia => ({ kind: 'preset', file });
-  // Every card but the last is answered, and the last one is left in play.
-  const playedToLast = (...media: (CardMedia | undefined)[]) => {
-    const cards = media.map((one, i) => ({ ...card(`${i}`), ...(one && { media: one }) }));
-    let state = run(createSession(cards, { ...base, secondsPerCard: null }, 0), lanjut(1000), tick(4000));
-    for (let at = 5000; state.pile.length > 0; at += 10_000) {
-      state = run(state, { type: 'benar', now: at, source: 'button' }, tick(at + 800), tick(at + 3800));
-    }
-    expect(state.phase.name).toBe('kartu');
-    return deepFreeze(state);
-  };
+const photo = (mediaId: string): CardMedia => ({ kind: 'photo', mediaId });
+const preset = (file: string): CardMedia => ({ kind: 'preset', file });
+// Every card but the last is answered, and the last one is left in play.
+const playedToLast = (...media: (CardMedia | undefined)[]) => {
+  const cards = media.map((one, i) => ({ ...card(`${i}`), ...(one && { media: one }) }));
+  let state = run(createSession(cards, { ...base, secondsPerCard: null }, 0), lanjut(1000), tick(4000));
+  for (let at = 5000; state.pile.length > 0; at += 10_000) {
+    state = run(state, { type: 'benar', now: at, source: 'button' }, tick(at + 800), tick(at + 3800));
+  }
+  expect(state.phase.name).toBe('kartu');
+  return deepFreeze(state);
+};
 
+describe('shownMedia', () => {
   it('is empty before a card came up', () => {
     expect(shownMedia(siap())).toEqual([]);
   });
@@ -215,6 +216,31 @@ describe('shownMedia', () => {
     const flash = run(playedToLast(photo('a')), { type: 'benar', now: 50_000, source: 'button' }, udahan(50_100));
     expect(flash.phase.name).toBe('rekap');
     expect(shownMedia(flash)).toEqual([photo('a')]);
+  });
+});
+
+describe('shownProviders', () => {
+  const gif = (provider: GifProvider, id: string): CardMedia => ({ kind: 'gif', provider, id });
+
+  it('is empty when no GIF came up', () => {
+    expect(shownProviders(siap())).toEqual([]);
+    expect(shownProviders(playedToLast(photo('a'), undefined, gif('klipy', '1')))).toEqual([]);
+  });
+
+  it('names a provider once', () => {
+    const state = playedToLast(gif('giphy', 'a'), photo('a'), gif('giphy', 'b'), undefined);
+    expect(shownProviders(state)).toEqual(['giphy']);
+  });
+
+  it('names both in their own order, whichever came up first', () => {
+    const state = playedToLast(gif('giphy', 'a'), gif('klipy', '1'), undefined);
+    expect(shownProviders(state)).toEqual(['klipy', 'giphy']);
+  });
+
+  it('counts the card that was on screen when the session ended', () => {
+    const state = playedToLast(undefined, gif('klipy', '1'));
+    expect(shownProviders(state)).toEqual([]);
+    expect(shownProviders(run(state, udahan(50_000)))).toEqual(['klipy']);
   });
 });
 

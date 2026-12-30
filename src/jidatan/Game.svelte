@@ -7,7 +7,7 @@
   import { mediaIds } from '../core/media/refs';
   import type { Credit } from '../core/media/types';
   import type { Flip } from '../core/play/stage';
-  import { shownMedia } from '../core/play/view';
+  import { shownMedia, type Visual } from '../core/play/view';
   import { DEFAULT_SETTINGS, type CardsEach, type Settings } from '../core/settings';
   import {
     loadDeckIds,
@@ -20,7 +20,7 @@
     savePlayers,
     saveSettings,
   } from '../data/prefs';
-  import { isIOS } from '../device/platform';
+  import { isIOS, prefersReducedMotion } from '../device/platform';
   import { t } from '../i18n';
   import { PRESETS, presetCredit } from '../presets';
   import {
@@ -47,6 +47,7 @@
 
   // How long the setup waits for what was stored before it shows the defaults.
   const LOAD_MS = 1000;
+  const AHEAD = 3; // of how many cards the GIFs are asked for before they come up
   // A tab does not turn into the installed app, but its page does match fullscreen while it is in fullscreen.
   const standalone = isStandalone();
 
@@ -81,8 +82,11 @@
 
   const cardMedia = $derived(play?.session.current?.media);
   // Kept with the media it belongs to, so that a card never shows the picture of the one before it.
-  let found = $state.raw<{ media: CardMedia; url: string | null } | null>(null);
-  const picture = $derived(found !== null && found.media === cardMedia ? found.url : null);
+  let found = $state.raw<{ media: CardMedia; visual: Visual | null } | null>(null);
+  const visual = $derived(found !== null && found.media === cardMedia ? found.visual : null);
+  // Two steps, because `play` is replaced on every frame and the pile only when a card is dealt.
+  const pile = $derived(play?.session.pile ?? []);
+  const upNext = $derived(pile.slice(0, AHEAD).map((card) => card.media));
   let credits = $state.raw<readonly Credit[]>([]); // of the pictures that came up, for the recap
 
   // Handed to the runtime as it is, so it is not made deeply reactive.
@@ -134,14 +138,16 @@
     const media = cardMedia;
     if (!media) return;
     let current = true;
-    void pictures.url(media).then((url) => {
-      if (current) found = { media, url };
+    void findVisual(media).then((visual) => {
+      if (current) found = { media, visual };
     });
     return () => {
       current = false;
       found = null; // the URL may be revoked before the same card comes up again
     };
   });
+
+  $effect(() => askAhead(upNext));
 
   const ended = $derived(play?.session.phase.name === 'rekap' ? play.session : null);
   $effect(() => {
@@ -204,6 +210,22 @@
     if (screen !== 'setup') returning = true;
     if (screen !== 'stage') window.scrollTo(0, 0);
   });
+
+  const gifsMove = () => settings.gifMotion && !prefersReducedMotion();
+
+  async function findVisual(media: CardMedia): Promise<Visual | null> {
+    if (media.kind === 'gif') {
+      const clip = await pictures.clip(media);
+      return clip && { kind: 'clip', clip, moving: gifsMove() };
+    }
+    const url = await pictures.url(media);
+    return url === null ? null : { kind: 'image', url };
+  }
+
+  function askAhead(media: readonly (CardMedia | undefined)[]): void {
+    // One that holds still shows without its video.
+    if (gifsMove()) pictures.ahead(media);
+  }
 
   /** An action for the main button of a screen. */
   function onceSettled(run: () => void): () => void {
@@ -420,7 +442,10 @@
       replaced = null;
     });
     // Not a device call, so it comes after those. Nothing waits for it.
-    pictures.warm(session.flatMap((deck) => deck.cards.map((card) => card.media)));
+    const media = session.flatMap((deck) => deck.cards.map((card) => card.media));
+    pictures.warm(media);
+    // The pile is there before its GIFs are known, and only those that are can be asked for ahead.
+    void Promise.all(media.map((one) => pictures.clip(one))).then(() => askAhead(upNext));
     void saveLastGame('jidatan');
   }
 </script>
@@ -504,7 +529,7 @@
 {:else}
   <Stage
     {play}
-    {picture}
+    {visual}
     access={snapshot.access}
     now={snapshot.now}
     startedAt={snapshot.startedAt}

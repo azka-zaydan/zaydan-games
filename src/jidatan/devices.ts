@@ -26,7 +26,8 @@ function everyFrame(run: (now: number) => void): () => void {
   return () => cancelAnimationFrame(id);
 }
 
-function onVisibility(run: (visible: boolean) => void): () => void {
+/** Reports each time the page is hidden or seen again. */
+export function onVisibility(run: (visible: boolean) => void): () => void {
   const onChange = () => run(document.visibilityState === 'visible');
   document.addEventListener('visibilitychange', onChange);
   return () => document.removeEventListener('visibilitychange', onChange);

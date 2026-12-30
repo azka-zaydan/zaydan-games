@@ -24,6 +24,11 @@ export function hasCoarsePointer(): boolean {
   return matches('(pointer: coarse)');
 }
 
+/** Whether the device is set to show less motion. */
+export function prefersReducedMotion(): boolean {
+  return matches('(prefers-reduced-motion: reduce)');
+}
+
 /** Reports whether the screen is upright now, and again each time that changes. */
 export function onPortrait(run: (portrait: boolean) => void): () => void {
   if (typeof matchMedia !== 'function') return () => {};

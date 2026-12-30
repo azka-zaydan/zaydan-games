@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { SecondsPerCard, Settings, TiltMeans, TiltSetting, TurnSeconds } from '../core/settings';
   import { canVibrate } from '../device/haptics';
-  import { isAndroid } from '../device/platform';
+  import { isAndroid, prefersReducedMotion } from '../device/platform';
   import { t } from '../i18n';
   import { settingsSummary } from './summary';
 
@@ -13,7 +13,7 @@
   let { settings = $bindable(), onchange }: Props = $props();
 
   type ChoiceKey = 'secondsPerCard' | 'turnSeconds' | 'sensitivity' | 'tiltMeans';
-  type SwitchKey = 'jeda' | 'jawaban' | 'named' | 'fullscreen' | 'sound' | 'vibrate';
+  type SwitchKey = 'jeda' | 'jawaban' | 'named' | 'fullscreen' | 'sound' | 'vibrate' | 'gifMotion';
 
   const SECONDS: readonly SecondsPerCard[] = [30, 60, 90, 120, null];
   const TURN_SECONDS: readonly TurnSeconds[] = [null, 60, 90, 120];
@@ -164,4 +164,5 @@
   {#if canVibrate()}
     {@render toggle('vibrate')}
   {/if}
+  {@render toggle('gifMotion', prefersReducedMotion() ? [t('settings.gifMotion.note')] : [])}
 </details>

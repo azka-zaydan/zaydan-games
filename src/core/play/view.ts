@@ -1,4 +1,5 @@
-import type { CardMedia } from '../deck/types';
+import type { CardMedia, GifProvider } from '../deck/types';
+import { GIF_PROVIDERS, type Clip } from '../media/gif';
 import { isStored } from '../media/refs';
 import { nextTurn } from '../session/deal';
 import {
@@ -14,6 +15,8 @@ import type { TiltMeans } from '../settings';
 export type SensorAccess = 'granted' | 'denied' | 'unsupported';
 export type SensorNote = 'denied' | 'silent' | null;
 export type AnswerHint = 'nunduk' | 'dongak' | 'keys' | 'buttons' | null;
+/** What the stage shows beside a card's text. */
+export type Visual = { kind: 'image'; url: string } | { kind: 'clip'; clip: Clip; moving: boolean };
 export type AnswerLine = `play.jawaban.${'tap' | 'click'}${'' | '.named' | '.last'}`;
 
 // How long a sensor may take to report before it is taken to be silent.
@@ -61,6 +64,12 @@ export function shownMedia(session: SessionState): CardMedia[] {
     if (!shown.has(key)) shown.set(key, one);
   }
   return [...shown.values()];
+}
+
+/** The providers of the GIF cards that came up, each once, in the order of GIF_PROVIDERS. Same cards as `shownMedia`. */
+export function shownProviders(session: SessionState): GifProvider[] {
+  const shown = shownMedia(session);
+  return GIF_PROVIDERS.filter((provider) => shown.some((media) => media.kind === 'gif' && media.provider === provider));
 }
 
 export function sensorNote(access: SensorAccess, sensorLive: boolean, sinceStartMs: number): SensorNote {

@@ -1,9 +1,29 @@
 import { readFile } from 'node:fs/promises';
-import { type BrowserContext, type Locator, type Page, type Route, expect } from '@playwright/test';
+import { type BrowserContext, type Locator, type Page, type Request, type Route, expect } from '@playwright/test';
 import { DB_NAME, STORES } from '../../src/data/db';
 import klipyItems from './fixtures/klipy-items.json' with { type: 'json' };
 import klipySearch from './fixtures/klipy-search.json' with { type: 'json' };
-import { boxOf, button, cardCount, newCard, openNewDeck, openSetup, test as base } from './play-support';
+import {
+  KILAS,
+  answerSwitch,
+  boxOf,
+  button,
+  card,
+  cardCount,
+  deckBox,
+  expectPhase,
+  expectTotals,
+  goOn,
+  newCard,
+  openNewDeck,
+  openSettings,
+  openSetup,
+  passCountdown,
+  passCover,
+  stage,
+  stored,
+  test as base,
+} from './play-support';
 
 const TODAY = 'deck 1 Jan 2026'; // the name a new deck gets, by the clock of `openSetup`
 const LIMIT = 'jatah pencarian GIF jam ini udah abis. coba lagi nanti.';
@@ -19,7 +39,7 @@ interface Klipy {
   searches: URL[]; // the requests so far, in order
   lookups: URL[];
   search: (route: Route, page: number) => Promise<void>;
-  items: 'found' | 'nothing';
+  items: 'found' | 'nothing' | 'asked' | 'error'; // 'asked': those of the recorded results that were asked for
 }
 
 const withCors = (contentType: string) => ({ 'access-control-allow-origin': '*', 'content-type': contentType });
@@ -38,6 +58,13 @@ function resultsOn(page: number) {
 
 const nothingFound = { ...klipySearch, data: { ...klipySearch.data, data: [], has_next: false } };
 
+function answerItems(route: Route, items: Klipy['items'], ids: string): Promise<void> {
+  if (items === 'found') return reply(route, klipyItems);
+  if (items === 'error') return route.fulfill({ status: 500, headers: withCors('text/plain'), body: 'rusak' });
+  const asked = klipySearch.data.data.filter(({ id }) => items === 'asked' && ids.split(',').includes(`${id}`));
+  return reply(route, { result: true, data: { data: asked } });
+}
+
 /** Answers for KLIPY whatever the key in the path is. Any other request that leaves the site is a stray. */
 async function answerKlipy(context: BrowserContext, home: string, klipy: Klipy, strays: string[]) {
   const [preview, still, clip] = await Promise.all([file('preview.webp'), file('still.jpg'), file('clip.mp4')]);
@@ -53,7 +80,7 @@ async function answerKlipy(context: BrowserContext, home: string, klipy: Klipy, 
         }
         if (/^\/api\/v1\/[^/]+\/gifs\/items$/.test(pathname)) {
           klipy.lookups.push(url);
-          return reply(route, klipy.items === 'found' ? klipyItems : { result: true, data: { data: [] } });
+          return answerItems(route, klipy.items, searchParams.get('ids') ?? '');
         }
       }
       if (origin === 'https://static.klipy.com') {
@@ -594,4 +621,533 @@ test('the results are three to a row, and four with more room', async ({ page })
     await page.setViewportSize({ width, height: 844 });
     await expect.poll(inFirstRow).toBe(columns);
   }
+});
+
+test.describe('during a round', () => {
+  const DECK = 'campuran';
+  const NOW = new Date('2026-01-01T10:00:00').getTime();
+  /** What the recorded results say about each GIF, in their order. */
+  const gifs = klipySearch.data.data.map(({ id, file }) => ({
+    media: { kind: 'gif', provider: 'klipy', id: `${id}` },
+    video: file.md.mp4.url,
+    image: file.md.webp.url,
+    still: file.md.jpg.url,
+  }));
+  const [ORANGE, BLEH, HAPPY] = gifs;
+  type Gif = (typeof gifs)[number];
+  type Cards = Record<string, Gif | null>; // by the text of the card; null for one without media
+
+  const TWO: Cards = { kucing: ORANGE, oren: BLEH };
+  const PHONE = { viewport: { width: 844, height: 292 }, hasTouch: true, isMobile: true };
+
+  const video = (page: Page) => stage(page).locator('video');
+  const image = (page: Page) => stage(page).locator('img');
+  const source = (page: Page) => stage(page).getByText('KLIPY', { exact: true });
+
+  test.beforeEach(({ klipy }) => {
+    klipy.items = 'asked';
+  });
+
+  /** From nothing to the setup with one deck of these cards, ticked. No GIF has been looked up by then. */
+  async function openDeck(page: Page, cards: Cards) {
+    await openSetup(page);
+    const deck = {
+      id: 'deck:campuran',
+      name: DECK,
+      style: 'jelasin',
+      createdAt: NOW,
+      updatedAt: NOW,
+      cards: Object.entries(cards).map(([text, gif]) => ({ id: text, text, ...(gif && { media: gif.media }) })),
+    };
+    await page.evaluate(
+      ({ name, store, deck }) =>
+        new Promise<void>((resolve, reject) => {
+          const opening = indexedDB.open(name);
+          opening.onerror = () => reject(opening.error);
+          opening.onsuccess = () => {
+            const writing = opening.result.transaction(store, 'readwrite');
+            writing.objectStore(store).put(deck);
+            writing.onerror = () => reject(writing.error);
+            writing.oncomplete = () => {
+              opening.result.close();
+              resolve();
+            };
+          };
+        }),
+      { name: DB_NAME, store: STORES.decks, deck },
+    );
+    await page.reload();
+    await deckBox(page, DECK).check();
+  }
+
+  // From the setup, with the deck ticked, to the first card.
+  async function playFirst(page: Page): Promise<string> {
+    await goOn(page, 'mulai');
+    await expectPhase(page, 'siap');
+    await stage(page).click();
+    return passCountdown(page);
+  }
+
+  async function answer(page: Page) {
+    await button(page, 'benar').click();
+    await page.clock.runFor(KILAS);
+  }
+
+  async function nextCard(page: Page): Promise<string> {
+    await answer(page);
+    return passCover(page);
+  }
+
+  function gifOf(cards: Cards, text: string): Gif {
+    const gif = cards[text];
+    if (!gif) throw new Error(`no GIF: ${text}`);
+    return gif;
+  }
+
+  const stateOf = (target: Locator) =>
+    target.evaluate((node) => {
+      if (!(node instanceof HTMLVideoElement)) throw new Error('not a video');
+      const { paused, muted, loop, controls, autoplay, playsInline, currentTime, crossOrigin } = node;
+      return { paused, muted, loop, controls, autoplay, playsInline, currentTime, crossOrigin };
+    });
+
+  async function expectPlaying(page: Page, gif: Gif) {
+    await expect(video(page)).toHaveCSS('opacity', '1');
+    await expect(video(page)).toHaveAttribute('src', gif.video);
+    await expect.poll(async () => (await stateOf(video(page))).paused).toBe(false);
+    const { currentTime } = await stateOf(video(page));
+    await expect.poll(async () => (await stateOf(video(page))).currentTime).not.toBe(currentTime);
+  }
+
+  /** `picture` is left of the text with the name of the provider under it, all inside the stage. */
+  async function expectBeside(page: Page, picture: Locator) {
+    await expect(source(page)).toBeVisible();
+    const [whole, left, text, name] = await Promise.all([stage(page), picture, card(page), source(page)].map(boxOf));
+    const middle = whole.x + whole.width / 2;
+    expect(left.x).toBeGreaterThanOrEqual(whole.x);
+    expect(left.x + left.width).toBeLessThanOrEqual(middle);
+    const row = await boxOf(card(page).locator('xpath=../..'));
+    expect(left.x).toBeCloseTo(row.x, 0);
+    expect(left.y).toBeCloseTo(row.y, 0);
+    expect(left.width).toBeGreaterThan(whole.width / 3);
+    expect(left.height).toBeGreaterThan(whole.height / 3);
+    expect(text.x).toBeGreaterThanOrEqual(middle);
+    expect(text.x + text.width).toBeLessThanOrEqual(whole.x + whole.width);
+    expect(name.x).toBeGreaterThanOrEqual(whole.x);
+    expect(name.x + name.width).toBeLessThanOrEqual(middle);
+    expect(name.y + name.height).toBeLessThanOrEqual(whole.y + whole.height);
+    // An image has its room for the line inside its own box.
+    const padding = await picture.evaluate((node) => parseFloat(getComputedStyle(node).paddingBottom));
+    expect(left.y + left.height - padding).toBeLessThanOrEqual(name.y + 1);
+  }
+
+  /** The text has all the room, and nothing is beside it. */
+  async function expectTextOnly(page: Page) {
+    await expect(card(page)).toBeVisible();
+    await expect(video(page)).toHaveCSS('opacity', '0');
+    await expect(source(page)).toHaveCount(0);
+    expect(await textShare(page)).toBeCloseTo(1);
+  }
+
+  /** How much of the room for the card the box of its text takes, from 0 to 1. */
+  const textShare = (page: Page) =>
+    card(page).evaluate((node) => {
+      const box = node.parentElement;
+      const room = box?.parentElement;
+      if (!box || !room) throw new Error('no room around the card');
+      return box.getBoundingClientRect().width / room.getBoundingClientRect().width;
+    });
+
+  /** Every request for a clip's video from now on, whoever makes it. */
+  function watchVideos(page: Page): Request[] {
+    const asked: Request[] = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('.mp4')) asked.push(request);
+    });
+    return asked;
+  }
+  const byElement = (requests: readonly Request[]) =>
+    requests.filter((request) => request.resourceType() === 'media').map((request) => request.url());
+
+  /** Holds what the stage asks for, by address. The head start of a clip is let through. */
+  async function holdVideos(page: Page): Promise<Map<string, Route>> {
+    const held = new Map<string, Route>();
+    await page.route('https://static.klipy.com/**/*.mp4', async (route) => {
+      const request = route.request();
+      if (request.resourceType() === 'media') held.set(request.url(), route);
+      else await route.fallback();
+    });
+    return held;
+  }
+
+  async function release(held: Map<string, Route>, gif: Gif) {
+    await expect.poll(() => held.has(gif.video)).toBe(true);
+    await held.get(gif.video)?.fallback();
+  }
+
+  /** From now on every play of a clip ends in this error. Without a clip it is as before. */
+  const refusePlays = (page: Page, name: string) =>
+    page.evaluate((error) => {
+      const { play } = HTMLMediaElement.prototype;
+      HTMLMediaElement.prototype.play = function () {
+        return this.hasAttribute('src') ? Promise.reject(new DOMException('no', error)) : play.call(this);
+      };
+    }, name);
+
+  for (const [name, options] of [['on a computer', {}], ['on a phone held sideways', PHONE]] as const) {
+    test.describe(name, () => {
+      test.use(options);
+
+      test('the clip plays beside the text, with its provider under it', async ({ page }) => {
+        await openDeck(page, TWO);
+        const text = await playFirst(page);
+        await expectPlaying(page, gifOf(TWO, text));
+        expect(await stateOf(video(page))).toMatchObject({
+          paused: false,
+          muted: true,
+          loop: true,
+          controls: false,
+          autoplay: false,
+          playsInline: true,
+          crossOrigin: null,
+        });
+        await expectBeside(page, video(page));
+        await expect(image(page)).toHaveCount(0);
+        expect(await card(page).evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+        await expect(video(page)).toHaveAttribute('aria-hidden', 'true');
+        expect(await stage(page).ariaSnapshot()).not.toContain('video');
+      });
+
+      test('the image takes the place of a clip that does not play', async ({ page }) => {
+        await page.route('https://static.klipy.com/**/*.mp4', (route) =>
+          route.fulfill({ headers: withCors('video/mp4'), body: 'bukan video' }),
+        );
+        await openDeck(page, TWO);
+        const text = await playFirst(page);
+        await expectDrawn(image(page));
+        await expect(image(page)).toHaveAttribute('src', gifOf(TWO, text).image);
+        await expect(video(page)).toHaveCSS('opacity', '0');
+        await expect(video(page)).not.toHaveAttribute('src');
+        await expectBeside(page, image(page));
+      });
+
+      test('a card without media has all the room', async ({ page }) => {
+        const cards = { kucing: ORANGE, polos: null };
+        await openDeck(page, cards);
+        let text = await playFirst(page);
+        for (let n = 0; n < 2; n++) {
+          if (n > 0) text = await nextCard(page);
+          if (text === 'kucing') await expectPlaying(page, ORANGE);
+          else {
+            await expectTextOnly(page);
+            await expect(image(page)).toHaveCount(0);
+          }
+        }
+      });
+    });
+  }
+
+  test('the text keeps its room until the clip runs, and makes way once', async ({ page }) => {
+    await page.addInitScript(() => {
+      // From before the clock of the test takes its place.
+      const nextFrame = window.requestAnimationFrame.bind(window);
+      const shares: number[] = [];
+      Reflect.set(window, 'shares', shares);
+      const look = () => {
+        nextFrame(look);
+        const box = document.querySelector('[data-card]')?.parentElement;
+        const room = box?.parentElement;
+        if (box && room) shares.push(box.getBoundingClientRect().width / room.getBoundingClientRect().width);
+      };
+      nextFrame(look);
+    });
+    const shares = () => page.evaluate(() => Reflect.get(window, 'shares') as number[]);
+    const held = await holdVideos(page);
+    await openDeck(page, { kucing: ORANGE });
+    await playFirst(page);
+    await expect.poll(() => held.has(ORANGE.video)).toBe(true);
+    const before = (await shares()).length;
+    await expect.poll(async () => (await shares()).length).toBeGreaterThan(before + 10);
+    expect((await shares()).every((share) => share > 0.99)).toBe(true);
+
+    await release(held, ORANGE);
+    await expectPlaying(page, ORANGE);
+    await expect.poll(async () => (await shares()).at(-1)).toBeLessThan(0.5);
+    const all = await shares();
+    expect(all.filter((share, i) => i > 0 && Math.abs(share - all[i - 1]) > 0.01)).toHaveLength(1);
+  });
+
+  test('one lookup serves every session', async ({ page, klipy }) => {
+    const cards = { kucing: ORANGE, oren: BLEH, garong: HAPPY };
+    await openDeck(page, cards);
+    expect(klipy.lookups).toEqual([]);
+    let text = await playFirst(page);
+    for (let n = 0; n < 3; n++) {
+      if (n > 0) text = await nextCard(page);
+      await expectPlaying(page, gifOf(cards, text));
+    }
+    await answer(page);
+    await expectTotals(page, 3, 0, 0);
+
+    await button(page, 'main lagi').click();
+    await stage(page).click();
+    await expectPlaying(page, gifOf(cards, await passCountdown(page)));
+    await button(page, 'udahan').click();
+    await button(page, 'balik').click();
+    await expectPlaying(page, gifOf(cards, await playFirst(page)));
+    expect(klipy.lookups.map(({ searchParams }) => searchParams.get('ids')?.split(',').toSorted())).toEqual([
+      gifs.map(({ media }) => media.id).toSorted(),
+    ]);
+  });
+
+  test('once the browser refuses to play, later cards go straight to the image', async ({ page }) => {
+    const asked = watchVideos(page);
+    await openDeck(page, TWO);
+    await refusePlays(page, 'NotAllowedError');
+    const first = await playFirst(page);
+    await expect(image(page)).toHaveAttribute('src', gifOf(TWO, first).image);
+    await expectBeside(page, image(page));
+    // Every source the video gets from here on.
+    await video(page).evaluate((node) => {
+      const sources: (string | null)[] = [];
+      Reflect.set(window, 'sources', sources);
+      new MutationObserver(() => sources.push(node.getAttribute('src'))).observe(node, { attributeFilter: ['src'] });
+    });
+    const before = byElement(asked).length;
+    const second = await nextCard(page);
+    expect(second).not.toBe(first);
+    await expect(image(page)).toHaveAttribute('src', gifOf(TWO, second).image);
+    await expectBeside(page, image(page));
+    expect(await page.evaluate(() => Reflect.get(window, 'sources'))).toEqual([]);
+    expect(byElement(asked)).toHaveLength(before);
+  });
+
+  const motion = (page: Page) => page.getByRole('checkbox', { name: 'GIF gerak', exact: true });
+  const NOTE = 'hp lu diatur buat ngurangin gerakan, jadi GIF tampil diam';
+
+  async function expectStill(page: Page, asked: Request[]) {
+    const first = await playFirst(page);
+    await expect(image(page)).toHaveAttribute('src', gifOf(TWO, first).still);
+    await expectBeside(page, image(page));
+    const second = await nextCard(page);
+    await expect(image(page)).toHaveAttribute('src', gifOf(TWO, second).still);
+    await expectBeside(page, image(page));
+    expect(asked).toEqual([]);
+  }
+
+  test('GIFs hold still when the setting says so', async ({ page }) => {
+    const asked = watchVideos(page);
+    await openDeck(page, TWO);
+    await openSettings(page);
+    await expect(motion(page)).toBeChecked();
+    await expect(page.getByText(NOTE)).toHaveCount(0);
+    await motion(page).uncheck();
+    await expect.poll(() => stored(page, 'jidatan.settings')).toMatchObject({ gifMotion: false });
+    await page.reload();
+    await openSettings(page);
+    await expect(motion(page)).not.toBeChecked();
+    await expectStill(page, asked);
+  });
+
+  test.describe('with less motion asked for', () => {
+    test.use({ contextOptions: { reducedMotion: 'reduce' } });
+
+    test('GIFs hold still, and the setting says why', async ({ page }) => {
+      const asked = watchVideos(page);
+      await openDeck(page, TWO);
+      await openSettings(page);
+      await expect(page.getByText(NOTE, { exact: true })).toBeVisible();
+      await expect(motion(page)).toHaveAccessibleDescription(NOTE);
+      await expectStill(page, asked);
+    });
+  });
+
+  test('a GIF that is gone plays as text', async ({ page, klipy }) => {
+    klipy.items = 'nothing';
+    await openDeck(page, TWO);
+    await playFirst(page);
+    expect(klipy.lookups).toHaveLength(1);
+    await expectTextOnly(page);
+    await nextCard(page);
+    await expectTextOnly(page);
+    await expect(page.locator('img')).toHaveCount(0);
+    await answer(page);
+    await expectTotals(page, 2, 0, 0);
+  });
+
+  test('a lookup that fails leaves the cards as text', async ({ page, klipy, errors }) => {
+    klipy.items = 'error';
+    await openDeck(page, TWO);
+    await playFirst(page);
+    await expectTextOnly(page);
+    await nextCard(page);
+    await expectTextOnly(page);
+    await expect(page.locator('img')).toHaveCount(0);
+    // The browser writes each of these to the console by itself.
+    expect(errors.filter((error) => !error.includes('500'))).toEqual([]);
+    errors.length = 0;
+  });
+
+  test('offline a GIF card plays as text', async ({ page, context, klipy }) => {
+    const asked = watchVideos(page);
+    await openDeck(page, TWO);
+    await context.setOffline(true);
+    await playFirst(page);
+    await expectTextOnly(page);
+    await nextCard(page);
+    await expectTextOnly(page);
+    await expect(page.locator('img')).toHaveCount(0);
+    await answer(page);
+    await expectTotals(page, 2, 0, 0);
+    expect(klipy.lookups).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
+  test('a clip that comes after its card has gone changes nothing on the next one', async ({ page }) => {
+    const held = await holdVideos(page);
+    await openDeck(page, TWO);
+    const first = gifOf(TWO, await playFirst(page));
+    await expect.poll(() => held.has(first.video)).toBe(true);
+    const second = gifOf(TWO, await nextCard(page));
+    await expect.poll(() => held.has(second.video)).toBe(true);
+    await expectTextOnly(page);
+
+    // The browser may have given the first request up by now, and then there is nothing left to answer.
+    await held.get(first.video)?.fallback().catch(() => {});
+    await page.evaluate(() => fetch('/favicon.svg').then((response) => response.text()));
+    await expectTextOnly(page);
+    await expect(video(page)).toHaveAttribute('src', second.video);
+
+    await release(held, second);
+    await expectPlaying(page, second);
+    await expectBeside(page, video(page));
+  });
+
+  test('one video lasts the whole session, and lets go of each clip', async ({ page }) => {
+    await openDeck(page, TWO);
+    await openSettings(page);
+    await answerSwitch(page).check();
+    await goOn(page, 'mulai');
+    await expectPhase(page, 'siap');
+    const element = await video(page).elementHandle();
+    if (!element) throw new Error('no video');
+    const isSame = () => video(page).evaluate((node, before) => node === before, element);
+    const isIdle = () => element.evaluate((node) => (node as HTMLVideoElement).paused && !node.hasAttribute('src'));
+    async function expectIdle(phase: string) {
+      await expectPhase(page, phase);
+      expect(await isSame()).toBe(true);
+      await expect.poll(isIdle).toBe(true);
+      await expect(video(page)).toHaveCSS('opacity', '0');
+      await expect(video(page)).toHaveCSS('pointer-events', 'none');
+      await expect(video(page)).not.toHaveCSS('display', 'none');
+    }
+    for (let n = 0; n < 2; n++) {
+      await expectIdle('siap');
+      await stage(page).click();
+      await expectIdle('hitung');
+      const gif = gifOf(TWO, await passCountdown(page));
+      await expectPlaying(page, gif);
+      await button(page, 'benar').click();
+      await expectIdle('kilas');
+      await page.clock.runFor(KILAS);
+      await expectPhase(page, 'jawaban');
+      await expectPlaying(page, gif);
+      expect(await isSame()).toBe(true);
+      if (n === 0) await stage(page).click();
+    }
+    await stage(page).click();
+    await expectTotals(page, 2, 0, 0);
+    expect(await isIdle()).toBe(true);
+  });
+
+  test('the first tap on the stage unlocks the video before a clip plays', async ({ page }) => {
+    await page.addInitScript(() => {
+      const plays: { tapped: boolean; src: string | null; resolved: boolean }[] = [];
+      Reflect.set(window, 'plays', plays);
+      let tapped = false;
+      for (const type of ['click', 'keydown']) {
+        window.addEventListener(type, () => (tapped = true), true);
+        // Runs after the handlers of the stage, and only what came inside the tap itself counts.
+        window.addEventListener(type, () => queueMicrotask(() => (tapped = false)));
+      }
+      const { play } = HTMLMediaElement.prototype;
+      HTMLMediaElement.prototype.play = function () {
+        const call = { tapped, src: this.getAttribute('src'), resolved: false };
+        plays.push(call);
+        const playing = play.call(this);
+        playing.then(
+          () => (call.resolved = true),
+          () => {},
+        );
+        return playing;
+      };
+    });
+    await openDeck(page, TWO);
+    const gif = gifOf(TWO, await playFirst(page));
+    await expectPlaying(page, gif);
+    expect(await page.evaluate(() => Reflect.get(window, 'plays'))).toEqual([
+      { tapped: true, src: null, resolved: false },
+      { tapped: false, src: gif.video, resolved: true },
+    ]);
+    // A key press unlocks as well.
+    await page.keyboard.press('ArrowDown');
+    await page.clock.runFor(KILAS);
+    await passCover(page);
+    await expect(video(page)).toHaveCSS('opacity', '1');
+    await page.keyboard.press('Escape');
+    await expectTotals(page, 1, 0, 0);
+  });
+
+  test('a clip runs again when the page is back in sight, or makes way for the image', async ({ page }) => {
+    await openDeck(page, { kucing: ORANGE });
+    await playFirst(page);
+    await expectPlaying(page, ORANGE);
+    // The event alone: a page that is really hidden puts the card away.
+    const comeIntoSight = () =>
+      page.evaluate(() => {
+        document.querySelector('video')?.pause();
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+    await comeIntoSight();
+    await expectPlaying(page, ORANGE);
+    await expectBeside(page, video(page));
+
+    await refusePlays(page, 'NotAllowedError');
+    await comeIntoSight();
+    await expect(image(page)).toHaveAttribute('src', ORANGE.image);
+    await expectBeside(page, image(page));
+    await expect(video(page)).toHaveCSS('opacity', '0');
+  });
+
+  test('the recap names the provider only when a GIF came up', async ({ page }) => {
+    const cards = { kucing: ORANGE, polos: null };
+    await openDeck(page, cards);
+    const line = page.getByText('GIF dari KLIPY', { exact: true });
+    await goOn(page, 'mulai');
+    // Which card comes first is a matter of luck, so rounds of one card go on until each has.
+    const seen = new Set<string>();
+    while (seen.size < 2) {
+      await expectPhase(page, 'siap');
+      await stage(page).click();
+      const text = await passCountdown(page);
+      seen.add(text);
+      await button(page, 'udahan').click();
+      await expectTotals(page, 0, 0, 0);
+      await expect(line).toHaveCount(text === 'kucing' ? 1 : 0);
+      await button(page, 'main lagi').click();
+    }
+  });
+
+  test('a clip is asked for ahead of its card', async ({ page }) => {
+    const asked = watchVideos(page);
+    await openDeck(page, { kucing: ORANGE });
+    await goOn(page, 'mulai');
+    await expect.poll(() => asked.map((request) => request.resourceType())).toEqual(['fetch']);
+    await (await asked[0].response())?.finished();
+    await stage(page).click();
+    await passCountdown(page);
+    await expectPlaying(page, ORANGE);
+    // An answer from a stub never reaches the browser's cache, so here the video asks once more.
+    expect(asked.length).toBeLessThanOrEqual(2);
+  });
 });

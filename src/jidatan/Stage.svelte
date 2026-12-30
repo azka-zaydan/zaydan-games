@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { pileStyle } from '../core/deck/pile';
   import type { PlayState } from '../core/play/controller';
   import { keyAction, type PlayAction } from '../core/play/keys';
@@ -12,15 +13,18 @@
     sensorNote,
     timerFraction,
     type SensorAccess,
+    type Visual,
   } from '../core/play/view';
   import { currentPlayer, hasNext } from '../core/session/machine';
   import { hasCoarsePointer, hasFinePointer, isIOS, onPortrait } from '../device/platform';
   import { t } from '../i18n';
+  import { createClipPlayer, type ClipOutcome, type ClipPlayer } from './clip-player';
+  import { onVisibility } from './devices';
   import { fitText } from './fit-text';
 
   interface Props {
     play: PlayState;
-    picture: string | null; // the URL of the picture on the card in play, once it is known
+    visual: Visual | null; // what is on the card in play besides its text, once it is known
     access: SensorAccess;
     now: number;
     startedAt: number;
@@ -28,7 +32,7 @@
     onact: (action: PlayAction, source: 'button' | 'key') => void;
   }
 
-  let { play, picture, access, now, startedAt, flip = $bindable(), onact }: Props = $props();
+  let { play, visual, access, now, startedAt, flip = $bindable(), onact }: Props = $props();
 
   const finePointer = hasFinePointer();
   const coarsePointer = hasCoarsePointer();
@@ -76,11 +80,28 @@
   // Plain strings, so the text is only measured again when it really changes.
   const cardText = $derived(session.current?.text ?? '');
   const flashWord = $derived(phase.name === 'kilas' ? t(`play.flash.${phase.outcome}`) : '');
+  // `kilas` still has the card, and shows nothing of it.
+  const onCard = $derived(phase.name === 'kartu' || phase.name === 'jawaban');
+  const gif = $derived(onCard && visual?.kind === 'clip' ? visual : null);
+  let video: HTMLVideoElement;
+  let clipPlayer: ClipPlayer;
+  let refused = $state(false); // no video starts here any more
+  let unplayable = $state<string | null>(null); // the clip that turned out not to run
+  const clip = $derived(gif?.moving && !refused && gif.clip.video !== unplayable ? gif.clip.video : null);
+  let running = $state<string | null>(null); // the clip that runs
+  // Until then the text has all the room, as with an image.
+  const clipRuns = $derived(clip !== null && running === clip);
+  const picture = $derived.by(() => {
+    if (visual?.kind === 'image') return visual.url;
+    if (gif === null || clip !== null) return null;
+    return gif.moving ? gif.clip.image : gif.clip.still;
+  });
   let broken = $state<string | null>(null); // the picture that turned out not to be one
   const shownPicture = $derived(picture === broken ? null : picture);
   let loaded = $state<string | null>(null); // the picture whose image has loaded
   // Until then the text has all the room: a picture that never comes must not move it.
-  const beside = $derived(shownPicture !== null && loaded === shownPicture);
+  const pictureLoaded = $derived(shownPicture !== null && loaded === shownPicture);
+  const beside = $derived(clipRuns || pictureLoaded);
   // The next image has to load by itself, even when it shows the same picture.
   const forgetLoaded = () => () => {
     loaded = null;
@@ -107,6 +128,33 @@
   const next = $derived(nextPlayer(session));
   const lastOutcome = $derived(session.results.at(-1)?.outcome);
 
+  onMount(() => {
+    clipPlayer = createClipPlayer(video);
+  });
+
+  $effect(() => {
+    if (clip === null) return;
+    const url = clip;
+    let current = true;
+    const follow = async (starting: Promise<ClipOutcome>) => {
+      const outcome = await starting;
+      if (!current || outcome === 'replaced') return;
+      if (outcome === 'playing') running = url;
+      else unplayable = url;
+      refused = clipPlayer.refused;
+    };
+    void follow(clipPlayer.show(url));
+    const unsubscribe = onVisibility((visible) => {
+      if (visible) void follow(clipPlayer.resume());
+    });
+    return () => {
+      current = false;
+      running = null;
+      unsubscribe();
+      clipPlayer.stop();
+    };
+  });
+
   $effect(() =>
     onPortrait((value) => {
       portrait = value;
@@ -119,6 +167,17 @@
     return () => root.classList.remove('in-play');
   });
 
+  // The video is unlocked first: browsers only allow it inside the tap or key press itself.
+  function act(action: PlayAction, source: 'button' | 'key'): void {
+    clipPlayer.unlock();
+    onact(action, source);
+  }
+
+  function turnOver(): void {
+    clipPlayer.unlock();
+    flip = toggleFlip(flip, play.tilt.side);
+  }
+
   function onkeydown(event: KeyboardEvent): void {
     const target = event.target instanceof Element ? event.target : null;
     // The browser presses a focused button by itself.
@@ -130,7 +189,7 @@
     const action = keyAction(phase.name, event.key);
     if (action === null) return;
     event.preventDefault();
-    onact(action, 'key');
+    act(action, 'key');
   }
 
   // A mouse click must not leave the focus on a button, or Space would press it again.
@@ -142,6 +201,8 @@
   const TITLE_UNDER_TURN = 'font-display text-[min(12cqh,10cqw)] leading-none font-semibold';
   // Descenders reach below a line this tight; the padding keeps them inside the measured box.
   const FITTED = 'w-full pb-[0.1em] text-center font-display leading-[1.05] font-semibold text-balance';
+  // The line under a GIF, and the room for it: with the same text size, both are as high.
+  const SOURCE = `h-[1.5em] leading-[1.5] ${SMALL}`;
   const PILL = `min-h-13 cursor-pointer rounded-full border px-[max(1.25rem,3cqw)] py-[1.5cqh] font-mono whitespace-nowrap ${MEDIUM}`;
 </script>
 
@@ -156,7 +217,7 @@
       SMALL,
     ]}
     onmousedown={keepFocus}
-    onclick={() => onact('udahan', 'button')}
+    onclick={() => act('udahan', 'button')}
   >
     {t('play.udahan')}
   </button>
@@ -169,7 +230,7 @@
     aria-labelledby="tap"
     class="absolute inset-0 cursor-pointer -outline-offset-4"
     onmousedown={keepFocus}
-    onclick={() => onact('lanjut', 'button')}
+    onclick={() => act('lanjut', 'button')}
   ></button>
 {/snippet}
 
@@ -196,6 +257,25 @@
         {@render udahan()}
       {/if}
     </div>
+
+    <!-- One for the whole session, whatever is on the stage: a new one, or one that was not displayed, might not be
+      allowed to play. It lies over the left column of the card's row, and outside the live region. -->
+    <video
+      bind:this={video}
+      muted
+      playsinline
+      loop
+      preload="auto"
+      disableremoteplayback
+      disablepictureinpicture
+      aria-hidden="true"
+      class={[
+        'pointer-events-none absolute top-0 left-0 col-start-1 col-end-2 row-start-2 row-end-3',
+        'h-[calc(100%-1.5em)] w-[calc(50%-1.5cqw)] object-contain',
+        SMALL,
+        !clipRuns && 'opacity-0',
+      ]}
+    ></video>
 
     <!-- One live region for the whole session: what is put in it is read out. -->
     <div
@@ -253,12 +333,23 @@
               alt=""
               decoding="async"
               draggable="false"
-              class={['size-full min-h-0 min-w-0 object-contain', !beside && 'hidden']}
+              class={[
+                'col-start-1 row-start-1 size-full min-h-0 min-w-0 object-contain',
+                gif !== null && ['pb-[1.5em]', SMALL],
+                !pictureLoaded && 'hidden',
+              ]}
               onload={onImage}
               onerror={onImage}
             />
           {/if}
-          <div class="flex min-h-0 min-w-0 flex-col items-center justify-center">
+          {#if gif !== null && beside}
+            <p class={['col-start-1 row-start-1 self-end font-mono text-muted', SOURCE]}>
+              {t(`gif.provider.${gif.clip.provider}`)}
+            </p>
+          {/if}
+          <div
+            class={['row-start-1 flex min-h-0 min-w-0 flex-col items-center justify-center', beside && 'col-start-2']}
+          >
             <p data-card {@attach fitText(cardText)} class={FITTED}>{cardText}</p>
           </div>
         </div>
@@ -271,7 +362,7 @@
           type="button"
           class={['relative min-h-11 cursor-pointer rounded-full border border-muted px-5 font-mono', SMALL]}
           onmousedown={keepFocus}
-          onclick={() => (flip = toggleFlip(flip, play.tilt.side))}
+          onclick={turnOver}
         >
           {t('play.flip')}
         </button>
@@ -282,7 +373,7 @@
             type="button"
             class={[PILL, 'min-w-[28cqw] border-ink']}
             onmousedown={keepFocus}
-            onclick={() => onact('lewat', 'button')}
+            onclick={() => act('lewat', 'button')}
           >
             {t('play.lewat')}
           </button>
@@ -290,7 +381,7 @@
             type="button"
             class={[PILL, 'min-w-[28cqw] border-ink bg-lime font-bold']}
             onmousedown={keepFocus}
-            onclick={() => onact('benar', 'button')}
+            onclick={() => act('benar', 'button')}
           >
             {t('play.benar')}
           </button>
