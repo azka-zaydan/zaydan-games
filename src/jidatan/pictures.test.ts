@@ -99,6 +99,7 @@ function fakeGifs(gone: readonly string[] = []) {
   const resolved: string[][] = [];
   const ahead: string[][] = [];
   const gifs: Gifs = {
+    providers: ['giphy'],
     search: async () => ({ ok: false, reason: 'failed' }),
     keep: () => {},
     resolve: async (refs) => {

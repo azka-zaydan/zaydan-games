@@ -36,6 +36,8 @@
 
   const { media, text, pictures, idPrefix, onchange, onbusy }: Props = $props();
 
+  const offersGifs = $derived(pictures.gifs?.providers.includes('klipy') ?? false);
+
   // On an iPhone the picker offers the camera by itself.
   const camera = isAndroid();
 
@@ -190,7 +192,7 @@
     >
       {t('editor.photo.search')}
     </button>
-    {#if pictures.gifs}
+    {#if offersGifs}
       <button
         id="{idPrefix}-gif-search"
         type="button"

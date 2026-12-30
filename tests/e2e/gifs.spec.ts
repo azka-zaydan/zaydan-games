@@ -368,6 +368,30 @@ test('a GIF that is gone shows as a square, and can still be taken off', async (
   await expect(badge(row(page, 'kucing'))).toHaveCount(0);
 });
 
+test('the GIFs of all cards are looked up in one request', async ({ page, klipy }) => {
+  await openSetup(page);
+  await openNewDeck(page);
+  const texts = ['kucing', 'oren', 'garong'];
+  for (const [i, text] of texts.entries()) {
+    await newCard(page).fill(text);
+    await button(page, 'cari GIF').click();
+    await query(page).fill('kucing');
+    await button(page, 'cari').click();
+    await picks(page).nth(i).click();
+    await button(page, 'tambah').click();
+    await expect(cardCount(page, i + 1)).toBeVisible();
+  }
+  await expect(page.getByText('kesimpen di perangkat ini')).toBeVisible();
+  expect(klipy.lookups).toEqual([]);
+
+  await comeBack(page);
+  await expectDrawn(row(page, 'kucing').locator('img'));
+  // The recorded reply has only the first of them.
+  for (const text of texts.slice(1)) await expect(badge(row(page, text))).toBeVisible();
+  const asked = klipy.lookups.map(({ searchParams }) => searchParams.get('ids')?.split(',').toSorted());
+  expect(asked).toEqual([klipySearch.data.data.map(({ id }) => `${id}`).toSorted()]);
+});
+
 test('a still that does not load shows as a square', async ({ page }) => {
   await makeCard(page);
   await page.route('https://static.klipy.com/**/*.jpg', (route) =>

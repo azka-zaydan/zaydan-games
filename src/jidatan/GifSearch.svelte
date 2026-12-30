@@ -19,7 +19,7 @@
   interface Results {
     query: string;
     page: number; // the last one that came in
-    clips: Clip[];
+    clips: readonly Clip[];
     more: boolean;
   }
 

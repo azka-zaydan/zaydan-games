@@ -13,6 +13,7 @@ import { createGifs, type Gifs } from './gifs';
 import type { DeckStore } from './library';
 import type { MediaStore, UrlMaker } from './pictures';
 import type { Devices } from './runtime';
+import { withTimeLimit } from './time-limit';
 import type { WikiDeps } from './wiki';
 
 function everyFrame(run: (now: number) => void): () => void {
@@ -71,26 +72,17 @@ export function browserUrlMaker(): UrlMaker {
   };
 }
 
-const GIF_REQUEST_MS = 10_000;
-
-/** Gives the request up when its whole answer is not in by then. */
-async function fetchInTime(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  // Not `AbortSignal.timeout`, which older browsers do not have.
-  const limit = new AbortController();
-  const timer = setTimeout(() => limit.abort(), GIF_REQUEST_MS);
-  try {
-    const response = await fetch(input, { ...init, signal: limit.signal });
-    // The body is read here, since it can stall as well after the status is in.
-    return new Response(await response.blob(), response);
-  } finally {
-    clearTimeout(timer);
-  }
-}
+const GIF_REQUEST_MS = 10_000; // how long a provider has to answer
 
 export function browserGifs(): Gifs {
   return createGifs({
-    fetch: fetchInTime,
+    fetch: withTimeLimit(GIF_REQUEST_MS, {
+      fetch: (input, init) => fetch(input, init),
+      setTimeout: (run, ms) => setTimeout(run, ms),
+      clearTimeout: (timer) => clearTimeout(timer),
+    }),
     online: () => navigator.onLine,
+    now: () => performance.now(),
     keys: {
       klipy: import.meta.env.PUBLIC_KLIPY_KEY ?? '',
       giphy: import.meta.env.PUBLIC_GIPHY_KEY ?? '',
