@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { browserGifs, browserWikiDownloads } from './devices';
+import { browserGifs, browserWiki, browserWikiDownloads } from './devices';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -46,6 +46,29 @@ it('gives every download 30 seconds of its own, and ends it when the player give
   const second = expect(ask('https://x.test/2')).rejects.toThrow();
   vi.advanceTimersByTime(9_999);
   expect(signals.map(({ aborted }) => aborted)).toEqual([false, false]);
+  vi.advanceTimersByTime(1);
+  expect(signals.map(({ aborted }) => aborted)).toEqual([true, false]);
+  leaving.abort();
+  expect(signals.map(({ aborted }) => aborted)).toEqual([true, true]);
+  await Promise.all([first, second]);
+});
+
+it('gives a search 10 seconds, and ends it when the player leaves', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const signals: AbortSignal[] = [];
+  vi.stubGlobal('fetch', (_: string, init?: RequestInit) => {
+    const signal = init?.signal;
+    if (!signal) throw new Error('no signal');
+    signals.push(signal);
+    return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+  });
+  const leaving = new AbortController();
+  const { fetch: ask } = browserWiki(leaving.signal);
+
+  const first = expect(ask('https://x.test/1')).rejects.toThrow();
+  vi.advanceTimersByTime(9_999);
+  expect(signals[0].aborted).toBe(false);
+  const second = expect(ask('https://x.test/2')).rejects.toThrow();
   vi.advanceTimersByTime(1);
   expect(signals.map(({ aborted }) => aborted)).toEqual([true, false]);
   leaving.abort();

@@ -8,7 +8,7 @@
   import { importPhoto, type PhotoError } from '../device/photo';
   import { isAndroid } from '../device/platform';
   import { t } from '../i18n';
-  import { browserWiki } from './devices';
+  import { browserWikiDownloads } from './devices';
   import GifPoster from './GifPoster.svelte';
   import GifSearch from './GifSearch.svelte';
   import MediaCredit from './MediaCredit.svelte';
@@ -30,9 +30,6 @@
   type Problem = PhotoError | 'save' | 'download';
   type Search = 'wiki' | 'gif';
   type Kept = { ok: true; media: CardMedia } | { ok: false; reason: Problem };
-
-  // The editor cannot be left while a picture is being prepared, so a download that hangs has to end.
-  const DOWNLOAD_MS = 30_000;
 
   const { media, text, pictures, idPrefix, onchange, onbusy }: Props = $props();
 
@@ -114,10 +111,8 @@
   }
 
   async function fetchPicture(candidate: Candidate, into: Pictures): Promise<Kept> {
-    // Not `AbortSignal.timeout`, which older browsers do not have.
-    const limit = new AbortController();
-    const timer = setTimeout(() => limit.abort(), DOWNLOAD_MS);
-    const file = await downloadPicture(candidate, browserWiki(limit.signal)).finally(() => clearTimeout(timer));
+    // The editor cannot be left while a picture is being prepared, so a download that hangs has to end.
+    const file = await downloadPicture(candidate, browserWikiDownloads());
     return file ? keep(file, 'wiki', into, candidate.credit) : { ok: false, reason: 'download' };
   }
 

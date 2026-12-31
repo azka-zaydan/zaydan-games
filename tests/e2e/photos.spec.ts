@@ -514,6 +514,31 @@ test.describe('while a photo is being prepared', () => {
     expect(await storedIds(page)).toEqual([id]);
   });
 
+  test('one that never loads is given up', async ({ page }) => {
+    await openSetup(page);
+    await openNewDeck(page);
+    await page.evaluate(() => {
+      const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+      if (!src) throw new Error('no src');
+      Object.defineProperty(HTMLImageElement.prototype, 'src', { ...src, set: () => {} });
+      Reflect.set(window, 'loadAgain', () => Object.defineProperty(HTMLImageElement.prototype, 'src', src));
+    });
+    await pick(page, draftForm(page), await jpeg());
+    await expect(busy(page)).toBeVisible();
+    await page.clock.runFor(29_000);
+    for (const name of ['selesai', 'balik']) await expect(button(page, name)).toBeDisabled();
+    await page.clock.runFor(1_100);
+    await expect(draftForm(page).getByRole('alert')).toHaveText(UNREADABLE);
+    for (const name of ['foto dari galeri', 'tambah', 'selesai', 'balik']) await expect(button(page, name)).toBeEnabled();
+    await expectNoneStored(page);
+
+    await page.evaluate(() => void Reflect.get(window, 'loadAgain')());
+    await pickShown(page, draftForm(page), await jpeg());
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await button(page, 'balik').click();
+    await expect(button(page, 'bikin deck')).toBeVisible();
+  });
+
   test('batal lets go of it', async ({ page }) => {
     const id = await makePictured(page);
     await openForm(page);
@@ -1081,7 +1106,7 @@ const LARGE = '/960px-'; // in the address of the picture that is downloaded, an
 /** What stands in for Wikipedia. The answers can be changed during a test. */
 interface Wiki {
   asked: URL[]; // the requests so far, in order
-  search: 'found' | 'nothing' | 'limit';
+  search: 'found' | 'nothing' | 'limit' | 'silent'; // 'silent' never answers
   download: (route: Route) => Promise<void>;
 }
 
@@ -1091,7 +1116,8 @@ async function answerWiki(context: BrowserContext, home: string, wiki: Wiki, str
   const thumbnail = (await jpeg()).buffer;
   const reply = (route: Route, body: unknown) =>
     route.fulfill({ status: 200, headers: withCors('application/json'), body: JSON.stringify(body) });
-  const search = (route: Route, found: unknown) => {
+  const search = async (route: Route, found: unknown) => {
+    if (wiki.search === 'silent') return;
     if (wiki.search === 'limit') return route.fulfill({ status: 429, headers: withCors('text/plain'), body: 'slow down' });
     return reply(route, wiki.search === 'found' ? found : { batchcomplete: true });
   };
@@ -1340,6 +1366,24 @@ wikiTest.describe('a picture from Wikipedia', () => {
     // The browser writes a refused request to the console by itself.
     await expect.poll(() => errors).toEqual([expect.stringContaining('429')]);
     errors.length = 0;
+  });
+
+  wikiTest('is not waited for when the search gets no answer', async ({ page, wiki }) => {
+    wiki.search = 'silent';
+    await openSearch(page);
+    await button(page, 'cari').click();
+    await expect(page.getByText('lagi nyari', { exact: true })).toBeVisible();
+    await expect.poll(() => wiki.asked.length).toBe(1);
+    await page.clock.runFor(9_900);
+    await expect(button(page, 'cari')).toBeDisabled();
+    await page.clock.runFor(200);
+    await expect(page.getByRole('alert')).toHaveText(FAILED);
+    await expect(button(page, 'cari')).toBeEnabled();
+
+    wiki.search = 'found';
+    await button(page, 'cari').click();
+    await expect(picks(page)).toHaveCount(3);
+    await expect(page.getByRole('alert')).toHaveCount(0);
   });
 
   wikiTest('is not asked for while offline', async ({ page, context, wiki }) => {

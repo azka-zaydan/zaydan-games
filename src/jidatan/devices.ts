@@ -110,19 +110,24 @@ export function browserGifs(): Gifs {
   });
 }
 
-/** Every request is given up once `signal` says so. */
-export function browserWiki(signal: AbortSignal): WikiDeps {
+const WIKI_SEARCH_MS = 10_000; // how long each request of a search may take
+const WIKI_DOWNLOAD_MS = 30_000; // how long a download may take, or a lookup for a received deck
+
+function wikiWithin(ms: number, signal?: AbortSignal): WikiDeps {
+  const limited = withTimeLimit(ms, browserFetch);
   return {
-    fetch: (input, init) => fetch(input, { ...init, signal }),
+    fetch: (input, init) => limited(input, { ...init, signal }),
     online: () => navigator.onLine,
     toText: htmlToText,
   };
 }
 
-const WIKI_REQUEST_MS = 30_000; // how long a lookup or a download of a received deck may take
+/** For a search. Every request is given up after a while, or once `signal` says so. */
+export function browserWiki(signal: AbortSignal): WikiDeps {
+  return wikiWithin(WIKI_SEARCH_MS, signal);
+}
 
-/** As `browserWiki`, with a time limit on every request: one that hangs costs only its own picture. */
-export function browserWikiDownloads(signal: AbortSignal): WikiDeps {
-  const limited = withTimeLimit(WIKI_REQUEST_MS, browserFetch);
-  return { ...browserWiki(signal), fetch: (input, init) => limited(input, { ...init, signal }) };
+/** As `browserWiki`, with the time a picture needs: one that hangs costs only itself. */
+export function browserWikiDownloads(signal?: AbortSignal): WikiDeps {
+  return wikiWithin(WIKI_DOWNLOAD_MS, signal);
 }

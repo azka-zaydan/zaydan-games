@@ -113,7 +113,7 @@ describe('shareFile', () => {
 });
 
 describe('downloadFile', () => {
-  it('clicks a link to the file under its name, and lets go of the address a minute later', () => {
+  it('clicks a link to the file under its name, and lets go of the address five minutes later', () => {
     vi.useFakeTimers();
     const link = { href: '', download: '', click: vi.fn(), remove: vi.fn() };
     vi.stubGlobal('document', { createElement: () => link, body: { append: vi.fn() } });
@@ -125,7 +125,7 @@ describe('downloadFile', () => {
     expect(link).toMatchObject({ href: 'blob:a', download: 'jidatan-jajan.zip' });
     expect(link.click).toHaveBeenCalledOnce();
     expect(link.remove).toHaveBeenCalledOnce();
-    vi.advanceTimersByTime(59_999);
+    vi.advanceTimersByTime(299_999);
     expect(revoke).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(revoke.mock.calls).toEqual([['blob:a']]);

@@ -5,7 +5,7 @@ import { isIOS } from './platform';
 
 export type FileWay = 'share' | 'download';
 
-const REVOKE_MS = 60_000; // a browser may still be reading a file for a while after the tap
+const REVOKE_MS = 300_000; // Safari reads the file only once its question is answered, which can take a while
 
 export function canShareLinks(): boolean {
   return typeof navigator !== 'undefined' && typeof navigator.share === 'function';

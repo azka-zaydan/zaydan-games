@@ -7,6 +7,7 @@ export type Imported =
 
 const TYPE = 'image/jpeg';
 const QUALITY = 0.8;
+const LOAD_MS = 30_000; // the editor cannot be left while a picture loads, so one that hangs has to end
 
 /** Decodes a picked or downloaded picture, scales it to PHOTO_MAX_SIDE and encodes it as JPEG. Never throws. */
 export async function importPhoto(file: Blob): Promise<Imported> {
@@ -67,12 +68,17 @@ export async function measurePhoto(
   }
 }
 
-/** Resolves null when it cannot be read as a picture. `decode()` is not used: it refuses some large photos that do draw. */
+/** Resolves null when it cannot be read as a picture, or not within LOAD_MS. `decode()` is not used: it refuses some large photos that do draw. */
 function loadImage(url: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const image = new Image();
-    image.addEventListener('load', () => resolve(image));
-    image.addEventListener('error', () => resolve(null));
+    const end = (loaded: HTMLImageElement | null) => {
+      clearTimeout(giveUp);
+      resolve(loaded);
+    };
+    const giveUp = setTimeout(() => end(null), LOAD_MS);
+    image.addEventListener('load', () => end(image));
+    image.addEventListener('error', () => end(null));
     image.src = url;
   });
 }
