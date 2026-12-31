@@ -111,7 +111,8 @@ strict('what is logged keeps the host of an address, and nothing that can hold a
     });
     await fetch('https://outside.test/rahasia/a?key=rahasia').catch(() => {});
   });
-  await expect.poll(() => errors.length).toBeGreaterThanOrEqual(3);
+  // The browser has two lines of its own for what the policy refuses.
+  await expect.poll(() => errors).toHaveLength(4);
   const text = errors.join('\n');
   for (const host of ['https://api.klipy.com', 'https://a.test', 'https://api.giphy.com', 'https://outside.test']) {
     expect(text).toContain(host);
