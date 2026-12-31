@@ -63,14 +63,15 @@
   onMount(() => {
     if (!returning) return;
     title.focus({ preventScroll: true });
-    corner.turn();
+    arrival.turn();
   });
 
-  // The link to the hub is where the "balik" of the screen before was.
-  const corner = settleGate(() => performance.now());
+  // The link to the hub is where the "balik" of the screen before was, and a deck where its main button was.
+  const arrival = settleGate(() => performance.now());
 
-  function leave(event: MouseEvent): void {
-    if (!corner.settled()) event.preventDefault();
+  /** For a link or a tick box, which acts by itself unless its click is called off. */
+  function onceArrived(event: MouseEvent): void {
+    if (!arrival.settled()) event.preventDefault();
   }
 
   // The link goes away once the browser's offer is used up. This runs while it is still on the page.
@@ -146,6 +147,7 @@
       value={deck.id}
       bind:group={picked}
       disabled={deck.cards.length === 0}
+      onclick={onceArrived}
       onchange={onpick}
       aria-labelledby="deck-{deck.id}-name"
       aria-describedby={sample ? `deck-${deck.id}-sample` : undefined}
@@ -167,7 +169,8 @@
         </span>
       </span>
       {#if sample}
-        <span id="deck-{deck.id}-sample" data-sample class="text-sm leading-snug text-pretty text-muted">
+        <!-- Lines of whole pixels: the page scrolls by those, and the bar would stop short of the bottom of the screen. -->
+        <span id="deck-{deck.id}-sample" data-sample class="text-sm leading-5 text-pretty text-muted">
           {sample}
         </span>
       {/if}
@@ -246,7 +249,7 @@
   <!-- On a wide screen the decks are beside everything else. The bar stays out of the grid, or it could not stick. -->
   <div class="lg:grid lg:grid-cols-[2fr_3fr] lg:grid-rows-[auto_1fr] lg:gap-x-16">
     <div class="flex flex-col">
-      <a href="/" class="link-quiet self-start" onclick={leave}>
+      <a href="/" class="link-quiet self-start" onclick={onceArrived}>
         {t('jidatan.back')}
       </a>
       <h1

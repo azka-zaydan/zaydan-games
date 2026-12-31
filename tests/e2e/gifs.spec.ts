@@ -23,6 +23,7 @@ import {
   openSetup,
   passCountdown,
   passCover,
+  settle,
   stage,
   stored,
   tapReady,
@@ -1440,6 +1441,7 @@ test.describe('during a round', () => {
     await button(page, 'udahan').click();
     await goOn(page, 'balik');
 
+    await settle(page);
     await deckBox(page, 'ada').check();
     let text = await playFirst(page);
     for (let n = 0; n < 2; n++) {

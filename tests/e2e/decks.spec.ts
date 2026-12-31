@@ -22,6 +22,7 @@ import {
   openSetup,
   passCountdown,
   refuseDeckSaves,
+  settle,
   stage,
   stored,
   tapReady,
@@ -531,6 +532,7 @@ test('own decks mix with built-in ones', async ({ page }) => {
   await openSetup(page);
   await makeDeck(page, ['satu', 'dua']);
   await button(page, 'selesai').click();
+  await settle(page);
   await deckBox(page, /^Jajan Mulu/).check();
   await expect(pickedStatus(page)).toHaveText(`2 deck · ${2 + jajanMulu().cards.length} kartu`);
 });
@@ -550,6 +552,7 @@ async function openWithLateDecks(page: Page, context: BrowserContext): Promise<(
   await openSetup(page);
   await makeDeck(page, ['satu']);
   await button(page, 'selesai').click();
+  await settle(page);
   await deckBox(page, /^Jajan Mulu/).check();
   await openSettings(page);
   await page.getByRole('radio', { name: '30 detik', exact: true }).check();

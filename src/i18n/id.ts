@@ -54,7 +54,7 @@ export const id = {
   'setup.how.3.mati': 'jawab pake tombol benar sama lewat, atau keyboard.',
   'setup.how.1.screen': 'yang nebak belakangin layar, temen-temen ngadep ke layar.',
   'setup.how.2.screen': 'temen kasih clue atau peragain, yang nebak jawab.',
-  'setup.how.3.screen': 'temen yang megang keyboard: ↓ kalo bener, ↑ kalo lewat.',
+  'setup.how.3.screen': 'temen yang megang keyboard: ↓\u00a0kalo bener, ↑\u00a0kalo lewat.',
 
   'settings.title': 'setelan',
   'settings.seconds': 'waktu per kartu',

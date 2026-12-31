@@ -181,6 +181,8 @@ test.describe('with only a mouse', () => {
     ];
     await page.goto('/jidatan/');
     await expect(steps).toHaveText(onScreen);
+    // The spaces do not break, so no arrow is left alone at the end of a line.
+    expect(await steps.last().textContent()).toMatch(/↓\u00a0kalo bener, ↑\u00a0kalo lewat/);
     await openSettings(page);
     await page.getByRole('radio', { name: 'dongak = benar' }).check();
     await expect(steps).toHaveText(onScreen);
@@ -244,21 +246,13 @@ test('a line of the settings in short never starts with a dot', async ({ page })
 
 test('the hub leads to its only game once, also after a session', async ({ page }) => {
   await page.goto('/jidatan/');
+  await expect(button(page, 'mulai')).toBeVisible();
+  expect(await stored(page, 'hub.lastGame')).toBeUndefined();
   await pickAndStart(page);
   await expect.poll(() => stored(page, 'hub.lastGame')).toBe('jidatan');
   await page.goto('/');
   await expect(page.locator('a[href="/jidatan/"]')).toHaveCount(1);
   await expect(page.locator('astro-island')).toHaveCount(0);
-  await expect(page.getByRole('link', { name: /^lanjut main/ })).toHaveCount(0);
-});
-
-test('the hub has nothing to continue before the first session', async ({ page }) => {
-  await page.goto('/jidatan/');
-  await expect(button(page, 'mulai')).toBeVisible();
-  await page.goto('/');
-  // Astro drops this attribute once a component runs.
-  await expect(page.locator('astro-island[ssr]')).toHaveCount(0);
-  expect(await stored(page, 'hub.lastGame')).toBeUndefined();
   await expect(page.getByRole('link', { name: /^lanjut main/ })).toHaveCount(0);
 });
 

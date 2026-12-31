@@ -876,6 +876,7 @@ test.describe('secret cards', () => {
 
   test('a session without written cards says nothing of the last round', async ({ page }) => {
     await playFirstRound(page);
+    await settle(page);
     await deckBox(page, /^permainan terakhir/).check();
     await goOn(page, 'lanjut');
     await cardsChoice(page, 'gak nulis').check();
@@ -902,6 +903,7 @@ test.describe('secret cards', () => {
 
   test('a ticked round is kept when the next one is written', async ({ page }) => {
     await playFirstRound(page);
+    await settle(page);
     await deckBox(page, /^permainan terakhir/).check();
     await writeSecondRound(page);
     await expect(page.getByText('15 kartu siap dimainin', { exact: true })).toBeVisible();
@@ -941,6 +943,7 @@ test.describe('secret cards', () => {
 
   test('a ticked round kept for the next one survives calling that off', async ({ page }) => {
     await playFirstRound(page);
+    await settle(page);
     await deckBox(page, /^permainan terakhir/).check();
     await writeSecondRound(page);
     await expect(heading(page)).toHaveText('semua udah nulis');
@@ -956,6 +959,7 @@ test.describe('secret cards', () => {
 
   test('a ticked round that cannot be copied is not overwritten', async ({ page }) => {
     await playFirstRound(page);
+    await settle(page);
     await deckBox(page, /^permainan terakhir/).check();
     await refuseDeckSaves(page, 'main ');
     await writeSecondRound(page);
@@ -973,6 +977,7 @@ test.describe('secret cards', () => {
 
   test('batal while the ticked round is still being copied loses nothing', async ({ page, context }) => {
     await playFirstRound(page);
+    await settle(page);
     await deckBox(page, /^permainan terakhir/).check();
     const release = await holdStore(context, 'decks');
     await writeSecondRound(page);

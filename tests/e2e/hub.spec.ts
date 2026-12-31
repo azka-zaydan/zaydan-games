@@ -70,9 +70,9 @@ test('a page is light also where the system asks for dark', async ({ page }) => 
   await page.emulateMedia({ colorScheme: 'dark' });
   for (const path of ['/', '/jidatan/', '/kredit/', '/nope/']) {
     await page.goto(path);
-    await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'light');
+    await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'only light');
     const scheme = await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
-    expect(scheme, path).toBe('light');
+    expect(scheme.split(' ').sort(), path).toEqual(['light', 'only']); // browsers differ in the order
   }
 });
 
@@ -82,15 +82,16 @@ test('unknown path shows the 404 page with status 404', async ({ page }) => {
   await expect(page.getByText('halaman ini gak ada')).toBeVisible();
 });
 
-test('no horizontal scroll at 320, 768 and 1280 wide', async ({ page }) => {
-  for (const width of [320, 768, 1280]) {
-    await page.setViewportSize({ width, height: 800 });
+test('no horizontal scroll, from a small window to a wide one', async ({ page }) => {
+  // The two short ones are what a zoom of 400 % and 300 % leaves of a desktop.
+  for (const [width, height] of [[320, 800], [768, 800], [1280, 800], [320, 256], [427, 267]] as const) {
+    await page.setViewportSize({ width, height });
     for (const path of ['/', '/kredit/']) {
       await page.goto(path);
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
-      expect(overflow, `${path} at width ${width}`).toBeLessThanOrEqual(0);
+      expect(overflow, `${path} at ${width} by ${height}`).toBeLessThanOrEqual(0);
     }
   }
 });

@@ -38,6 +38,7 @@ import {
   refuseDeckSaves,
   stored,
   test,
+  settle,
 } from './play-support';
 
 const CARDS = ['cilok', 'kuda lumping'];
@@ -1163,6 +1164,7 @@ test.describe('taking a deck in', () => {
     await button(page, 'gak jadi').click();
     await button(page, 'balik').click();
 
+    await settle(page);
     await deckBox(page, /Jajan Mulu/).check();
     await goOn(page, 'mulai');
     await expectPhase(page, 'siap');

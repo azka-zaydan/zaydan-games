@@ -18,6 +18,7 @@ import {
   readCard,
   refuseDeckSaves,
   slowDeckSaves,
+  settle,
   stage,
   test,
 } from './play-support';
@@ -156,6 +157,7 @@ test('the setup takes a new version by itself, and keeps what is stored', async 
   await visitBeforeDeploy(page, context, '/jidatan/');
   await makeDeck(page, ['satu', 'dua']);
   await button(page, 'selesai').click();
+  await settle(page);
   await deckBox(page, /Jajan Mulu/).check();
   await openSettings(page);
   await page.getByRole('group', { name: 'waktu per kartu', exact: true }).getByRole('radio', { name: '30 detik' }).check();

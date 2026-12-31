@@ -1,5 +1,5 @@
 import { type Page, expect } from '@playwright/test';
-import { FRAMES, SETTLE, button, goOn, holdStore, newCard, openSetup, settle, stored, test } from './play-support';
+import { FRAMES, SETTLE, button, centreOf, goOn, holdStore, newCard, openSetup, settle, stored, test } from './play-support';
 
 const OTHER = 'deck disimpen di perangkat ini. browser bisa ngapus data situs kalo penyimpanan lagi sempit. kalo dipasang, lebih awet.';
 const IOS =
@@ -251,6 +251,33 @@ test.describe('on an iPhone', () => {
     await expect(installLink(page)).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Jidatan', exact: true })).toBeFocused();
     await expect(newCard(page)).toHaveCount(0);
+  });
+
+  test('a double tap on lanjut di sini aja does not pick a deck', async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await openSetup(page);
+    await installLink(page).click();
+    await settle(page);
+    const place = await centreOf(button(page, 'lanjut di sini aja'));
+    await page.mouse.click(...place);
+    await expect(installLink(page)).toBeVisible();
+    // The second tap lands on what is there now.
+    const row = page.getByRole('list', { name: 'deck bawaan', exact: true }).getByRole('listitem').filter({
+      has: page.locator('label:hover'),
+    });
+    await expect(row).toHaveCount(1);
+    const box = row.getByRole('checkbox');
+    await page.mouse.click(...place);
+    await expect(box).not.toBeChecked();
+    await page.clock.runFor(SETTLE - 1);
+    await page.mouse.click(...place);
+    await expect(box).not.toBeChecked();
+    await expect(button(page, 'mulai')).toBeDisabled();
+
+    await page.clock.runFor(1);
+    await page.mouse.click(...place);
+    await expect(box).toBeChecked();
+    await expect(button(page, 'mulai')).toBeEnabled();
   });
 
   test("the steps opened from the setup's link count as seen", async ({ page }) => {

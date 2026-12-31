@@ -19,9 +19,9 @@
 }
 
 @layer base {
-  /* There is only the light look, so a dark system setting changes nothing. */
+  /* There is only the light look: a dark system setting changes nothing, and `only` keeps a browser from darkening it. */
   :root {
-    color-scheme: light;
+    color-scheme: only light;
   }
 
   :focus-visible {
@@ -44,8 +44,8 @@ html.in-play {
 /* Large type only where it leaves room for the rest: a phone held sideways is wide but very short. */
 @custom-variant roomy (@media (width >= 48rem) and (height >= 36rem));
 
-/* A phone held sideways. */
-@custom-variant squat (@media (orientation: landscape) and (height < 36rem));
+/* A phone held sideways. A window as short but narrower, as with a large zoom, has no room for two columns. */
+@custom-variant squat (@media (orientation: landscape) and (height < 36rem) and (width >= 30rem));
 
 /* A link that stands by itself on a line. */
 @utility link-quiet {
