@@ -41,6 +41,13 @@ test('the privacy page says everything it has to say', async ({ page }) => {
   await expect(page).toHaveURL(/\/$/);
 });
 
+test('the privacy page says who hears of a GIF, in a search and in a round', async ({ page }) => {
+  await page.goto('/privasi/');
+  const paragraph = page.getByRole('main').getByRole('paragraph').filter({ hasText: /^cari GIF:/ });
+  await expect(paragraph).toHaveCount(1);
+  for (const words of ['KLIPY', 'GIPHY', /\bmain\b/]) await expect(paragraph).toContainText(words);
+});
+
 test('the privacy page asks nothing of another host', async ({ page, baseURL }) => {
   const asked: string[] = [];
   page.on('request', (request) => asked.push(new URL(request.url()).origin));
@@ -104,7 +111,7 @@ guarded('the credits page says where the photos of a search come from', async ({
 guarded('the credits name people, not what the catalogue says about them', async ({ page }) => {
   await page.goto('/kredit/');
   const text = await page.getByRole('main').innerText();
-  for (const name of ['Fg2', 'Richard Cooke', 'Thomas Hirsch', 'Richard Wheeler', 'TyewongX', 'Coris']) {
+  for (const name of ['Fg2', 'Richard Cooke', 'Thomas Hirsch', 'Richard Wheeler', 'TyewongX', 'Coris', 'Peter Trimming']) {
     expect(text).toContain(`oleh ${name}`);
   }
   for (const odd of ['machine-readable', 'talk', 'User:', '(=']) expect(text).not.toContain(odd);

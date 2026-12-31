@@ -79,7 +79,7 @@ describe('pictures', () => {
   });
   it('credits the author that the sources file gives', () => {
     const named = asked.ok ? asked.wanted.filter(({ author }) => author !== undefined) : [];
-    expect(named).toHaveLength(6);
+    expect(named).toHaveLength(7);
     for (const { deck, card, author } of named) {
       const found = entries.find(([, entry]) => entry.deck === deck && entry.card === card);
       expect(found?.[1].credit.author, card).toBe(author);

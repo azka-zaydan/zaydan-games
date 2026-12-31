@@ -27,27 +27,27 @@ export const id = {
   'privasi.lead': 'game ini gak punya akun, gak punya server buat nyimpen data lu, dan gak masang pelacak.',
   'privasi.stays.title': 'yang tetep di perangkat lu',
   'privasi.stays.made':
-    'deck yang lu bikin, isi kartunya, foto yang lu pilih dari galeri, nama pemain, sama setelan. semuanya disimpen di browser ini aja.',
+    'deck yang lu bikin, isi kartunya, foto dari galeri atau kamera, nama pemain, deck mana yang lagi dicentang, sama setelan. semuanya disimpen di browser ini aja. kartu dari ronde nulis rahasia nyimpen nama penulisnya, juga abis nama itu dihapus dari daftar pemain.',
   'privasi.stays.sensor':
     'sensor gerak dibaca cuma buat tau posisi HP: di jidat, nunduk, atau dongak. hasilnya gak disimpen dan gak dikirim.',
   'privasi.stays.delete':
-    'ngapusnya: hapus deck dari layar ubah deck, atau hapus data situs ini dari setelan browser. yang udah diapus gak bisa dibalikin.',
+    'ngapusnya: hapus deck dari layar ubah deck, atau hapus data situs ini dari setelan browser. "permainan terakhir" gak punya tombol hapus: dia ketimpa pas ada yang nulis kartu lagi. aplikasi yang dipasang di Home Screen iPhone nyimpen sendiri, jadi hapus aplikasinya juga. yang udah diapus gak bisa dibalikin.',
   'privasi.leaves.title': 'yang keluar dari perangkat lu',
   'privasi.leaves.host':
     'buka situs ini: kayak situs mana pun, Cloudflare (tempat situs ini numpang) nerima alamat IP lu tiap halaman dimuat.',
   'privasi.leaves.gif':
-    'cari GIF: kata yang lu ketik sama alamat IP lu dikirim ke KLIPY atau GIPHY. dua-duanya nyatet permintaan itu menurut kebijakan mereka sendiri.',
+    'cari GIF: kata yang lu ketik sama alamat IP lu dikirim ke KLIPY atau GIPHY. main deck yang ada GIF-nya juga ngehubungin mereka: pas ronde mulai, nomor semua GIF di deck itu dikirim buat nanya alamatnya, terus GIF-nya diambil pas kartunya muncul atau beberapa kartu sebelumnya. "intip" di editor juga ngambil gambar GIF-nya. dua-duanya nyatet permintaan itu menurut kebijakan mereka sendiri.',
   'privasi.leaves.wiki':
-    'cari foto: kata yang lu cari dikirim ke Wikipedia. kotaknya udah keisi teks kartu, jadi ganti dulu kalo lu gak mau teks itu kekirim. foto yang lu pilih diunduh dari Wikimedia Commons sekali, terus disimpen di perangkat.',
+    'cari foto: kata yang lu cari sama alamat IP lu dikirim ke Wikipedia. kotaknya udah keisi teks kartu, jadi ganti dulu kalo lu gak mau teks itu kekirim. foto yang lu pilih diunduh dari Wikimedia Commons sekali, terus disimpen di perangkat. nyimpen deck dari link yang ada foto Wikipedia-nya juga ngunduh foto itu dari sana.',
   'privasi.leaves.share':
-    'bagiin deck: link-nya berisi deck itu sendiri (nama, teks kartu, GIF, nama file foto Wikipedia) dan gak diunggah ke mana-mana. siapa pun yang megang link atau filenya bisa baca isinya, dan link gak ada masa berlakunya. foto galeri cuma ikut kalo lu bagiin lewat file.',
+    'bagiin deck: link-nya berisi deck itu sendiri (nama deck, teks kartu, GIF, nama file foto Wikipedia) dan gak diunggah ke mana-mana. nama pemain gak ikut. siapa pun yang megang link atau filenya bisa baca isinya, dan link gak ada masa berlakunya. foto galeri cuma ikut kalo lu bagiin lewat file.',
   'privasi.none.title': 'yang gak ada',
   'privasi.none.body':
     'situs ini sendiri gak punya akun, iklan, cookie, analitik, atau pelacak. KLIPY, GIPHY, sama Wikimedia bisa masang cookie mereka sendiri pas GIF atau foto diambil dari mereka.',
   'privasi.policies.title': 'kebijakan pihak lain',
   'privasi.policy.wikimedia': 'kebijakan privasi Wikimedia',
   'privasi.policy.cloudflare': 'kebijakan privasi Cloudflare',
-  'privasi.code': 'kodenya kebuka, jadi semua ini bisa lu cek sendiri.',
+  'privasi.code': 'kodenya kebuka, jadi lu bisa cek sendiri.',
   'privasi.code.link': 'liat kodenya di GitHub',
   'privasi.back': 'balik ke games',
 

@@ -84,7 +84,7 @@
     "trotoar": "Kota Tua Jakarta (2).jpg",
     "bandara": { "file": "Manchester Airport Terminal 3, Gate 49 - geograph.org.uk - 5481138.jpg", "author": "Richard Cooke" },
     "bus malam": "Bus Indonesia - Eka.jpg",
-    "flyover": "Croydon Flyover - geograph.org.uk - 8104697.jpg",
+    "flyover": { "file": "Croydon Flyover - geograph.org.uk - 8104697.jpg", "author": "Peter Trimming" },
     "kaca spion": "Wing mirror.jpg",
     "pos ronda": "Pos Ronda Geneng, Jombang-2.jpg",
     "bajaj": "Bajaj RE (front), Jakarta.jpg",
