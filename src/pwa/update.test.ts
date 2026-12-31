@@ -246,9 +246,9 @@ describe('a reload that does not happen', () => {
 
   it.each([
     [
-      'after 5 seconds',
+      'after 10 seconds',
       (page: Opened) => {
-        expect(page.timer.ms).toBe(5000);
+        expect(page.timer.ms).toBe(10_000);
         page.timer.run();
       },
     ],

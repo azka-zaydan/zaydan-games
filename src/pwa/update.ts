@@ -30,7 +30,7 @@ export interface ReloadNote {
 // Hosts that serve different workers for a while must not make a page load again and again.
 const RELOAD_GAP_MS = 60_000;
 
-const RECOVER_MS = 5_000; // how long a reload may take before the page is given back
+const RECOVER_MS = 10_000; // how long a reload may take before the page is given back
 
 const VERSION_MS = 10_000; // how long somebody with a link of a later version is told to wait
 

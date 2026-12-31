@@ -409,9 +409,9 @@ test('a link that comes while the reload is under way is still there after it', 
   await expect(page.getByRole('alert')).toContainText('linknya rusak atau kepotong.');
 });
 
-/** Has the reload for the next version take 8 seconds to come. Tells how often the page was asked for. */
+/** Has the reload for the next version take 13 seconds to come. Tells how often the page was asked for. */
 async function stallReload(page: Page, context: BrowserContext): Promise<() => number> {
-  // The new worker does not find the page in its cache, so it asks the network, which takes 8 seconds.
+  // The new worker does not find the page in its cache, so it asks the network, which takes 13 seconds.
   await page.evaluate(() => {
     navigator.serviceWorker.addEventListener('controllerchange', async () => {
       for (const name of await caches.keys()) await (await caches.open(name)).delete('/jidatan/');
@@ -421,13 +421,14 @@ async function stallReload(page: Page, context: BrowserContext): Promise<() => n
   let asked = 0; // the first time is for the cache
   await context.route('**/jidatan/', async (route) => {
     asked += 1;
-    if (asked > 1) await new Promise((resolve) => setTimeout(resolve, 8000));
+    if (asked > 1) await new Promise((resolve) => setTimeout(resolve, 13_000));
     await route.continue().catch(() => {}); // it was given up
   });
   return () => asked;
 }
 
 test('a reload that does not come gives the page back, and does not come later either', async ({ page, context }) => {
+  test.setTimeout(60_000); // it waits for the reload, and then for what would come of it
   await visitBeforeDeploy(page, context, '/jidatan/');
   await deckBox(page, /Jajan Mulu/).check();
   await page.evaluate(() => {
@@ -440,12 +441,12 @@ test('a reload that does not come gives the page back, and does not come later e
   const asked = await stallReload(page, context);
   await mark(page);
   await comeBack(page);
-  await page.waitForFunction(() => Reflect.get(window, 'changes')?.length === 2, null, { timeout: 15_000 });
+  await page.waitForFunction(() => Reflect.get(window, 'changes')?.length === 2, null, { timeout: 20_000 });
   const [[frozen, from], [thawed, until]] = await page.evaluate(() => Reflect.get(window, 'changes'));
   expect(asked()).toBe(2);
   expect([frozen, thawed]).toEqual([true, false]);
-  expect(until - from).toBeGreaterThan(4900);
-  expect(until - from).toBeLessThan(7000);
+  expect(until - from).toBeGreaterThan(9900);
+  expect(until - from).toBeLessThan(12_000);
 
   await button(page, 'mulai').click();
   await expect(stage(page)).toBeVisible();
@@ -470,7 +471,7 @@ test('a link that came during a reload that does not come is opened when the pag
   });
   await mark(page);
   await comeBack(page);
-  await expect(receiving(page)).toBeVisible({ timeout: 15_000 });
+  await expect(receiving(page)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('alert')).toContainText('linknya rusak atau kepotong.');
   expect(await isMarked(page)).toBe(true);
   expect(new URL(page.url()).hash).toBe('');
