@@ -64,7 +64,7 @@
             "mime": "image/jpeg",
             "extmetadata": {
               "Artist": {
-                "value": "<div><a href=\"x\" onclick=\"alert(1)\">Nama</a></div>Studio<script>alert(2)</script>",
+                "value": "<div style=\"color: red\"><a href=\"x\" style=\"display: none\" onclick=\"alert(1)\">Nama</a></div>Studio<script>alert(2)</script>",
                 "source": "commons-desc-page"
               },
               "AttributionRequired": {
