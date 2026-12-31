@@ -104,6 +104,20 @@ test('a double tap on mulai or main lagi does not skip the ready screen', async 
   }
 });
 
+test('udahan on the only card says that no card was answered', async ({ page }) => {
+  await openSetup(page);
+  await makeDeck(page, ['satu']);
+  await button(page, 'selesai').click();
+  await goOn(page, 'mulai');
+  await tapReady(page);
+  await passCountdown(page);
+  await button(page, 'udahan').click();
+  await expectTotals(page, 0, 0, 0);
+  await expect(page.getByText('belom ada kartu yang kejawab.', { exact: true })).toBeVisible();
+  // The card did come up, so none is left to count.
+  await expect(page.getByText(/kartu belom keluar$/)).toHaveCount(0);
+});
+
 test('a double tap on the last answer does not leave the recap', async ({ page }) => {
   await openSetup(page);
   await openSettings(page);

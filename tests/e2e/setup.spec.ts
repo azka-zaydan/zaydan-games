@@ -177,12 +177,12 @@ test.describe('with only a mouse', () => {
     const onScreen = [
       'yang nebak belakangin layar, temen-temen ngadep ke layar.',
       'temen kasih clue atau peragain, yang nebak jawab.',
-      'temen yang megang keyboard: ↓ kalo bener, ↑ kalo lewat.',
+      'temen yang megang keyboard: ↓ buat benar, ↑ buat lewat.',
     ];
     await page.goto('/jidatan/');
     await expect(steps).toHaveText(onScreen);
     // The spaces do not break, so no arrow is left alone at the end of a line.
-    expect(await steps.last().textContent()).toMatch(/↓\u00a0kalo bener, ↑\u00a0kalo lewat/);
+    expect(await steps.last().textContent()).toMatch(/↓\u00a0buat benar, ↑\u00a0buat lewat/);
     await openSettings(page);
     await page.getByRole('radio', { name: 'dongak = benar' }).check();
     await expect(steps).toHaveText(onScreen);

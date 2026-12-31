@@ -71,19 +71,22 @@ test('the counts of own and built-in decks line up on a wide screen', async ({ p
   expect(own.x + own.width).toBeCloseTo(preset.x + preset.width, 0);
 });
 
-test('the recap shows its first card on a phone held sideways', async ({ page }) => {
-  await page.setViewportSize({ width: 844, height: 390 });
-  await startSession(page);
-  await tapReady(page);
-  const text = await passCountdown(page);
-  await button(page, 'benar').click();
-  await page.clock.runFor(KILAS);
-  await button(page, 'udahan').click();
-  await expectTotals(page, 1, 0, 0);
-  const first = await boxOf(page.getByRole('listitem').filter({ hasText: text, hasNotText: CREDITED }));
-  expect(first.y).toBeGreaterThanOrEqual(0);
-  expect(first.y + first.height).toBeLessThanOrEqual((await boxOf(bar(page))).y);
-});
+// The lower one is what is left once the browser's own bars are on screen.
+for (const [width, height] of [[844, 390], [844, 292]] as const) {
+  test(`the recap shows its first card on a phone held sideways, ${width} by ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await startSession(page);
+    await tapReady(page);
+    const text = await passCountdown(page);
+    await button(page, 'benar').click();
+    await page.clock.runFor(KILAS);
+    await button(page, 'udahan').click();
+    await expectTotals(page, 1, 0, 0);
+    const first = await boxOf(page.getByRole('listitem').filter({ hasText: text, hasNotText: CREDITED }));
+    expect(first.y).toBeGreaterThanOrEqual(0);
+    expect(first.y + first.height).toBeLessThanOrEqual((await boxOf(bar(page))).y);
+  });
+}
 
 for (const [width, height] of [[390, 844], [820, 1180]] as const) {
   test(`the recap puts a name ${width < 640 ? 'under' : 'beside'} its card, ${width} by ${height}`, async ({ page }) => {
