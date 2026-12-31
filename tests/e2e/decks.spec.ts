@@ -445,6 +445,94 @@ test('the name can be changed', async ({ page }) => {
   await nameField(page).press('Enter');
   await expect(page.getByRole('alert')).toHaveText('nama deck gak boleh kosong.');
   await expect(nameField(page)).toHaveValue('anak kantor');
+  // The reason is still there, but the name in the field is a good one again.
+  await expect(nameField(page)).toHaveAttribute('aria-invalid', 'false');
+});
+
+test('a name of emoji can be typed to its full length and no further', async ({ page }) => {
+  await openSetup(page);
+  await makeDeck(page, ['satu']);
+  await nameField(page).fill('');
+  await nameField(page).pressSequentially('\u{1F600}'.repeat(41));
+  await expect(nameField(page)).toHaveValue('\u{1F600}'.repeat(40));
+  // One of them in the place of a letter needs more room than the letter had.
+  await nameField(page).fill('x'.repeat(40));
+  await nameField(page).press('Shift+ArrowLeft');
+  await nameField(page).pressSequentially('\u{1F600}\u{1F600}');
+  await expect(nameField(page)).toHaveValue(`${'x'.repeat(39)}\u{1F600}`);
+  await nameField(page).press('Enter');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: `${'x'.repeat(39)}\u{1F600}`, exact: true })).toBeAttached();
+});
+
+test('a long name that is dropped or put in at once is not cut', async ({ page }) => {
+  const long = 'y'.repeat(45);
+  await openSetup(page);
+  await makeDeck(page, ['satu']);
+  await nameField(page).fill('');
+  // As from the clipboard strip of a keyboard.
+  await nameField(page).focus();
+  await page.keyboard.insertText(long);
+  await expect(nameField(page)).toHaveValue(long);
+  await nameField(page).press('Enter');
+  await expect(page.getByRole('alert')).toHaveText('namanya kepanjangan. paling banyak 40 huruf.');
+
+  await nameField(page).fill('');
+  await newCard(page).fill(long);
+  await newCard(page).selectText();
+  const from = await boxOf(newCard(page));
+  await page.mouse.move(from.x + 40, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(...(await centreOf(nameField(page))), { steps: 5 });
+  await page.mouse.up();
+  // Leaving the empty field for the other one has put the old name back.
+  await expect(nameField(page)).toHaveValue(`${TODAY}${long}`);
+});
+
+test('a word that a keyboard composes ends at the longest name, and takes nothing off a longer one', async ({ page }) => {
+  await openSetup(page);
+  await makeDeck(page, ['satu']);
+  const keyboard = await page.context().newCDPSession(page);
+  const compose = async (word: string) => {
+    await nameField(page).press('End');
+    for (let n = 1; n <= word.length; n++) {
+      await keyboard.send('Input.imeSetComposition', { text: word.slice(0, n), selectionStart: n, selectionEnd: n });
+    }
+    await nameField(page).blur();
+  };
+  await nameField(page).fill('x'.repeat(38));
+  await compose('abc');
+  await expect(nameField(page)).toHaveValue(`${'x'.repeat(38)}ab`);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  await nameField(page).fill('y'.repeat(45));
+  await compose('abc');
+  await expect(nameField(page)).toHaveValue(`${'y'.repeat(45)}abc`);
+  await expect(page.getByRole('alert')).toHaveText('namanya kepanjangan. paling banyak 40 huruf.');
+});
+
+test('the editor cuts no word on the narrowest phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await openSetup(page);
+  await openNewDeck(page);
+  // How much wider a text is than the room its field has for it.
+  const excess = (field: Element) => {
+    const text = field instanceof HTMLInputElement ? field.placeholder : (field as HTMLSelectElement).selectedOptions[0].text;
+    const style = getComputedStyle(field);
+    const context = document.createElement('canvas').getContext('2d');
+    if (!context) throw new Error('no canvas');
+    context.font = style.font;
+    const room = field.getBoundingClientRect().width - 2 * parseFloat(style.borderLeftWidth);
+    return context.measureText(text).width - (room - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
+  };
+  expect(await newCard(page).evaluate(excess)).toBeLessThanOrEqual(0);
+  const [longest] = PRESETS.map(({ name }) => name).sort((a, b) => b.length - a.length);
+  const choice = page.getByRole('combobox', { name: 'pilih deck', exact: true });
+  await choice.selectOption(longest);
+  expect(await choice.evaluate(excess)).toBeLessThanOrEqual(0);
+
+  const [gallery, search] = await Promise.all(['foto dari galeri', 'cari foto'].map((name) => boxOf(button(page, name))));
+  expect(gallery.height).toBe(search.height);
 });
 
 test('a name that is too long cannot be typed, and a pasted one stays to be shortened', async ({ page, context }) => {
@@ -487,8 +575,7 @@ test('a name that is too long cannot be typed, and a pasted one stays to be shor
   await expect(page.getByRole('heading', { level: 1, name: 'y'.repeat(40), exact: true })).toBeAttached();
 });
 
-test('a refused name keeps the editor open', async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+test('a refused name keeps the editor open', async ({ page }) => {
   const alert = page.getByRole('alert');
   await openSetup(page);
   await makeDeck(page, ['satu']);
@@ -497,8 +584,7 @@ test('a refused name keeps the editor open', async ({ page, context }) => {
     ['balik', 'x'.repeat(41), 'namanya kepanjangan. paling banyak 40 huruf.'],
   ] as const;
   for (const [leave, name, reason] of refusals) {
-    await nameField(page).fill('');
-    if (name !== '') await pasteText(page, name);
+    await nameField(page).fill(name);
     // The second time as well: the name in the field is still not one.
     for (let n = 0; n < 2; n++) {
       await button(page, leave).click();

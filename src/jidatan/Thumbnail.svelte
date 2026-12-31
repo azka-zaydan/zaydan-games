@@ -6,7 +6,7 @@
   interface Props {
     media: CardMedia | undefined;
     pictures: Pictures;
-    gone?: boolean; // the card has a picture that was looked for and is not there any more
+    gone?: boolean; // a built-in picture that this version of the game does not have any more
   }
 
   let { media, pictures, gone = $bindable(false) }: Props = $props();
@@ -18,7 +18,8 @@
     void pictures.url(media).then((found) => {
       if (!current) return;
       url = found;
-      gone = media !== undefined && found === null;
+      // Finding no stored picture can also mean that storage does not answer right now.
+      gone = media?.kind === 'preset' && found === null;
     });
     return () => {
       current = false;

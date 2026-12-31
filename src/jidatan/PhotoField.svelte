@@ -38,7 +38,7 @@
   // On an iPhone the picker offers the camera by itself.
   const camera = isAndroid();
 
-  let gone = $state(false); // there is a picture on the card, and it cannot be found any more
+  let gone = $state(false); // the built-in picture on the card was replaced since
   let busy = $state(false); // a picture is being prepared
   let error = $state<Problem | null>(null);
   let searching = $state<Search | null>(null); // the search that is open
@@ -149,8 +149,9 @@
 </script>
 
 <div class="mt-2">
-  <!-- On a phone two in a row, under the picture. -->
-  <div class="grid grid-cols-2 items-center justify-items-start gap-x-4 sm:flex sm:flex-wrap">
+  <!-- On a phone two in a row, under the picture. The first column is as wide as its longest button, which then stays
+       on one line on the narrowest phone. -->
+  <div class="grid grid-cols-[auto_1fr] items-center justify-items-start gap-x-4 sm:flex sm:flex-wrap">
     <div class="col-span-2 sm:contents">
       <Thumbnail {media} {pictures} bind:gone />
     </div>
@@ -207,7 +208,7 @@
       </button>
     {/if}
   </div>
-  {#if gone && media?.kind !== 'gif'}
+  {#if gone}
     <p role="alert" class="mt-2 text-sm leading-relaxed text-pretty">{t('editor.photo.gone')}</p>
   {/if}
   <MediaCredit {media} {pictures} />

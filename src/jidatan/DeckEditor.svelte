@@ -14,7 +14,7 @@
   } from '../core/deck/edit';
   import { randomId } from '../core/deck/random';
   import type { Card, CardMedia, Deck, PlayStyle } from '../core/deck/types';
-  import { CARD_TEXT_MAX, DECK_NAME_MAX, isBlank, normalizeText } from '../core/deck/validate';
+  import { CARD_TEXT_MAX, DECK_NAME_MAX, isBlank, normalizeText, textLength } from '../core/deck/validate';
   import { GIF_PROVIDERS } from '../core/media/gif';
   import { isStored, mediaIds } from '../core/media/refs';
   import { t } from '../i18n';
@@ -149,14 +149,26 @@
     if (!saveName() && nameError === 'empty') name = deck.name;
   }
 
-  // The limit of the field would cut a pasted name short without a word, so it does not count for a paste.
-  function pasteName(): void {
-    nameInput.removeAttribute('maxlength');
-  }
+  let composedOnLong = false; // the name was too long before the word that a keyboard is composing
 
-  function typeName(): void {
-    nameError = null;
-    nameInput.maxLength = DECK_NAME_MAX;
+  /**
+   * Keeps typing within the longest name. What comes in as a whole, as from a paste, has no limit: the field would cut
+   * it without a word. The limit is set for each input, since the field counts UTF-16 units, and an emoji has two.
+   */
+  function limitName({ inputType, data }: InputEvent): void {
+    const { value, selectionStart, selectionEnd } = nameInput;
+    const composing = inputType === 'insertCompositionText';
+    const typed = inputType === 'insertText' && textLength(data ?? '') <= 1;
+    // The end of a composed word is cut where the word crosses the limit, but not one that was already past it.
+    if (composing ? composedOnLong : !typed) {
+      nameInput.removeAttribute('maxlength');
+      return;
+    }
+    const rest = composing
+      ? value
+      : value.slice(0, selectionStart ?? value.length) + value.slice(selectionEnd ?? value.length);
+    const within = [...rest].slice(0, DECK_NAME_MAX);
+    nameInput.maxLength = within.join('').length + 2 * (DECK_NAME_MAX - within.length);
   }
 
   function inShare(target: EventTarget | null): boolean {
@@ -344,13 +356,13 @@
       id="name"
       type="text"
       autocomplete="off"
-      maxlength={DECK_NAME_MAX}
       bind:this={nameInput}
       bind:value={name}
-      onpaste={pasteName}
-      oninput={typeName}
+      oncompositionstart={() => (composedOnLong = textLength(nameInput.value) > DECK_NAME_MAX)}
+      onbeforeinput={limitName}
+      oninput={() => (nameError = null)}
       onblur={leaveName}
-      aria-invalid={nameError !== null}
+      aria-invalid={nameError !== null && name !== deck.name}
       aria-describedby={nameError === null ? undefined : 'name-error'}
       class="field clear-of-bar mt-2 py-2 font-display text-xl font-medium text-ellipsis sm:text-2xl"
     />
@@ -409,7 +421,7 @@
           aria-describedby={draft.error === null ? undefined : 'draft-error'}
           class="field clear-of-bar"
         />
-        <button type="submit" disabled={draft.busy} class="btn-line clear-of-bar">{t('editor.add.button')}</button>
+        <button type="submit" disabled={draft.busy} class="btn-line clear-of-bar max-[22rem]:px-3">{t('editor.add.button')}</button>
       </div>
       {#if draft.error !== null}
         {@render errorLine('draft-error', cardErrorText(draft.error))}
@@ -476,8 +488,9 @@
     <section class="mt-8">
       <h2 class="font-display text-2xl leading-tight font-medium">{t('editor.copy.title')}</h2>
       <label for="preset" class={[LABEL, 'mt-3 block']}>{t('editor.copy.pick')}</label>
-      <div class="mt-2 flex gap-2">
-        <div class="relative min-w-0 flex-1">
+      <!-- On a phone the names of the decks need the whole line. -->
+      <div class="mt-2 flex flex-wrap gap-2 sm:flex-nowrap">
+        <div class="relative w-full min-w-0 sm:w-auto sm:flex-1">
           <select id="preset" bind:value={presetId} class="field clear-of-bar cursor-pointer appearance-none pr-9">
             {#each PRESETS as preset (preset.id)}
               <option value={preset.id}>{preset.name}</option>

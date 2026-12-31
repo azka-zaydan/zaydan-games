@@ -423,6 +423,27 @@ test('a picture whose bytes are broken is left out of the row', async ({ page })
   await expect(page.locator('img')).toHaveCount(0);
 });
 
+test('a stored picture that cannot be read right now is not called gone', async ({ page }) => {
+  await makePictured(page);
+  await page.addInitScript(() => {
+    const { get } = IDBObjectStore.prototype;
+    IDBObjectStore.prototype.get = function (key) {
+      if (this.name !== 'media') return get.call(this, key);
+      Reflect.set(window, 'pictureRead', true);
+      throw new DOMException('no answer', 'UnknownError');
+    };
+  });
+  await reload(page);
+  await button(page, `ubah ${TODAY}`).click();
+  await openForm(page);
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, 'pictureRead'))).toBe(true);
+  await expect(inside(rowForm(page), 'hapus foto')).toBeVisible();
+  // As long as a line that comes up late would take.
+  await expect(page.getByText(/^fotonya udah gak ada/).waitFor({ timeout: 500 })).rejects.toThrow();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.locator('img')).toHaveCount(0);
+});
+
 test('storage that refuses the picture leaves the card as text', async ({ page }) => {
   await page.addInitScript(() => {
     const put = IDBObjectStore.prototype.put;
