@@ -1,11 +1,11 @@
 <script lang="ts">
   import { DECK_CARDS_MAX, addCard, newDeck, uniqueName, type CardError } from '../core/deck/edit';
-  import { randomId } from '../core/deck/random';
   import { LAST_ROUND_ID } from '../core/deck/round';
   import type { Deck } from '../core/deck/types';
   import { CARD_TEXT_MAX } from '../core/deck/validate';
   import { outlook } from '../core/session/outlook';
   import type { CardsEach } from '../core/settings';
+  import { randomId } from '../device/random';
   import { t } from '../i18n';
   import { settleGate } from './settle';
 

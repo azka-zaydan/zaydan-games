@@ -67,14 +67,3 @@ export function installOffer({
   // Safari never asks by itself, but the player can add the page to the Home Screen.
   return ios ? 'steps' : null;
 }
-
-/** Running as an installed app (display mode standalone, fullscreen or minimal-ui, or iOS `navigator.standalone`). */
-export function isStandalone(): boolean {
-  if (typeof navigator !== 'undefined' && 'standalone' in navigator && navigator.standalone === true) {
-    return true;
-  }
-  if (typeof matchMedia !== 'function') return false;
-  return ['standalone', 'fullscreen', 'minimal-ui'].some(
-    (mode) => matchMedia(`(display-mode: ${mode})`).matches,
-  );
-}

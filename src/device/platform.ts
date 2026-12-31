@@ -12,6 +12,17 @@ export function isAndroid(): boolean {
   return /Android/.test(userAgent());
 }
 
+/** Running as an installed app (display mode standalone, fullscreen or minimal-ui, or iOS `navigator.standalone`). */
+export function isStandalone(): boolean {
+  if (typeof navigator !== 'undefined' && 'standalone' in navigator && navigator.standalone === true) {
+    return true;
+  }
+  if (typeof matchMedia !== 'function') return false;
+  return ['standalone', 'fullscreen', 'minimal-ui'].some(
+    (mode) => matchMedia(`(display-mode: ${mode})`).matches,
+  );
+}
+
 /** false only when the device is sure to have no connection. */
 export function isOnline(): boolean {
   return navigator.onLine;

@@ -13,11 +13,6 @@ export function createRng(seed: number): Rng {
   };
 }
 
-/** An unsigned 32-bit seed. */
-export function randomSeed(): number {
-  return crypto.getRandomValues(new Uint32Array(1))[0];
-}
-
 /** Fisher-Yates on a copy of `items`. */
 export function shuffle<T>(items: readonly T[], rng: Rng): T[] {
   const result = [...items];
@@ -26,9 +21,4 @@ export function shuffle<T>(items: readonly T[], rng: Rng): T[] {
     [result[i], result[j]] = [result[j], result[i]];
   }
   return result;
-}
-
-/** A new unique id (crypto.randomUUID). */
-export function randomId(): string {
-  return crypto.randomUUID();
 }

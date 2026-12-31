@@ -1,7 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { OWN_PREFIX, newDeck, uniqueName } from '../core/deck/edit';
-  import { randomId } from '../core/deck/random';
   import { isLastRound, swapPick } from '../core/deck/round';
   import type { CardMedia, Deck } from '../core/deck/types';
   import { uniqueCredits } from '../core/media/credit';
@@ -24,13 +23,13 @@
   } from '../data/prefs';
   import { clearFragment, onFragment, readFragment } from '../device/address';
   import { createClipVideo } from '../device/clip-video';
-  import { isIOS, prefersReducedMotion } from '../device/platform';
+  import { isIOS, isStandalone, prefersReducedMotion } from '../device/platform';
+  import { randomId } from '../device/random';
   import { t } from '../i18n';
   import { PRESETS, presetCredit } from '../presets';
   import {
     canPromptInstall,
     installOffer,
-    isStandalone,
     onInstallChange,
     promptInstall,
     type InstallOffer,

@@ -1,7 +1,6 @@
 // Ways to get something off this device. The browser allows them only while the tap that asked still counts, so
 // each one asks the browser before it waits for anything.
-import { isStandalone } from '../pwa/prompt';
-import { isIOS } from './platform';
+import { isIOS, isStandalone } from './platform';
 
 export type FileWay = 'share' | 'download';
 

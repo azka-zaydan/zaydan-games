@@ -2,11 +2,12 @@
   import { onMount, tick, untrack } from 'svelte';
   import { isPreset } from '../core/deck/edit';
   import { previewCards } from '../core/deck/preview';
-  import { createRng, randomSeed } from '../core/deck/random';
+  import { createRng } from '../core/deck/random';
   import { isLastRound } from '../core/deck/round';
   import type { Deck } from '../core/deck/types';
   import type { Settings } from '../core/settings';
   import { hasCoarsePointer, hasFinePointer } from '../device/platform';
+  import { randomSeed } from '../device/random';
   import { t } from '../i18n';
   import type { InstallOffer } from '../pwa/prompt';
   import { settleGate } from './settle';

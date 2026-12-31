@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
   import { OWN_PREFIX, uniqueName } from '../core/deck/edit';
-  import { randomId } from '../core/deck/random';
   import type { Deck } from '../core/deck/types';
   import { fileCounts, unpackedDeck, type FileDeck } from '../core/share/deck-file';
   import { findFragment, findLinkData, linkFragment } from '../core/share/link';
@@ -13,9 +12,9 @@
   import { copyText } from '../device/hand-out';
   import { importPhoto, measurePhoto } from '../device/photo';
   import { pickedFile } from '../device/picked-file';
-  import { isIOS, isOnline } from '../device/platform';
+  import { isIOS, isOnline, isStandalone } from '../device/platform';
+  import { randomId } from '../device/random';
   import { t, type MessageKey } from '../i18n';
-  import { isStandalone } from '../pwa/prompt';
   import { askForVersion, isReloading } from '../pwa/update';
   import { openDeckFile, storeFilePhotos, type OpenedFile, type PickedFile } from './deck-file';
   import { after, browserLinks, browserWikiDownloads } from './devices';

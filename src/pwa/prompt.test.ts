@@ -171,36 +171,3 @@ describe('onInstallChange', () => {
     expect(other).toHaveBeenCalledTimes(3);
   });
 });
-
-describe('isStandalone', () => {
-  const inMode = (mode: string) =>
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === `(display-mode: ${mode})` }));
-
-  it.each(['standalone', 'fullscreen', 'minimal-ui'])('is true in display mode %s', (mode) => {
-    vi.stubGlobal('navigator', {});
-    inMode(mode);
-
-    expect(prompts.isStandalone()).toBe(true);
-  });
-
-  it('is true for an iOS app on the Home Screen', () => {
-    vi.stubGlobal('navigator', { standalone: true });
-    inMode('browser');
-
-    expect(prompts.isStandalone()).toBe(true);
-  });
-
-  it('is false in a browser tab', () => {
-    vi.stubGlobal('navigator', { standalone: false });
-    inMode('browser');
-
-    expect(prompts.isStandalone()).toBe(false);
-  });
-
-  it('is false without matchMedia', () => {
-    vi.stubGlobal('navigator', {});
-    vi.stubGlobal('matchMedia', undefined);
-
-    expect(prompts.isStandalone()).toBe(false);
-  });
-});

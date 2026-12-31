@@ -1,12 +1,13 @@
-import { randomSeed } from '../core/deck/random';
 import { deleteDeck, loadDecks, saveDeck } from '../data/decks';
 import { deleteMedia, listMedia, loadMedia, saveMedia } from '../data/media';
-import { keepStorage } from '../data/persist';
 import { deflateRaw, inflateRaw } from '../device/deflate';
 import { vibrate } from '../device/haptics';
 import { htmlToText } from '../device/html-text';
 import { enterLandscape, leaveLandscape } from '../device/landscape';
-import { isIOS } from '../device/platform';
+import { dropUrl, makeUrl } from '../device/object-url';
+import { keepStorage } from '../device/persist';
+import { isIOS, isOnline } from '../device/platform';
+import { randomSeed } from '../device/random';
 import { listenToSensors, requestSensorAccess } from '../device/sensors';
 import { createSound } from '../device/sound';
 import { createWakeLock } from '../device/wake-lock';
@@ -69,8 +70,8 @@ export function browserMediaStore(): MediaStore {
 
 export function browserUrlMaker(): UrlMaker {
   return {
-    create: (bytes, type) => URL.createObjectURL(new Blob([bytes], { type })),
-    revoke: (url) => URL.revokeObjectURL(url),
+    create: makeUrl,
+    revoke: dropUrl,
     preload(url) {
       // The body is read to its end, since an answer nobody reads may never reach the cache.
       void fetch(url)
@@ -95,7 +96,7 @@ const GIF_REQUEST_MS = 10_000; // how long a provider has to answer
 export function browserGifs(): Gifs {
   return createGifs({
     fetch: withTimeLimit(GIF_REQUEST_MS, browserFetch),
-    online: () => navigator.onLine,
+    online: isOnline,
     now: () => performance.now(),
     keys: {
       klipy: import.meta.env.PUBLIC_KLIPY_KEY?.trim() ?? '',
@@ -117,7 +118,7 @@ function wikiWithin(ms: number, signal?: AbortSignal): WikiDeps {
   const limited = withTimeLimit(ms, browserFetch);
   return {
     fetch: (input, init) => limited(input, { ...init, signal }),
-    online: () => navigator.onLine,
+    online: isOnline,
     toText: htmlToText,
   };
 }

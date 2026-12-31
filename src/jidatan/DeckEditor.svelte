@@ -12,11 +12,11 @@
     type CardError,
     type NameError,
   } from '../core/deck/edit';
-  import { randomId } from '../core/deck/random';
   import type { Card, CardMedia, Deck, PlayStyle } from '../core/deck/types';
   import { CARD_TEXT_MAX, DECK_NAME_MAX, isBlank, normalizeText, textLength } from '../core/deck/validate';
   import { GIF_PROVIDERS } from '../core/media/gif';
   import { isStored, mediaIds } from '../core/media/refs';
+  import { randomId } from '../device/random';
   import { t } from '../i18n';
   import { PRESETS } from '../presets';
   import CardRow, { type Form } from './CardRow.svelte';

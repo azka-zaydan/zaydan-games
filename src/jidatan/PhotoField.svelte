@@ -1,12 +1,12 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { randomId } from '../core/deck/random';
   import type { CardMedia } from '../core/deck/types';
   import type { Clip } from '../core/media/gif';
   import type { Credit } from '../core/media/types';
   import type { Candidate } from '../core/media/wiki';
   import { importPhoto, type PhotoError } from '../device/photo';
   import { isAndroid } from '../device/platform';
+  import { randomId } from '../device/random';
   import { t } from '../i18n';
   import { browserWikiDownloads } from './devices';
   import GifPoster from './GifPoster.svelte';
