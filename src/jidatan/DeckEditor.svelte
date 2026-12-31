@@ -19,13 +19,11 @@
   import { isStored, mediaIds } from '../core/media/refs';
   import { t } from '../i18n';
   import { PRESETS } from '../presets';
-  import GifPoster from './GifPoster.svelte';
-  import MediaCredit from './MediaCredit.svelte';
+  import CardRow, { type Form } from './CardRow.svelte';
   import PhotoField from './PhotoField.svelte';
   import type { MediaStore, Pictures } from './pictures';
   import ProviderCredit from './ProviderCredit.svelte';
   import ShareDeck from './ShareDeck.svelte';
-  import Thumbnail from './Thumbnail.svelte';
 
   interface Props {
     opened: Deck; // the deck as it is when the editor opens
@@ -40,15 +38,6 @@
   }
 
   const { opened, fresh, failed, pictures, loadMedia, onsave, ondiscard, ondelete, onclose }: Props = $props();
-
-  /** A card being written or changed. */
-  interface Form {
-    id: string; // of the card, also before it is in the deck
-    text: string;
-    media: CardMedia | undefined;
-    error: CardError | null;
-    busy: boolean; // its picture is being prepared, and it cannot be confirmed before that is done
-  }
 
   const STYLES: readonly PlayStyle[] = ['jelasin', 'peragain'];
 
@@ -287,8 +276,6 @@
     return t(`editor.error.${reason}`, { max: reason === 'full' ? DECK_CARDS_MAX : CARD_TEXT_MAX });
   }
 
-  // As `clear-of-bar`, with room for the picture, the buttons and a reason under the field.
-  const ROOM_FOR_ROW = 'scroll-mb-80';
   const LABEL = 'font-mono text-sm text-muted';
 </script>
 
@@ -422,85 +409,18 @@
       {/if}
       <ul role="list" class="mt-2">
         {#each newestFirst as card (card.id)}
-          <li class="border-t border-hairline py-2">
-            {#if row?.id === card.id}
-              <div role="group" aria-labelledby="row-label" class="py-2">
-                <form
-                  id="row-form"
-                  onsubmit={(event) => {
-                    event.preventDefault();
-                    saveRow();
-                  }}
-                >
-                  <label id="row-label" for="row-text" class={LABEL}>{t('editor.card.text')}</label>
-                  <input
-                    id="row-text"
-                    type="text"
-                    autocomplete="off"
-                    bind:value={row.text}
-                    oninput={() => {
-                      if (row) row.error = null;
-                    }}
-                    onkeydown={(event) => {
-                      if (event.key === 'Escape') closeRow(card.id);
-                    }}
-                    aria-invalid={row.error !== null}
-                    aria-describedby={row.error === null ? undefined : 'row-error'}
-                    class={['field mt-2', ROOM_FOR_ROW]}
-                  />
-                  {#if row.error !== null}
-                    {@render errorLine('row-error', cardErrorText(row.error))}
-                  {/if}
-                </form>
-                <PhotoField
-                  media={row.media}
-                  text={row.text}
-                  {pictures}
-                  idPrefix="row"
-                  onchange={pickFor(row)}
-                  onbusy={holdFor(row)}
-                />
-                <div class="mt-2 flex items-center gap-4">
-                  <button type="submit" form="row-form" disabled={row.busy} class="btn-line clear-of-bar">
-                    {t('editor.card.save')}
-                  </button>
-                  <button type="button" class="btn-quiet clear-of-bar" onclick={() => closeRow(card.id)}>
-                    {t('editor.card.cancel')}
-                  </button>
-                </div>
-              </div>
-            {:else}
-              <div class="flex items-center justify-between gap-4">
-                <span class="flex min-w-0 items-center gap-3">
-                  <!-- No space in between: without a picture it would be left in front of the text. -->
-                  <Thumbnail media={card.media} {pictures} /><span
-                    class="min-w-0 font-display text-xl leading-snug font-medium wrap-anywhere">{card.text}</span
-                  >
-                </span>
-                <span class="flex shrink-0 gap-2">
-                  <button
-                    id="edit-{card.id}"
-                    type="button"
-                    aria-label={t('editor.card.edit.label', { text: card.text })}
-                    class="btn-quiet clear-of-bar"
-                    onclick={() => editRow(card)}
-                  >
-                    {t('editor.card.edit')}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={t('editor.card.remove.label', { text: card.text })}
-                    class="btn-quiet clear-of-bar justify-end"
-                    onclick={() => remove(card)}
-                  >
-                    {t('editor.card.remove')}
-                  </button>
-                </span>
-              </div>
-              <MediaCredit media={card.media} {pictures} />
-              <GifPoster media={card.media} {pictures} />
-            {/if}
-          </li>
+          <CardRow
+            {card}
+            bind:form={row}
+            {pictures}
+            errorText={cardErrorText}
+            {pickFor}
+            {holdFor}
+            onedit={() => editRow(card)}
+            onsave={saveRow}
+            oncancel={() => closeRow(card.id)}
+            onremove={() => remove(card)}
+          />
         {/each}
       </ul>
     {:else if deck.cards.length > 0}
