@@ -23,7 +23,7 @@ import {
   relative,
   type TiltState,
 } from './engine';
-import { landscapeUp, portraitUp, ramp, type TiltKey } from './synthetic';
+import { landscapeUp, portraitUp, ramp, type TiltKey } from './test-support';
 import { THRESHOLDS, TRIGGER_START, type TiltDirection } from './trigger';
 import type { Vec3 } from './vector';
 

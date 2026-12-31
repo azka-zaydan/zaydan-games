@@ -15,7 +15,7 @@
     writesCards: boolean; // players with names write cards of their own
     round: Deck | null; // where the cards written for this session are, while another round can overwrite them
     keptName: string | null; // the deck they were saved as
-    failed: boolean; // the latest change to an own deck was not saved
+    failed: boolean; // a change to an own deck, or the removal of one, is not stored
     onkeep: () => void;
     onagain: (which: 'all' | 'unguessed') => void;
     onnewcards: () => void;

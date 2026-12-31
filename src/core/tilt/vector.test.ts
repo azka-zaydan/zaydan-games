@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { landscapeUp, portraitUp } from './synthetic';
+import { landscapeUp, portraitUp } from './test-support';
 import { GRAVITY_ALPHA, gravitySign, gravityToUp, lowPass, orientationToUp, tiltDegrees, type Vec3 } from './vector';
 
 const close = (actual: Vec3 | null, expected: Vec3) => {

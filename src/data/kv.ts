@@ -1,7 +1,5 @@
 import { attempt, STORES } from './db';
 
-export { DB_NAME, DB_VERSION } from './db';
-
 /** Resolves undefined when the key is missing and when storage fails. Waits for a database that opens late. */
 export function kvGet(key: string): Promise<unknown> {
   return attempt<unknown>((db) => db.get(STORES.kv, key), undefined, { wait: true });

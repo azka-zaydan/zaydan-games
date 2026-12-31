@@ -1,10 +1,9 @@
 import { isGifId } from '../media/gif';
 import { PRESET_FILE } from '../media/refs';
+import { isObject } from '../media/types';
 import { DECK_CARDS_MAX, PRESET_PREFIX } from './edit';
 import type { Card, CardMedia, Deck } from './types';
 import { CARD_TEXT_MAX, DECK_NAME_MAX, isBlank, normalizeText, textLength } from './validate';
-
-type Fields = Record<string, unknown>;
 
 /** A deck as storage gave it back, cleaned; null when it cannot be one. */
 export function sanitizeDeck(value: unknown): Deck | null {
@@ -55,10 +54,6 @@ export function sanitizeMedia(value: unknown): CardMedia | null {
     return { kind, provider, id };
   }
   return null;
-}
-
-function isObject(value: unknown): value is Fields {
-  return typeof value === 'object' && value !== null;
 }
 
 /**

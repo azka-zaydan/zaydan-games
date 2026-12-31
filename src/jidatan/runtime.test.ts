@@ -3,7 +3,7 @@ import type { Deck } from '../core/deck/types';
 import { timerFraction, type SensorAccess } from '../core/play/view';
 import { TAP_DEAF_MS, currentPlayer } from '../core/session/machine';
 import { DEFAULT_SETTINGS, type Settings } from '../core/settings';
-import { landscapeAngles, ramp } from '../core/tilt/synthetic';
+import { landscapeAngles, ramp } from '../core/tilt/test-support';
 import type { RawSample } from '../device/sensors';
 import { createRuntime, type Devices, type Snapshot } from './runtime';
 

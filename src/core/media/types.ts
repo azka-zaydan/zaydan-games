@@ -50,9 +50,9 @@ export function sanitizeCredit(value: unknown): Credit | null {
   const { title, author, license, licenseUrl, source } = value;
   if (typeof title !== 'string' || typeof license !== 'string' || !isCreditUrl(source)) return null;
   const credit: Credit = {
-    title: creditText(title),
-    author: typeof author === 'string' ? creditText(author) : '',
-    license: creditText(license),
+    title: cutText(title, CREDIT_TEXT_MAX),
+    author: cutText(author, CREDIT_TEXT_MAX),
+    license: cutText(license, CREDIT_TEXT_MAX),
     source,
   };
   if (credit.title === '' || credit.license === '') return null;
@@ -68,8 +68,8 @@ export function isPhotoType(value: unknown): value is MediaRecord['type'] {
   return PHOTO_TYPES.some((type) => type === value);
 }
 
-function isSide(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value > 0;
+export function isSide(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
 /** Links from outside are used only over https, never as `javascript:` or the like. */
@@ -77,8 +77,9 @@ function isCreditUrl(value: unknown): value is string {
   return typeof value === 'string' && value.startsWith('https://') && textLength(value) <= CREDIT_URL_MAX;
 }
 
-/** One line of at most `CREDIT_TEXT_MAX` code points; '' when there is nothing to show. */
-function creditText(raw: string): string {
-  const text = [...normalizeText(raw)].slice(0, CREDIT_TEXT_MAX).join('').trimEnd();
+/** One line of at most `max` code points; '' when there is nothing to show. */
+export function cutText(raw: unknown, max: number): string {
+  if (typeof raw !== 'string') return '';
+  const text = [...normalizeText(raw)].slice(0, max).join('').trimEnd();
   return isBlank(text) ? '' : text;
 }

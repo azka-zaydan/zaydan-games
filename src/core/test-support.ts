@@ -1,6 +1,6 @@
 // Helpers shared by tests. No production code imports this file.
 import type { PileCard } from './deck/types';
-import type { TiltKey } from './tilt/synthetic';
+import type { TiltKey } from './tilt/test-support';
 import type { TiltDirection } from './tilt/trigger';
 
 export const card = (key: string, authors: readonly string[] = []): PileCard => ({

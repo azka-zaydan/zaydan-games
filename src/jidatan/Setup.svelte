@@ -15,7 +15,7 @@
 
   interface Props {
     decks: readonly Deck[]; // the player's own and the built-in ones
-    failed: boolean; // the latest change to an own deck was not saved
+    failed: boolean; // a change to an own deck, or the removal of one, is not stored
     picked: string[]; // deck ids
     pickedDecks: number; // how many decks are picked
     pickedCards: number; // and how many cards they hold together

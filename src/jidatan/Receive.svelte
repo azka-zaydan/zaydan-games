@@ -16,7 +16,7 @@
   import { randomId } from '../device/random';
   import { t, type MessageKey } from '../i18n';
   import { askForVersion, isReloading } from '../pwa/update';
-  import { openDeckFile, storeFilePhotos, type OpenedFile, type PickedFile } from './deck-file';
+  import { openDeckFile, storeFilePhotos, type OpenedFile, type PickedFile } from './deck-archive';
   import { after, browserLinks, browserWikiDownloads } from './devices';
   import type { Pictures } from './pictures';
   import { settleGate } from './settle';
@@ -83,7 +83,7 @@
     | { at: 'done'; id: string; name: string; missing: number };
 
   // The browser and the installed app each have a storage of their own.
-  const apart = isIOS() && !isStandalone();
+  const appIsApart = isIOS() && !isStandalone();
 
   let typed = $state('');
   let step = $state.raw<Step>(
@@ -457,9 +457,9 @@
       {/if}
     </div>
     <div class="mt-6 mb-8">
-      {#if apart && looksAt.way === 'file'}
+      {#if appIsApart && looksAt.way === 'file'}
         <p class="note">{t('receive.ios.file')}</p>
-      {:else if apart && progress === null}
+      {:else if appIsApart && progress === null}
         <p class="note">{t('receive.ios')}</p>
         <button type="button" class="btn-line clear-of-bar mt-3" onclick={copyLink}>{t('receive.copy')}</button>
         {#if looksAt.way === 'link' && step.at === 'preview' && step.copy === 'refused'}

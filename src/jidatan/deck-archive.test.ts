@@ -23,7 +23,7 @@ import {
   type ReadDeps,
   type WriteDeps,
   type WrittenFile,
-} from './deck-file';
+} from './deck-archive';
 
 const credit: Credit = {
   title: 'Rendang',

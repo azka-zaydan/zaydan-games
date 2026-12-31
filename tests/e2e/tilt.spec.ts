@@ -1,5 +1,5 @@
 import { type CDPSession, type Page, expect } from '@playwright/test';
-import { landscapeAngles } from '../../src/core/tilt/synthetic';
+import { landscapeAngles } from '../../src/core/tilt/test-support';
 import { centreOf, expectPhase, expectTotals, pickAndStart, readCard, test as base } from './play-support';
 
 // These run in real time: a countdown takes 3 seconds and starts after the pose is held for 0.6.

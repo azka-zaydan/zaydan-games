@@ -19,6 +19,7 @@ import {
   zipHeaders,
   type ZipEntry,
 } from '../core/share/zip';
+import { strictText } from './strict-text';
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
@@ -206,13 +207,4 @@ function contentOf(written: Uint8Array, entry: ZipEntry): Uint8Array | null {
   if (!matchesLocalHeader(written.subarray(0, start), entry)) return null;
   const content = written.subarray(start);
   return content.length === entry.size && crc32(content) === entry.crc ? content : null;
-}
-
-/** null when the bytes are not UTF-8. A byte order mark stays in the text, for the manifest's own check to refuse. */
-function strictText(bytes: Uint8Array): string | null {
-  try {
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
-  } catch {
-    return null;
-  }
 }

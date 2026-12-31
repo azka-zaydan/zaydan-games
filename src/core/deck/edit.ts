@@ -1,4 +1,4 @@
-import { isStored } from '../media/refs';
+import { isStored, mediaKey } from '../media/refs';
 import type { Card, CardMedia, Deck, PlayStyle } from './types';
 import { DECK_NAME_MAX, checkCardText, checkDeckName, isBlank, normalizeText, textKey, textLength } from './validate';
 
@@ -52,7 +52,7 @@ export function changeCard(deck: Deck, cardId: string, text: string, now: number
 /** Puts `media` on the card, or takes its picture off with null. The same deck when nothing changes. */
 export function setCardMedia(deck: Deck, cardId: string, media: CardMedia | null, now: number): Deck {
   const card = deck.cards.find((c) => c.id === cardId);
-  if (!card || mediaKey(card.media) === mediaKey(media ?? undefined)) return deck;
+  if (!card || isSameMedia(card.media ?? null, media)) return deck;
   const { media: _, ...bare } = card;
   const changed: Card = media ? { ...bare, media } : bare;
   return { ...deck, cards: deck.cards.map((c) => (c === card ? changed : c)), updatedAt: now };
@@ -109,18 +109,9 @@ function fit(name: string, suffix: string): string {
   return `${base}…${suffix}`;
 }
 
-/** Equal for two media that show the same picture. */
-function mediaKey(media: CardMedia | undefined): string {
-  if (!media) return '';
-  switch (media.kind) {
-    case 'photo':
-    case 'wiki':
-      return `${media.kind}:${media.mediaId}`;
-    case 'preset':
-      return `${media.kind}:${media.file}`;
-    case 'gif':
-      return `${media.kind}:${media.provider}:${media.id}`;
-  }
+function isSameMedia(a: CardMedia | null, b: CardMedia | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.kind === b.kind && mediaKey(a) === mediaKey(b);
 }
 
 /** The same text by the same author; two authors may each write it. */

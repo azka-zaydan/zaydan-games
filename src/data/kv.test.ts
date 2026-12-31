@@ -3,6 +3,7 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DB_NAME, DB_VERSION } from './db';
 
 let kv: typeof import('./kv');
 
@@ -94,7 +95,7 @@ describe('kv', () => {
     await kv.kvSet('a', 1);
     const blocked = vi.fn();
     const newer = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(kv.DB_NAME, kv.DB_VERSION + 1);
+      const request = indexedDB.open(DB_NAME, DB_VERSION + 1);
       request.onblocked = blocked;
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);

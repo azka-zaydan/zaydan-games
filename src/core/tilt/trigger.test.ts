@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { directions, keys } from '../test-support';
-import { ramp, type TiltKey } from './synthetic';
+import { ramp, type TiltKey } from './test-support';
 import {
   HOLD_MS,
   LOCK_MS,

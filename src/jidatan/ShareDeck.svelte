@@ -17,7 +17,7 @@
     type FileWay,
   } from '../device/hand-out';
   import { t } from '../i18n';
-  import { writeDeckFile, type WrittenFile } from './deck-file';
+  import { writeDeckFile, type WrittenFile } from './deck-archive';
   import { browserLinks } from './devices';
   import { sizeName } from './names';
   import type { MediaStore } from './pictures';

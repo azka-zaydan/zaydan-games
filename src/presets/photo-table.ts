@@ -4,7 +4,7 @@ import { PRESET_PREFIX } from '../core/deck/edit';
 import type { Card, Deck } from '../core/deck/types';
 import { textKey } from '../core/deck/validate';
 import { PRESET_FILE } from '../core/media/refs';
-import { isObject, sanitizeCredit, type Credit } from '../core/media/types';
+import { isObject, isSide, sanitizeCredit, type Credit } from '../core/media/types';
 
 export interface PhotoEntry {
   deck: string; // the slug
@@ -35,10 +35,6 @@ function readEntry(value: unknown): PhotoEntry | null {
   if (typeof sha1 !== 'string' || !/^[0-9a-f]{8}$/.test(sha1) || !isSide(width) || !isSide(height)) return null;
   const credit = sanitizeCredit(value.credit);
   return credit && { deck, card, width, height, sha1, credit };
-}
-
-function isSide(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value > 0;
 }
 
 /** The part of a picture's file name that stands for its card. */

@@ -1,4 +1,5 @@
 import type { CardMedia, Deck } from '../deck/types';
+import { gifKey } from './gif';
 
 /** One folder and one webp file, so a stored name can never point anywhere else. */
 export const PRESET_FILE = /^[a-z0-9-]+\/[a-z0-9-]+\.webp$/;
@@ -6,6 +7,12 @@ export const PRESET_FILE = /^[a-z0-9-]+\/[a-z0-9-]+\.webp$/;
 /** Whether the picture itself is kept in storage, under `mediaId`. */
 export function isStored(media: CardMedia): media is { kind: 'photo' | 'wiki'; mediaId: string } {
   return media.kind === 'photo' || media.kind === 'wiki';
+}
+
+/** The same for two media exactly when they show the same picture. */
+export function mediaKey(media: CardMedia): string {
+  if (isStored(media)) return `stored:${media.mediaId}`;
+  return media.kind === 'preset' ? `preset:${media.file}` : gifKey(media);
 }
 
 /** The ids of stored pictures the deck's cards point at, each once. */

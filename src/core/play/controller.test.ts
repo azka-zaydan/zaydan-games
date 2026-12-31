@@ -3,7 +3,7 @@ import { KILAS_MS, TAP_DEAF_MS, currentPlayer, type Cue, type Phase } from '../s
 import { scoreboard } from '../session/results';
 import { DEFAULT_SETTINGS } from '../settings';
 import { card, keys } from '../test-support';
-import { landscapeUp, ramp, type TiltKey } from '../tilt/synthetic';
+import { landscapeUp, ramp, type TiltKey } from '../tilt/test-support';
 import { LOCK_MS, THRESHOLDS } from '../tilt/trigger';
 import { gravityToUp, type Vec3 } from '../tilt/vector';
 import {

@@ -1,3 +1,4 @@
+import { isObject } from './media/types';
 import type { Sensitivity } from './tilt/trigger';
 
 export type SecondsPerCard = 30 | 60 | 90 | 120 | null; // null: no timer
@@ -65,8 +66,7 @@ function take<K extends keyof Settings>(settings: Settings, key: K, value: unkno
 
 export function sanitizeSettings(value: unknown): Settings {
   const settings: Settings = { ...DEFAULT_SETTINGS };
-  if (typeof value !== 'object' || value === null) return settings;
-  const stored = value as Record<string, unknown>;
-  for (const key of Object.keys(ALLOWED) as (keyof Settings)[]) take(settings, key, stored[key]);
+  if (!isObject(value)) return settings;
+  for (const key of Object.keys(ALLOWED) as (keyof Settings)[]) take(settings, key, value[key]);
   return settings;
 }

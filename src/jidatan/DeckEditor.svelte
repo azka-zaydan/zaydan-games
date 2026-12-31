@@ -29,7 +29,7 @@
   interface Props {
     opened: Deck; // the deck as it is when the editor opens
     fresh: boolean; // it was just made, and is not kept before it has a card
-    failed: boolean; // the latest save did not work
+    failed: boolean; // a change to an own deck, not always this one, is not stored
     pictures: Pictures;
     loadMedia: MediaStore['load']; // a stored picture itself, for handing the deck out
     onsave: (deck: Deck) => Promise<boolean>;
@@ -56,7 +56,7 @@
   let deleting = $state(false);
   let sharing = $state(false);
 
-  const newestFirst = $derived([...deck.cards].reverse());
+  const cardsNewestFirst = $derived([...deck.cards].reverse());
   // Whose GIFs are among the cards.
   const providers = $derived(
     GIF_PROVIDERS.filter((provider) =>
@@ -264,8 +264,8 @@
   function remove(card: Card): void {
     if (!question.settled()) return;
     removing = null;
-    const at = newestFirst.indexOf(card);
-    const neighbour = newestFirst[at + 1] ?? newestFirst[at - 1];
+    const at = cardsNewestFirst.indexOf(card);
+    const neighbour = cardsNewestFirst[at + 1] ?? cardsNewestFirst[at - 1];
     change(removeCard(deck, card.id, Date.now()));
     if (neighbour) {
       // The neighbour being changed has its field in the place of its button.
@@ -461,7 +461,7 @@
         </div>
       {/if}
       <ul role="list" class="mt-2">
-        {#each newestFirst as card (card.id)}
+        {#each cardsNewestFirst as card (card.id)}
           <CardRow
             {card}
             bind:form={row}

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { type BrowserContext, type Locator, type Page, type Request, type Route, expect } from '@playwright/test';
-import { landscapeAngles } from '../../src/core/tilt/synthetic';
+import { landscapeAngles } from '../../src/core/tilt/test-support';
 import { DB_NAME, STORES } from '../../src/data/db';
 import giphyByIds from './fixtures/giphy-by-ids.json' with { type: 'json' };
 import giphySearch from './fixtures/giphy-search.json' with { type: 'json' };

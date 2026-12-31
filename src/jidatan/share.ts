@@ -13,6 +13,7 @@ import {
   unpackLink,
 } from '../core/share/link';
 import { commonsFile, decodeShared, encodeShared, shareDeck, type SharedDeck } from '../core/share/shared';
+import { strictText } from './strict-text';
 
 export interface LinkDeps {
   deflate(bytes: Uint8Array): Promise<Uint8Array>;
@@ -57,8 +58,8 @@ async function unpackShared(data: string, deps: LinkDeps): Promise<SharedDeck | 
   if (!parts) return null;
   const json = await deps.inflate(parts.deflated, SHARED_JSON_MAX);
   if (!json || crc32(json) !== parts.crc) return null;
-  // Throws on what is not UTF-8, and keeps a byte order mark, which `decodeShared` then refuses.
-  return decodeShared(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(json));
+  const text = strictText(json);
+  return text === null ? null : decodeShared(text);
 }
 
 /** The Commons files of the deck's Wikipedia pictures, by media id. One whose credit does not name its file is not in it. */

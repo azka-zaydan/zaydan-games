@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { landscapeAngles, landscapeUp } from './synthetic';
+import { landscapeAngles, landscapeUp } from './test-support';
 import { orientationToUp } from './vector';
 
 it('gives device angles that read back as the landscape pose', () => {

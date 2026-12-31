@@ -1,6 +1,6 @@
 import type { CardMedia, GifProvider } from '../deck/types';
 import { GIF_PROVIDERS, type Clip } from '../media/gif';
-import { isStored } from '../media/refs';
+import { mediaKey } from '../media/refs';
 import { nextTurn } from '../session/deal';
 import { HITUNG_MS, JEDA_UPRIGHT_MS, newCardMs, turnBudgetMs, type SessionState } from '../session/machine';
 import type { TiltMeans } from '../settings';
@@ -52,7 +52,7 @@ export function shownMedia(session: SessionState): CardMedia[] {
   if (session.phase.name === 'rekap') media.push(session.current?.media);
   for (const one of media) {
     if (!one) continue;
-    const key = pictureKey(one);
+    const key = mediaKey(one);
     if (!shown.has(key)) shown.set(key, one);
   }
   return [...shown.values()];
@@ -100,12 +100,6 @@ export function answerLine(hasMore: boolean, mouseOnly: boolean, next: string | 
   const line = mouseOnly ? 'play.jawaban.click' : 'play.jawaban.tap';
   if (!hasMore) return `${line}.last`;
   return next === null ? line : `${line}.named`;
-}
-
-/** The same for two cards exactly when they show the same picture. */
-function pictureKey(media: CardMedia): string {
-  if (isStored(media)) return `stored:${media.mediaId}`;
-  return media.kind === 'preset' ? `preset:${media.file}` : `${media.provider}:${media.id}`;
 }
 
 function isPending(access: SensorAccess, sensorLive: boolean, sinceStartMs: number): boolean {

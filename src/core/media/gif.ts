@@ -1,8 +1,8 @@
 // GIFs from KLIPY and GIPHY: what an ID of theirs looks like, which requests to make, and what of the replies can
 // be used. Everything in a reply was written by strangers, so each value is checked before it goes any further.
 import type { GifProvider } from '../deck/types';
-import { isBlank, normalizeText } from '../deck/validate';
-import { isObject } from './types';
+import { normalizeText } from '../deck/validate';
+import { cutText, isObject, isSide } from './types';
 
 export const GIF_PROVIDERS: readonly GifProvider[] = ['klipy', 'giphy']; // the order of the tabs
 export const GIF_PAGE = 12; // results asked for at a time
@@ -241,20 +241,9 @@ function firstUrl(provider: GifProvider, ...urls: unknown[]): string | undefined
   return urls.find((url) => isGifMediaUrl(provider, url));
 }
 
-function isSide(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
-}
-
 /** GIPHY writes its sizes as strings. */
 function sizeOfDigits(value: unknown): number | null {
   return typeof value === 'string' && /^[0-9]+$/.test(value) ? Number(value) : null;
-}
-
-/** One line of at most `max` code points; '' when there is nothing to show. */
-function cutText(raw: unknown, max: number): string {
-  if (typeof raw !== 'string') return '';
-  const text = [...normalizeText(raw)].slice(0, max).join('').trimEnd();
-  return isBlank(text) ? '' : text;
 }
 
 function objectOf(value: unknown): Record<string, unknown> {
