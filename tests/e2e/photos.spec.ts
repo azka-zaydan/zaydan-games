@@ -25,6 +25,7 @@ import {
   openSetup,
   passCountdown,
   passCover,
+  reloadStored,
   removeCard,
   stage,
   tapReady,
@@ -139,7 +140,7 @@ async function expectNoneStored(page: Page) {
 }
 
 async function reload(page: Page) {
-  await page.reload();
+  await reloadStored(page);
   await expect(button(page, 'bikin deck')).toBeVisible();
 }
 

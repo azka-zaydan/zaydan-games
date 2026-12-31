@@ -17,6 +17,21 @@ function reportViolations() {
   );
 }
 
+/** Counts the transactions of the page that write and have not ended. */
+function countWrites() {
+  let open = 0;
+  Reflect.set(window, 'openWrites', () => open);
+  const { transaction } = IDBDatabase.prototype;
+  IDBDatabase.prototype.transaction = function (...args) {
+    const made = transaction.apply(this, args);
+    if (made.mode === 'readwrite') {
+      open += 1;
+      for (const end of ['complete', 'abort']) made.addEventListener(end, () => (open -= 1));
+    }
+    return made;
+  };
+}
+
 const LATE_MS = 1000; // how long a page that answers nothing is waited for
 
 /** Gives each open page one more turn, so that what it has already noticed is reported. */
@@ -47,7 +62,7 @@ const withoutPaths = (text: string) =>
 
 // No test reaches a GIF provider or a wiki: a request to one that no route of the test answers is stopped here, and
 // fails it. So does anything that the policy of a page refuses.
-export const guarded = base.extend<{ strays: string[]; violations: string[] }>({
+export const guarded = base.extend<{ strays: string[]; violations: string[]; countedWrites: void }>({
   strays: [
     async ({ browser }, use) => {
       const strays: string[] = []; // the origins asked, without the path, which can hold a key
@@ -86,6 +101,14 @@ export const guarded = base.extend<{ strays: string[]; violations: string[] }>({
       await Promise.all([...new Set([own, ...browser.contexts()])].map(lateEvents));
       browser.off('context', onContext);
       expect(violations).toEqual([]);
+    },
+    { auto: true },
+  ],
+  // For `writesDone`.
+  countedWrites: [
+    async ({ context }, use) => {
+      await context.addInitScript(countWrites);
+      await use();
     },
     { auto: true },
   ],
@@ -315,6 +338,34 @@ export function stored(page: Page, key: string): Promise<unknown> {
       }),
     key,
   );
+}
+
+/**
+ * Waits until the page has nothing left to write. What is on the screen does not tell: a change shows at once, and is
+ * written behind it. The game begins a write that waits for another one as soon as that has ended, before the page can
+ * be asked anything, so there is no moment between the two without a write.
+ */
+export async function writesDone(page: Page) {
+  // The game's first writes wait for its database to open. This request gets its answer after that one.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const opening = indexedDB.open('zaydan-games');
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          opening.result.close();
+          resolve();
+        };
+      }),
+  );
+  // Longer than for what is on the screen: a slow machine can have several in line.
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, 'openWrites')()), { timeout: 15_000 }).toBe(0);
+}
+
+/** Loads the page again once all it has to write is stored. A reload before that loses the rest. */
+export async function reloadStored(page: Page) {
+  await writesDone(page);
+  await page.reload();
 }
 
 // Another page holds a store with a transaction that it keeps busy, so everything else on it waits for the release.

@@ -23,6 +23,7 @@ import {
   openSetup,
   passCountdown,
   passCover,
+  reloadStored,
   settle,
   stage,
   stored,
@@ -221,7 +222,7 @@ async function makeCard(page: Page) {
 
 // A new visit, on which nothing found before is remembered. The cards are still closed.
 async function openAgain(page: Page) {
-  await page.reload();
+  await reloadStored(page);
   await button(page, `ubah ${TODAY}`).click();
   await expect(button(page, 'intip')).toBeEnabled();
 }
@@ -342,7 +343,7 @@ test('a picked GIF is stored as its number and nothing else', async ({ page, kli
 
   await button(page, 'selesai').click();
   await expect(button(page, `ubah ${TODAY}`)).toBeVisible();
-  await page.reload();
+  await reloadStored(page);
   await expect(button(page, `ubah ${TODAY}`)).toBeVisible();
   expect(await readAll(page, STORES.decks)).toEqual([
     expect.objectContaining({ cards: [{ id: expect.any(String), text: 'kucing', media: FIRST }] }),

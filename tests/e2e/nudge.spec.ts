@@ -1,5 +1,5 @@
 import { type Page, expect } from '@playwright/test';
-import { FRAMES, SETTLE, button, centreOf, goOn, holdStore, newCard, openSetup, settle, stored, test } from './play-support';
+import { FRAMES, SETTLE, button, centreOf, goOn, holdStore, newCard, openSetup, reloadStored, settle, stored, test } from './play-support';
 
 const OTHER = 'deck disimpen di perangkat ini. browser bisa ngapus data situs kalo penyimpanan lagi sempit. kalo dipasang, lebih awet.';
 const IOS =
@@ -40,7 +40,7 @@ test('the first bikin deck in a tab explains installing, once', async ({ page })
   await button(page, 'bikin deck').click();
   await expectEditor(page);
 
-  await page.reload();
+  await reloadStored(page);
   await button(page, 'bikin deck').click();
   await expectEditor(page);
 });

@@ -26,6 +26,7 @@ import {
   passCover,
   playerField,
   refuseDeckSaves,
+  reloadStored,
   settle,
   stage,
   startNamedSession,
@@ -34,6 +35,7 @@ import {
   tapReady,
   test,
   timerShare,
+  writesDone,
 } from './play-support';
 
 const NAMES = ['Ani', 'Budi', 'Citra'];
@@ -617,7 +619,7 @@ test.describe('secret cards', () => {
     await expectClosed(page, [...ANI, ...BUDI]);
 
     // It is an own deck like any other, also after a reload.
-    await page.reload();
+    await reloadStored(page);
     await expect(ownRows(page)).toContainText(WRITTEN);
   });
 
@@ -751,7 +753,7 @@ test.describe('secret cards', () => {
     await button(page, 'batal').click();
     await goOn(page, 'balik');
     await expect(page.getByText('belom ada. bikin sendiri, isinya terserah lu.')).toBeVisible();
-    await page.reload();
+    await reloadStored(page);
     await expect(page.getByText('belom ada. bikin sendiri, isinya terserah lu.')).toBeVisible();
   });
 
@@ -854,7 +856,7 @@ test.describe('secret cards', () => {
     await goOn(page, 'balik');
     await expect(ownRows(page)).toHaveCount(1);
     await expect(ownRow(page, WRITTEN)).toContainText('9 kartu');
-    await page.reload();
+    await reloadStored(page);
     await expect(ownRows(page)).toHaveCount(1);
     await expect(ownRow(page, WRITTEN)).toContainText('9 kartu');
   });
@@ -920,7 +922,7 @@ test.describe('secret cards', () => {
     await goOn(page, 'balik');
     await expect(ownRows(page)).toHaveCount(1);
     await expect(ownRow(page, WRITTEN)).toContainText('6 kartu');
-    await page.reload();
+    await reloadStored(page);
     await expect(ownRows(page)).toHaveCount(1);
     await expect(ownRow(page, WRITTEN)).toContainText('6 kartu');
   });
@@ -960,7 +962,7 @@ test.describe('secret cards', () => {
     await expect(page.getByRole('alert')).toHaveText('perubahan terakhir gagal kesimpen di perangkat ini.');
     await expect(ownRows(page)).toHaveCount(1);
     await expect(ownRow(page, WRITTEN)).toContainText('6 kartu');
-    await page.reload();
+    await reloadStored(page);
     await expect(ownRows(page)).toHaveCount(1);
     await expect(ownRow(page, WRITTEN)).toContainText('6 kartu');
   });
@@ -971,12 +973,13 @@ test.describe('secret cards', () => {
     await deckBox(page, /^permainan terakhir/).check();
     await writeSecondRound(page);
     await expect(heading(page)).toHaveText('semua udah nulis');
+    await writesDone(page); // called off before the round is kept, both would stay
     await button(page, 'batal').click();
     await goOn(page, 'balik');
     await expect(ownRows(page)).toHaveCount(1);
     await expect(ownRow(page, KEPT)).toContainText('6 kartu');
     await expect(deckBox(page, new RegExp(`^${KEPT}`))).toBeChecked();
-    await page.reload();
+    await reloadStored(page);
     await expect(ownRows(page)).toHaveCount(1);
     await expect(ownRow(page, KEPT)).toContainText('6 kartu');
   });
@@ -992,7 +995,7 @@ test.describe('secret cards', () => {
     // The new cards are in a deck that nothing overwrites, so the recap offers nothing to keep.
     await expect(page.getByText(NOTE, { exact: true })).toHaveCount(0);
     await expect(button(page, 'simpen jadi deck')).toHaveCount(0);
-    await page.reload();
+    await reloadStored(page);
     await expect(ownRows(page)).toHaveCount(2);
     await expect(ownRows(page).filter({ hasText: '6 kartu' })).toContainText(WRITTEN);
     await expect(ownRows(page).filter({ hasText: '6 kartu' }).getByRole('button')).toHaveText('simpen');

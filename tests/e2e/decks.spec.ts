@@ -24,6 +24,7 @@ import {
   passCountdown,
   pasteText,
   refuseDeckSaves,
+  reloadStored,
   removeCard,
   settle,
   slowDeckSaves,
@@ -71,7 +72,7 @@ async function seedDeck(page: Page, deck: Deck) {
 
 // The page as it starts, with its own decks and picks read from storage.
 async function reload(page: Page) {
-  await page.reload();
+  await reloadStored(page);
   await expect(button(page, 'bikin deck')).toBeVisible();
 }
 
@@ -724,6 +725,29 @@ test('a deck is only said to be kept when no save of it is under way', async ({ 
   await expect(saved).toBeVisible();
   await reload(page);
   await expect(ownRows(page)).toContainText('3 kartu');
+});
+
+test('a reload waits for the saves that are still in line', async ({ page, context }) => {
+  await openSetup(page);
+  await openNewDeck(page);
+  const release = await holdStore(context, STORES.decks);
+  await newCard(page).fill('satu');
+  await newCard(page).press('Enter');
+  await newCard(page).fill('dua');
+  await button(page, 'selesai').click();
+  await expect(ownRows(page)).toContainText('2 kartu');
+  await expect(deckBox(page, TODAY)).toBeChecked();
+
+  // Both are on the screen, and neither is stored.
+  let left = false;
+  page.once('framenavigated', () => (left = true));
+  const reloading = reload(page);
+  await page.waitForTimeout(300);
+  expect(left).toBe(false);
+  await release();
+  await reloading;
+  await expect(ownRows(page)).toContainText('2 kartu');
+  await expect(deckBox(page, TODAY)).toBeChecked();
 });
 
 test('a name and style chosen before the first card are kept with it', async ({ page }) => {
