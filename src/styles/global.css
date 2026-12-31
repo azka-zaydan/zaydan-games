@@ -69,7 +69,7 @@ html.in-play {
 
 /* A button that looks like `link-quiet`, wide enough to tap when its word is short. */
 @utility btn-quiet {
-  @apply link-quiet min-w-11 cursor-pointer text-left disabled:cursor-default disabled:text-muted disabled:no-underline;
+  @apply link-quiet min-w-11 shrink-0 cursor-pointer text-left disabled:cursor-default disabled:text-muted disabled:no-underline;
 }
 
 @utility field {
