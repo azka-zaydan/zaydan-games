@@ -314,6 +314,7 @@ test.describe('a heading that gets the focus from a key', () => {
   test('has no ring on the players and the recap', async ({ page }) => {
     await openSetup(page);
     await openPlayers(page);
+    await page.clock.runFor(SETTLE);
     await button(page, 'balik').press('Enter');
     await expect(title(page)).toHaveText('Jidatan');
     await page.clock.runFor(SETTLE);

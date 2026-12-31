@@ -591,7 +591,7 @@ test('a round that is kept after all does not hold the new version up when the w
   await goOn(page, 'lanjut');
   await writeRound(page);
   await button(page, 'batal').click();
-  await button(page, 'balik').click();
+  await goOn(page, 'balik');
   await expectUpdated(page);
   await expect(page.getByRole('button', { name: /^ubah main / })).toBeVisible();
 });

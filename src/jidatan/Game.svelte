@@ -575,7 +575,7 @@
     onwrite={onceSettled(() => {
       entering = true;
     })}
-    onback={leaveNames}
+    onback={onceSettled(leaveNames)}
   />
 {:else if screen === 'receive'}
   <Receive
