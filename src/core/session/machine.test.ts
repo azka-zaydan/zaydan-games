@@ -97,6 +97,45 @@ it('ignores a tap for 400 ms after the ready screen came up, and takes one from 
   expect(step(fresh, lanjut(1399))).toEqual({ state: fresh, effects: [] });
   expect(after(fresh, lanjut(1399), lanjut(1400)).phase).toEqual({ name: 'hitung', endsAt: 4400 });
 });
+it('ignores udahan for 400 ms after the ready screen came up, and takes it from then on', () => {
+  const fresh = createSession([a, b], base, 1000);
+  expect(step(fresh, udahan(1000))).toEqual({ state: fresh, effects: [] });
+  expect(step(fresh, udahan(1399))).toEqual({ state: fresh, effects: [] });
+  expect(after(fresh, udahan(1400)).phase).toEqual({ name: 'rekap' });
+  const next = after(inJawaban(), lanjut(9000), udahan(9399));
+  expect(next.phase).toEqual({ name: 'siap', since: 9000 });
+  expect(after(next, udahan(9400)).phase).toEqual({ name: 'rekap' });
+});
+it('ignores an answer by hand for 400 ms on a card that a tap uncovered, and never one by tilt', () => {
+  const shown = after(inJeda(), lanjut(6000));
+  for (const answer of [benar, lewat]) {
+    for (const source of ['button', 'key'] as const) {
+      expect(step(shown, answer(source, 6000))).toEqual({ state: shown, effects: [] });
+      expect(step(shown, answer(source, 6399))).toEqual({ state: shown, effects: [] });
+      expect(after(shown, answer(source, 6400)).phase.name).toBe('kilas');
+    }
+    expect(after(shown, answer('tilt', 6000)).phase.name).toBe('kilas');
+  }
+  expect(after(shown, udahan(6000)).phase.name).toBe('rekap');
+});
+it('takes an answer by hand at once on a card that came up in any other way', () => {
+  const passed = after(inKartu([a, b]), lewat('button', 5000), tick(5800));
+  const posed = after(inKartu([a, b], base, ON), benar('button', 5000), tick(5800));
+  const flashed = after(inKartu([a, b], { ...base, jeda: false }), lewat('button', 5000));
+  const cards: [string, SessionState, shownAt: number][] = [
+    ['the countdown', inKartu([a, b]), 3000],
+    ['a cover that ran out', after(passed, tick(8800)), 8800],
+    ['a cover that the pose ended', after(posed, tick(6400)), 6400],
+    ['a flash without a cover', after(flashed, tick(5800)), 5800],
+    ['a paused card', after(inJeda(), lanjut(6000), hidden(6100), lanjut(7000), tick(10000)), 10000],
+  ];
+  for (const [how, state, shownAt] of cards) {
+    expect(state.phase, how).toMatchObject({ name: 'kartu', since: shownAt });
+    for (const source of ['button', 'key'] as const) {
+      expect(after(state, benar(source, shownAt)).phase.name, how).toBe('kilas');
+    }
+  }
+});
 it('ignores the second tap of a double tap on the answer', () => {
   const next = after(inJawaban(), lanjut(9000), lanjut(9150));
   expect(next.phase).toEqual({ name: 'siap', since: 9000 });
@@ -334,7 +373,7 @@ it('trusts a lost sensor over the neutral reading that came with it', () => {
 });
 it('shows the card at once on a tap during jeda', () => {
   const state = after(inJeda(), lanjut(6000));
-  expect(state.phase).toEqual({ name: 'kartu', since: 6000, endsAt: 66000 });
+  expect(state.phase).toEqual({ name: 'kartu', since: 6000, endsAt: 66000, uncovered: true });
   expect(state.current).toEqual(b);
 });
 it('goes on to the next card by itself after benar by tilt, and asks for a new neutral', () => {
@@ -970,7 +1009,7 @@ it('turn time: stands still while the page is hidden', () => {
 it('named: the clock keeps running after lewat', () => {
   const next = after(inKartu([x, y, z], named), lewat('button', 23000), tick(23800), lanjut(24000));
   expect(currentPlayer(next)).toBe('Budi');
-  expect(next.phase).toEqual({ name: 'kartu', since: 24000, endsAt: 64000 });
+  expect(next.phase).toEqual({ name: 'kartu', since: 24000, endsAt: 64000, uncovered: true });
   const flash = after(next, tick(64000));
   expect(flash.phase).toMatchObject({ name: 'kilas', outcome: 'waktu-abis' });
   const answer = after(flash, tick(64800));
@@ -996,7 +1035,7 @@ it('named: lewat never ends the turn without a card timer', () => {
   expect(jeda.phase.name).toBe('jeda');
   const next = after(jeda, lanjut(601000));
   expect(currentPlayer(next)).toBe('Budi');
-  expect(next.phase).toEqual({ name: 'kartu', since: 601000, endsAt: null });
+  expect(next.phase).toEqual({ name: 'kartu', since: 601000, endsAt: null, uncovered: true });
 });
 it('lists passed, timed-out, in-play and undealt cards as unguessed', () => {
   const pile = [a, b, card('c'), card('d')];

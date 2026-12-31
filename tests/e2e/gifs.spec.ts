@@ -1732,7 +1732,7 @@ test.describe('during a round', () => {
 
     await goOn(page, 'main lagi');
     await expectIdle('siap');
-    await button(page, 'udahan').click();
+    await goOn(page, 'udahan');
     await goOn(page, 'balik');
     await goOn(page, 'mulai');
     await expectIdle('siap');

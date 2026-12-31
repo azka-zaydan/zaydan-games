@@ -2,8 +2,10 @@ import { type Locator, type Page, expect } from '@playwright/test';
 import sharp from 'sharp';
 import {
   CREDITED,
+  FRAMES,
   JEDA,
   KILAS,
+  SETTLE,
   addPhotoCard,
   addPlayers,
   boxOf,
@@ -22,6 +24,7 @@ import {
   openPlayers,
   openSetup,
   passCountdown,
+  settle,
   stage,
   startNamedSession,
   startSession,
@@ -31,6 +34,8 @@ import {
 } from './play-support';
 
 const ROUNDING = 0.5; // px
+
+type Box = Awaited<ReturnType<typeof boxOf>>;
 
 async function expectInViewport(page: Page, ...targets: Locator[]) {
   const viewport = page.viewportSize();
@@ -553,6 +558,64 @@ test.describe('portrait', () => {
     await expect(stage(page)).toHaveAttribute('data-rotation', 'left-up');
     await expectTopOfCardAt(page, 'left');
     await expectInViewport(page, card(page), ...answerButtons(page));
+  });
+
+  /** The middle of what two controls have in common, each measured on its own screen. */
+  function overlapOf(a: Box, b: Box): [x: number, y: number] {
+    const [left, right] = [Math.max(a.x, b.x), Math.min(a.x + a.width, b.x + b.width)];
+    const [top, bottom] = [Math.max(a.y, b.y), Math.min(a.y + a.height, b.y + b.height)];
+    expect(right).toBeGreaterThan(left);
+    expect(bottom).toBeGreaterThan(top);
+    return [(left + right) / 2, (top + bottom) / 2];
+  }
+
+  // Starts a round with a double tap, and once more just before the ready screen listens.
+  async function doubleTap(page: Page, place: [x: number, y: number], rotation: string) {
+    await settle(page);
+    await page.touchscreen.tap(...place);
+    await expectPhase(page, 'siap');
+    await page.touchscreen.tap(...place);
+    await page.clock.runFor(FRAMES);
+    await expectPhase(page, 'siap');
+    await expect(stage(page)).toHaveAttribute('data-rotation', rotation);
+    await page.clock.runFor(SETTLE - FRAMES - 1);
+    await page.touchscreen.tap(...place);
+    await page.clock.runFor(1);
+    await expectPhase(page, 'siap');
+    await expect(stage(page)).toHaveAttribute('data-rotation', rotation);
+  }
+
+  test('a double tap on mulai or main lagi does not end the round', async ({ page }) => {
+    await startSession(page);
+    const end = await boxOf(button(page, 'udahan'));
+    await button(page, 'udahan').click();
+    for (const name of ['main lagi', 'mulai']) {
+      const place = overlapOf(await boxOf(button(page, name)), end);
+      await doubleTap(page, place, 'right-up');
+      // From here on the same place ends it.
+      await page.touchscreen.tap(...place);
+      await expectTotals(page, 0, 0, 0);
+      if (name === 'main lagi') await goOn(page, 'balik');
+    }
+  });
+
+  test('a double tap on mulai or main lagi does not turn the stage over', async ({ page }) => {
+    await startSession(page);
+    await button(page, 'balik layar').click();
+    await expect(stage(page)).toHaveAttribute('data-rotation', 'left-up');
+    const turn = await boxOf(button(page, 'balik layar'));
+    await button(page, 'udahan').click();
+    for (const name of ['main lagi', 'mulai']) {
+      const place = overlapOf(await boxOf(button(page, name)), turn);
+      await doubleTap(page, place, 'left-up');
+      // From here on the same place turns it.
+      await page.touchscreen.tap(...place);
+      await expect(stage(page)).toHaveAttribute('data-rotation', 'right-up');
+      await button(page, 'balik layar').click();
+      await expect(stage(page)).toHaveAttribute('data-rotation', 'left-up');
+      await button(page, 'udahan').click();
+      if (name === 'main lagi') await goOn(page, 'balik');
+    }
   });
 
   test('main lagi keeps the stage the way it was turned', async ({ page }) => {

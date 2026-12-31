@@ -427,6 +427,29 @@ test('a double tap on selesai does not start a session', async ({ page }) => {
   await expectPhase(page, 'siap');
 });
 
+test('a double tap on balik in the editor does not go past the setup', async ({ page }) => {
+  await openSetup(page);
+  await openNewDeck(page);
+  const place = await centreOf(button(page, 'balik'));
+  await page.mouse.click(...place);
+  await expect(page.getByRole('heading', { level: 1, name: 'Jidatan' })).toBeFocused();
+  // The second tap lands on what is there now.
+  const box = await boxOf(page.getByRole('link', { name: 'game lain', exact: true }));
+  expect(place[0]).toBeGreaterThan(box.x);
+  expect(place[0]).toBeLessThan(box.x + box.width);
+  expect(place[1]).toBeGreaterThan(box.y);
+  expect(place[1]).toBeLessThan(box.y + box.height);
+  await page.mouse.click(...place);
+  await page.clock.runFor(SETTLE - 1);
+  await page.mouse.click(...place);
+  await page.clock.runFor(1);
+  await expect(button(page, 'bikin deck')).toBeVisible();
+  await expect(page).toHaveURL('/jidatan/');
+
+  await page.mouse.click(...place);
+  await expect(page).toHaveURL('/');
+});
+
 test('a name and style chosen before the first card are kept with it', async ({ page }) => {
   await openSetup(page);
   await openNewDeck(page);

@@ -104,6 +104,7 @@ test.describe('a heading that gets the focus from a key', () => {
     await expect(playerField(page)).toBeFocused();
     await goOn(page, 'mulai');
     await expect(stage(page)).toBeVisible();
+    await page.clock.runFor(SETTLE);
     await button(page, 'udahan').press('Enter');
     await expectTotals(page, 0, 0, 0);
     await expectNoRing(page, 'rekap');

@@ -1158,7 +1158,7 @@ test.describe('taking a deck in', () => {
     await expect.poll(() => new URL(page.url()).hash).toBe('');
     await expectPhase(page, 'siap');
     await expect(preview(page)).toHaveCount(0);
-    await button(page, 'udahan').click();
+    await goOn(page, 'udahan');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('rekap');
     await goOn(page, 'balik');
     await expect(preview(page)).toBeFocused();
@@ -1271,7 +1271,7 @@ test.describe('taking a deck in', () => {
     await expect(preview(page)).toHaveCount(0);
     await allow();
     await expectPhase(page, 'siap');
-    await button(page, 'udahan').click();
+    await goOn(page, 'udahan');
     await expectWaitingAfter(page, 'balik');
   });
 

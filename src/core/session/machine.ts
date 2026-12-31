@@ -20,7 +20,7 @@ export const JEDA_AFTER_NEUTRAL_MS = 1500;
 export const JEDA_NO_SENSOR_MS = 3000;
 export const JEDA_UPRIGHT_MS = 3000; // upright this long without a break ends a cover, if fresh or near the base
 export const JEDA_AWAY_MS = 1000; // not upright this long in one stretch: the phone has been seated anew
-export const TAP_DEAF_MS = 400; // the second tap of a double tap does not skip the ready screen
+export const TAP_DEAF_MS = 400; // how long the second tap of a double tap does nothing on what the first one led to
 export const LAST_TICKS = 10;
 export const TURN_MIN_MS = 5000; // with less card time than this left, the turn is over
 
@@ -34,7 +34,7 @@ export interface Sense {
 export type Phase =
   | { name: 'siap'; since: number }
   | { name: 'hitung'; endsAt: number }
-  | { name: 'kartu'; since: number; endsAt: number | null }
+  | { name: 'kartu'; since: number; endsAt: number | null; uncovered?: true } // `uncovered`: by a tap or a key
   | { name: 'kilas'; outcome: Outcome; via: InputSource | 'timer'; endsAt: number }
   | { name: 'jeda'; wait: 'time'; since: number; endsAt: number }
   | {
@@ -80,7 +80,7 @@ export type Effect = { type: 'cue'; cue: Cue } | { type: 'calibrate'; as: 'base'
 
 type StepResult = { state: SessionState; effects: Effect[] };
 type PhaseOf<N extends Phase['name']> = Extract<Phase, { name: N }>;
-// `udahan` means the same in every phase, so `step` handles it before looking at the phase.
+// `udahan` ends the session from every phase, so `step` handles it before looking at what else the phase does.
 type PhaseEvent = Exclude<SessionEvent, { type: 'udahan' }>;
 
 // Forgets a pose held until now: only leaving it and coming back counts as held again.
@@ -109,7 +109,11 @@ export function createSession(pile: readonly PileCard[], config: SessionConfig, 
 export function step(state: SessionState, event: SessionEvent): StepResult {
   const { phase } = state;
   if (phase.name === 'rekap') return only(state);
-  if (event.type === 'udahan') return only({ ...state, phase: { name: 'rekap' } });
+  if (event.type === 'udahan') {
+    // On a phone held upright this button lies where the one that started the round was.
+    const isDeaf = phase.name === 'siap' && justCameUp(phase, event.now);
+    return only(isDeaf ? state : { ...state, phase: { name: 'rekap' } });
+  }
 
   const sensed = event.type === 'sense' ? withSense(state, event.sense, event.now) : state;
   switch (phase.name) {
@@ -155,7 +159,7 @@ export function unguessed(state: SessionState): PileCard[] {
 function inSiap(state: SessionState, phase: PhaseOf<'siap'>, event: PhaseEvent): StepResult {
   switch (event.type) {
     case 'lanjut':
-      return event.now - phase.since < TAP_DEAF_MS ? only(state) : startCountdown(state, event.now);
+      return justCameUp(phase, event.now) ? only(state) : startCountdown(state, event.now);
     case 'sense':
     case 'tick':
       return poseHeld(state, phase.since, event.now) ? startCountdown(state, event.now) : only(state);
@@ -190,6 +194,8 @@ function inKartu(state: SessionState, phase: PhaseOf<'kartu'>, event: PhaseEvent
   switch (event.type) {
     case 'benar':
     case 'lewat':
+      // The tap that took the cover away may have a second one behind it. A tilt never does.
+      if (phase.uncovered && event.source !== 'tilt' && justCameUp(phase, event.now)) return only(state);
       return resolve(state, phase, event.type, event.source, event.now);
     case 'tick':
       if (phase.endsAt === null) return only(state);
@@ -233,8 +239,12 @@ function inKilas(state: SessionState, phase: PhaseOf<'kilas'>, event: PhaseEvent
 function inJeda(state: SessionState, phase: PhaseOf<'jeda'>, event: PhaseEvent): StepResult {
   const { now } = event;
   switch (event.type) {
-    case 'lanjut':
-      return endJeda(state, phase, now, 'base');
+    case 'lanjut': {
+      const ended = endJeda(state, phase, now, 'base');
+      const { phase: shown } = ended.state;
+      if (shown.name !== 'kartu') return ended;
+      return { ...ended, state: { ...ended.state, phase: { ...shown, uncovered: true } } };
+    }
     case 'tick':
       if (phase.endsAt !== null && now >= phase.endsAt) return endJeda(state, phase, now, 'drift');
       return checkJedaPose(state, phase, now);
@@ -266,6 +276,10 @@ function inJawaban(state: SessionState, event: PhaseEvent): StepResult {
     default:
       return unhandled(event);
   }
+}
+
+function justCameUp(phase: { since: number }, now: number): boolean {
+  return now - phase.since < TAP_DEAF_MS;
 }
 
 function startCountdown(state: SessionState, now: number): StepResult {

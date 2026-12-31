@@ -71,7 +71,7 @@ test('a session with the buttons', async ({ page }) => {
 
   await goOn(page, 'yang belom ketebak aja');
   await expect(page.getByText('taro di jidat')).toBeVisible();
-  await button(page, 'udahan').click();
+  await goOn(page, 'udahan');
   await goOn(page, 'balik');
   await expect(page.getByRole('checkbox', { name: /Jajan Mulu/ })).toBeChecked();
   await expect(heading(page, 'Jidatan')).toBeFocused();
@@ -126,6 +126,40 @@ test('a double tap on the last answer does not leave the recap', async ({ page }
   await page.clock.runFor(1);
   await page.mouse.click(...again);
   await expectPhase(page, 'siap');
+});
+
+test('a double tap that ends a cover does not answer the card behind it', async ({ page }) => {
+  await startSession(page);
+  await stage(page).click();
+  await passCountdown(page);
+  const place = await centreOf(button(page, 'benar'));
+  await button(page, 'benar').click();
+  await page.clock.runFor(KILAS);
+  await expectPhase(page, 'jeda');
+  await page.mouse.click(...place);
+  const shown = await readCard(page);
+  await tapTooSoon(page, place);
+  await page.keyboard.press('ArrowUp');
+  expect(await readCard(page)).toBe(shown);
+
+  await page.clock.runFor(1);
+  await page.mouse.click(...place);
+  await expectPhase(page, 'kilas');
+});
+
+test('Escape leaves the ready screen only once that has settled', async ({ page }) => {
+  await openSetup(page);
+  await page.getByRole('checkbox', { name: /Jajan Mulu/ }).check();
+  await button(page, 'mulai').click();
+  await expectPhase(page, 'siap');
+  await page.keyboard.press('Escape');
+  await page.clock.runFor(SETTLE - 1);
+  await page.keyboard.press('Escape');
+  await expectPhase(page, 'siap');
+
+  await page.clock.runFor(1);
+  await page.keyboard.press('Escape');
+  await expect(heading(page, 'rekap')).toBeVisible();
 });
 
 test('a session with the keyboard', async ({ page }) => {

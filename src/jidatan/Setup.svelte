@@ -58,8 +58,17 @@
 
   // The button that led here is gone, and the focus with it. A first visit starts where the browser starts.
   onMount(() => {
-    if (returning) title.focus({ preventScroll: true });
+    if (!returning) return;
+    title.focus({ preventScroll: true });
+    corner.turn();
   });
+
+  // The link to the hub is where the "balik" of the screen before was.
+  const corner = settleGate(() => performance.now());
+
+  function leave(event: MouseEvent): void {
+    if (!corner.settled()) event.preventDefault();
+  }
 
   // The link goes away once the browser's offer is used up. This runs while it is still on the page.
   $effect.pre(() => {
@@ -152,7 +161,7 @@
 {/snippet}
 
 <main class="page-gutter mx-auto flex w-full max-w-[46rem] flex-1 flex-col pt-4 roomy:pt-10">
-  <a href="/" class="link-quiet self-start">
+  <a href="/" class="link-quiet self-start" onclick={leave}>
     {t('jidatan.back')}
   </a>
   <h1

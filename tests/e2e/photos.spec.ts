@@ -1494,7 +1494,7 @@ wikiTest.describe('a picture from Wikipedia', () => {
       // The next session starts without them.
       await goOn(page, 'main lagi');
       await expectPhase(page, 'siap');
-      await button(page, 'udahan').click();
+      await goOn(page, 'udahan');
       await expectTotals(page, 0, 0, 0);
       await expect(credits(page)).toHaveCount(0);
     });

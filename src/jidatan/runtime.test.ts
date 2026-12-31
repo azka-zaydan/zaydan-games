@@ -384,8 +384,9 @@ describe('again', () => {
   });
 
   it('keeps the settings of the session before it', async () => {
-    const { runtime, count, session } = setUp();
+    const { runtime, count, session, run } = setUp();
     await runtime.start([deck('a', 'b')], settings({ fullscreen: false, secondsPerCard: 30 }), []);
+    run(TAP_DEAF_MS);
     runtime.act('udahan', 'button');
     expect(await runtime.again('all')).toBe(true);
     expect(count('landscape.enter')).toBe(0);
@@ -437,12 +438,13 @@ describe('named players', () => {
   });
 
   it('is not touched by a later change to the list it was given', async () => {
-    const { runtime, session } = setUp();
+    const { runtime, session, run } = setUp();
     const given = [...players];
     await runtime.start([deck('a', 'b')], settings({ named: true }), given);
     given.reverse();
     given.push('Tono');
     expect(session().config.players).toEqual(players);
+    run(TAP_DEAF_MS);
     runtime.act('udahan', 'button');
     expect(await runtime.again('all')).toBe(true);
     expect(session().config.players).toEqual(players);
@@ -456,8 +458,9 @@ describe('named players', () => {
   });
 
   it.each(['all', 'unguessed'] as const)('keeps the players when playing %s again', async (which) => {
-    const { runtime, session } = setUp();
+    const { runtime, session, run } = setUp();
     await runtime.start([deck('a', 'b')], settings({ named: true }), players);
+    run(TAP_DEAF_MS);
     runtime.act('udahan', 'button');
     expect(await runtime.again(which)).toBe(true);
     expect(session().config.players).toEqual(players);

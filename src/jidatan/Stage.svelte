@@ -23,6 +23,7 @@
   import { fitText } from './fit-text';
   import GiphyMark from './GiphyMark.svelte';
   import PosterName from './PosterName.svelte';
+  import { settleGate } from './settle';
 
   interface Props {
     play: PlayState;
@@ -190,7 +191,14 @@
     onact(action, source);
   }
 
+  // On a phone held upright "balik layar" lies where the button that led to the ready screen was.
+  const ready = settleGate(() => performance.now());
+  $effect(() => {
+    if (phase.name === 'siap') ready.turn();
+  });
+
   function turnOver(): void {
+    if (!ready.settled()) return;
     clipPlayer.unlock();
     flip = toggleFlip(flip, play.tilt.side);
   }
