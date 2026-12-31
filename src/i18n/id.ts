@@ -31,7 +31,7 @@ export const id = {
   'privasi.stays.sensor':
     'sensor gerak dibaca cuma buat tau posisi HP: di jidat, nunduk, atau dongak. hasilnya gak disimpen dan gak dikirim.',
   'privasi.stays.delete':
-    'ngapusnya: hapus deck dari layar ubah deck, atau hapus data situs ini dari setelan browser. "permainan terakhir" gak punya tombol hapus: dia ketimpa pas ada yang nulis kartu lagi. aplikasi yang dipasang di Home Screen iPhone nyimpen sendiri, jadi hapus aplikasinya juga. yang udah diapus gak bisa dibalikin.',
+    'ngapusnya: hapus deck dari layar ubah deck, atau hapus data situs ini dari setelan browser. "permainan terakhir" gak punya tombol hapus: pencet "simpen" di sebelahnya, terus hapus deck hasil simpenannya. aplikasi yang dipasang di Home Screen iPhone nyimpen sendiri, jadi hapus aplikasinya juga. yang udah diapus gak bisa dibalikin.',
   'privasi.leaves.title': 'yang keluar dari perangkat lu',
   'privasi.leaves.host':
     'buka situs ini: kayak situs mana pun, Cloudflare (tempat situs ini numpang) nerima alamat IP lu tiap halaman dimuat.',

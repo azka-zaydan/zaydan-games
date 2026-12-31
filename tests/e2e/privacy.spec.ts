@@ -45,7 +45,7 @@ test('the privacy page says who hears of a GIF, in a search and in a round', asy
   await page.goto('/privasi/');
   const paragraph = page.getByRole('main').getByRole('paragraph').filter({ hasText: /^cari GIF:/ });
   await expect(paragraph).toHaveCount(1);
-  for (const words of ['KLIPY', 'GIPHY', /\bmain\b/]) await expect(paragraph).toContainText(words);
+  for (const words of ['KLIPY', 'GIPHY', /\bmain\b/, /ronde mulai, nomor/, '"intip"']) await expect(paragraph).toContainText(words);
 });
 
 test('the privacy page asks nothing of another host', async ({ page, baseURL }) => {
