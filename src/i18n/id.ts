@@ -31,7 +31,7 @@ export const id = {
   'privasi.stays.sensor':
     'sensor gerak dibaca cuma buat tau posisi HP: di jidat, nunduk, atau dongak. hasilnya gak disimpen dan gak dikirim.',
   'privasi.stays.delete':
-    'ngapusnya: hapus deck dari layar ubah deck, atau hapus data situs ini dari setelan browser. "permainan terakhir" gak punya tombol hapus: pencet "simpen" di sebelahnya, terus hapus deck hasil simpenannya. aplikasi yang dipasang di Home Screen iPhone nyimpen sendiri, jadi hapus aplikasinya juga. yang udah diapus gak bisa dibalikin.',
+    'ngapusnya: hapus deck dari layar ubah deck, atau hapus data situs ini dari setelan browser. "permainan terakhir" gak punya tombol hapus: pencet "simpen" di sebelahnya, terus hapus deck hasil simpenannya. aplikasi yang dipasang di Home Screen iPhone nyimpen sendiri, jadi hapus aplikasinya juga. yang udah dihapus gak bisa dibalikin.',
   'privasi.leaves.title': 'yang keluar dari perangkat lu',
   'privasi.leaves.host':
     'buka situs ini: kayak situs mana pun, Cloudflare (tempat situs ini numpang) nerima alamat IP lu tiap halaman dimuat.',
@@ -40,7 +40,7 @@ export const id = {
   'privasi.leaves.wiki':
     'cari foto: kata yang lu cari sama alamat IP lu dikirim ke Wikipedia. kotaknya udah keisi teks kartu, jadi ganti dulu kalo lu gak mau teks itu kekirim. foto yang lu pilih diunduh dari Wikimedia Commons sekali, terus disimpen di perangkat. nyimpen deck dari link yang ada foto Wikipedia-nya juga ngunduh foto itu dari sana.',
   'privasi.leaves.share':
-    'bagiin deck: link-nya berisi deck itu sendiri (nama deck, teks kartu, GIF, nama file foto Wikipedia) dan gak diunggah ke mana-mana. nama pemain gak ikut. siapa pun yang megang link atau filenya bisa baca isinya, dan link gak ada masa berlakunya. foto galeri cuma ikut kalo lu bagiin lewat file.',
+    'bagiin deck: linknya berisi deck itu sendiri (nama deck, teks kartu, GIF, nama file foto Wikipedia) dan gak diunggah ke mana-mana. nama pemain gak ikut. siapa pun yang megang link atau filenya bisa baca isinya, dan link gak ada masa berlakunya. foto galeri cuma ikut kalo lu bagiin lewat file.',
   'privasi.none.title': 'yang gak ada',
   'privasi.none.body':
     'situs ini sendiri gak punya akun, iklan, cookie, analitik, atau pelacak. KLIPY, GIPHY, sama Wikimedia bisa masang cookie mereka sendiri pas GIF atau foto diambil dari mereka.',
@@ -119,7 +119,7 @@ export const id = {
   'settings.sound': 'suara',
   'settings.vibrate': 'getar',
   'settings.gifMotion': 'GIF gerak',
-  'settings.gifMotion.note': 'HP lu diatur buat ngurangin gerakan, jadi GIF tampil diam.',
+  'settings.gifMotion.note': 'perangkat lu diatur buat ngurangin gerakan, jadi GIF tampil diam.',
   'settings.summary.turn': 'giliran {n} detik',
   'settings.summary.noJeda': 'tanpa jeda',
   'settings.summary.jawaban': 'liat jawaban',
@@ -266,9 +266,9 @@ export const id = {
   'receive.error.version.none':
     'link ini dari versi game yang lebih baru, tapi versi itu belom nyampe ke sini. tutup semua tab game ini, terus buka lagi linknya.',
   'receive.error.tooLong':
-    'linknya kepanjangan, kayaknya bukan link deck. minta link yang bener, atau minta file-nya.',
-  'receive.error.broken': 'linknya rusak atau kepotong. minta dikirim ulang, atau minta file-nya.',
-  'receive.error.unsupported': 'browser ini belom bisa buka link deck. minta file-nya aja.',
+    'linknya kepanjangan, kayaknya bukan link deck. minta link yang bener, atau minta filenya.',
+  'receive.error.broken': 'linknya rusak atau kepotong. minta dikirim ulang, atau minta filenya.',
+  'receive.error.unsupported': 'browser ini belom bisa buka link deck. minta filenya aja.',
   'receive.error.offline':
     'lagi gak ada sambungan. foto Wikipedia di deck ini cuma bisa diunduh pas online, jadi belom disimpen. nyalain internet dulu, terus simpen lagi.',
   'receive.error.tooBig':

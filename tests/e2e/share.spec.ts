@@ -724,7 +724,7 @@ test.describe('as a file', () => {
 
 test.describe('taking a deck in', () => {
   const NAME = 'jajan pasar';
-  const BROKEN = 'linknya rusak atau kepotong. minta dikirim ulang, atau minta file-nya.';
+  const BROKEN = 'linknya rusak atau kepotong. minta dikirim ulang, atau minta filenya.';
   const NEWER = 'link ini dari versi game yang lebih baru. gamenya lagi ngambil versi itu, tunggu bentar.';
   const NO_NEWER =
     'link ini dari versi game yang lebih baru, tapi versi itu belom nyampe ke sini. tutup semua tab game ini, terus buka lagi linknya.';
@@ -890,7 +890,7 @@ test.describe('taking a deck in', () => {
       ['#d=hello', BROKEN],
       [
         linkFragment('A'.repeat(16_001)),
-        'linknya kepanjangan, kayaknya bukan link deck. minta link yang bener, atau minta file-nya.',
+        'linknya kepanjangan, kayaknya bukan link deck. minta link yang bener, atau minta filenya.',
       ],
     ] as const) {
       await box(page).fill(text);
@@ -970,7 +970,7 @@ test.describe('taking a deck in', () => {
     await page.addInitScript(() => Reflect.deleteProperty(window, 'DecompressionStream'));
     await openSetup(page);
     await paste(page, await fragmentOf(PLAIN));
-    await expect(page.getByRole('alert')).toHaveText('browser ini belom bisa buka link deck. minta file-nya aja.');
+    await expect(page.getByRole('alert')).toHaveText('browser ini belom bisa buka link deck. minta filenya aja.');
   });
 
   test('leaves the query and any other fragment of the address alone', async ({ page }) => {

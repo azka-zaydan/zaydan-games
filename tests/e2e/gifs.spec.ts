@@ -1408,7 +1408,7 @@ test.describe('during a round', () => {
   });
 
   const motion = (page: Page) => page.getByRole('checkbox', { name: 'GIF gerak', exact: true });
-  const NOTE = 'HP lu diatur buat ngurangin gerakan, jadi GIF tampil diam.';
+  const NOTE = 'perangkat lu diatur buat ngurangin gerakan, jadi GIF tampil diam.';
 
   async function expectStill(page: Page, asked: Request[]) {
     const first = await playFirst(page);
