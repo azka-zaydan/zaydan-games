@@ -79,6 +79,17 @@ it('takes texts that differ only by unseen characters as the same', () => {
   expect(textKey('naik \u2060 motor')).toBe(textKey('naik motor'));
   expect(textKey('e\u200d\u0301')).toBe(textKey('\u00e9'));
 });
+it('tells emoji that are joined from the same ones side by side', () => {
+  const pairs = [
+    ['\u{1F469}\u200d\u{1F680}', '\u{1F469}\u{1F680}'],
+    ['\u{1F43B}\u200d\u2744\ufe0f', '\u{1F43B}\u2744\ufe0f'],
+    ['\u{1F3F3}\ufe0f\u200d\u{1F308}', '\u{1F3F3}\ufe0f\u{1F308}'],
+    ['\u{1F469}\u{1F3FD}\u200d\u{1F680}', '\u{1F469}\u{1F3FD}\u{1F680}'],
+  ];
+  for (const [joined, apart] of pairs) expect(textKey(joined), joined).not.toBe(textKey(apart));
+  for (const text of ['a\u200db', '\u200dab', 'ab\u200d', 'a\u200d\u200cb']) expect(textKey(text)).toBe('ab');
+  expect(textKey('\u{1F680} a\u200db')).toBe('\u{1F680} ab');
+});
 it('keeps unseen characters inside a text that shows something', () => {
   const family = '\u{1F468}\u200d\u{1F469}\u200d\u{1F467}';
   expect(checkCardText(family)).toEqual({ ok: true, text: family });

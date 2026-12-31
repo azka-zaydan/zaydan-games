@@ -13,6 +13,10 @@ const INVISIBLE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B\uF
 // blank, and two texts that differ in nothing else look the same.
 const UNSEEN = /[\u00AD\u200C-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F]/g;
 
+// What `textKey` takes out: the same, but for a joiner right after an emoji, with its variant or skin tone. That one
+// makes another picture of the emoji around it.
+const UNSEEN_OR_JOINED = /(\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]?\u200D)|[\u00AD\u200C-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F]/gu;
+
 export function normalizeText(raw: string): string {
   return raw.replace(INVISIBLE, '').normalize('NFC').replace(/\s+/g, ' ').trim();
 }
@@ -28,7 +32,7 @@ export function textLength(text: string): number {
 
 /** The same for two texts that a player would take for the same. */
 export function textKey(text: string): string {
-  return normalizeText(text.replace(UNSEEN, '')).toLowerCase();
+  return normalizeText(text.replace(UNSEEN_OR_JOINED, (_, joined?: string) => joined ?? '')).toLowerCase();
 }
 
 export function checkCardText(raw: string): TextCheck {

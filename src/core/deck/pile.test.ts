@@ -22,6 +22,11 @@ it('merges decks, keeps every distinct card once, and is repeatable per seed', (
   expect(new Set(pile.map((c) => c.key)).size).toBe(3);
   expect(pile.find((c) => c.text === 'lagi mancing')?.style).toBe('peragain');
 });
+it('keeps emoji that are joined and the same ones side by side as two cards', () => {
+  const texts = ['\u{1F469}\u200d\u{1F680}', '\u{1F469}\u{1F680}', '\u{1F43B}\u200d\u2744\ufe0f', '\u{1F43B}\u2744\ufe0f'];
+  const a = deck('a', 'jelasin', texts.map((text, i) => ({ id: `${i}`, text })));
+  expect(buildPile([a], createRng(1)).map((c) => c.text).sort()).toEqual([...texts].sort());
+});
 it('says how many cards there are to deal', () => {
   const blank = deck('a', 'jelasin', [{ id: '1', text: '\u202e' }, { id: '2', text: '\u2066' }]);
   const full = deck('b', 'jelasin', [{ id: '1', text: 'Monas' }, { id: '2', text: 'monas' }, { id: '3', text: 'Jokowi' }]);
