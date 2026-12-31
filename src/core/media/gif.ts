@@ -36,7 +36,13 @@ const ID_SHAPE: Record<GifProvider, RegExp> = {
   giphy: /^[A-Za-z0-9]{1,40}$/,
 };
 
-const MEDIA_HOSTS: Record<GifProvider, readonly string[]> = {
+export const GIF_API_HOSTS: Record<GifProvider, string> = {
+  klipy: 'api.klipy.com',
+  giphy: 'api.giphy.com',
+};
+
+// The policy of the pages lets exactly these through.
+export const GIF_MEDIA_HOSTS: Record<GifProvider, readonly string[]> = {
   klipy: ['static.klipy.com', 'static1.klipy.com', 'static2.klipy.com'],
   giphy: [
     'media.giphy.com',
@@ -62,7 +68,7 @@ export function isGifMediaUrl(provider: GifProvider, url: unknown): url is strin
   if (typeof url !== 'string' || !url.startsWith('https://')) return false;
   try {
     const { protocol, username, password, port, hostname } = new URL(url);
-    return protocol === 'https:' && !username && !password && !port && MEDIA_HOSTS[provider].includes(hostname);
+    return protocol === 'https:' && !username && !password && !port && GIF_MEDIA_HOSTS[provider].includes(hostname);
   } catch {
     return false;
   }
@@ -89,7 +95,7 @@ export function gifSearchUrl(provider: GifProvider, key: string, query: string, 
     offset: `${(page - 1) * GIF_PAGE}`,
     lang: 'id',
   });
-  return `https://api.giphy.com/v1/gifs/search?${params}`;
+  return `https://${GIF_API_HOSTS.giphy}/v1/gifs/search?${params}`;
 }
 
 /** The request for the GIFs with these IDs, as many as one request takes. */
@@ -102,7 +108,7 @@ export function gifLookupUrl(provider: GifProvider, key: string, ids: readonly s
   const query = (params: Record<string, string>) => new URLSearchParams(params).toString().replaceAll('%2C', ',');
   return provider === 'klipy'
     ? `${klipyBase(key)}/items?${query({ ids: list })}`
-    : `https://api.giphy.com/v1/gifs?${query({ api_key: key, ids: list })}`;
+    : `https://${GIF_API_HOSTS.giphy}/v1/gifs?${query({ api_key: key, ids: list })}`;
 }
 
 /** One page of results; null when `reply`, which came with the HTTP status `status`, is not a successful one of that provider. */
@@ -132,7 +138,7 @@ function hasNoneOfThem(reply: unknown): boolean {
 
 /** The key is part of the path at KLIPY. */
 function klipyBase(key: string): string {
-  return `https://api.klipy.com/api/v1/${encodeURIComponent(key)}/gifs`;
+  return `https://${GIF_API_HOSTS.klipy}/api/v1/${encodeURIComponent(key)}/gifs`;
 }
 
 /** The list in a successful reply, and whether another page follows it. */

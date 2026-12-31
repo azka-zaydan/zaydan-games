@@ -16,7 +16,14 @@ export const WIKI_ADDRESS_MAX = 7_000; // characters of a lookup's address, sinc
  */
 export const LICENSE_OK = /^(cc0( 1\.0)?|public domain|cc by(-sa)? \d\.\d( (?!n[cd]$)[a-z]{2,4})?)$/i;
 
-const IMAGE_HOSTS = ['https://upload.wikimedia.org/', 'https://thumb.wikimedia.org/'];
+// The policy of the pages lets exactly these through.
+export const WIKI_API_HOSTS = {
+  id: 'id.wikipedia.org',
+  en: 'en.wikipedia.org',
+  commons: 'commons.wikimedia.org',
+} as const satisfies Record<WikiLang | 'commons', string>;
+export const WIKI_IMAGE_HOSTS = ['upload.wikimedia.org', 'thumb.wikimedia.org'] as const;
+
 const FILE_PAGES = 'https://commons.wikimedia.org/wiki/';
 const COMMONS_PATH = 'wikipedia/commons/'; // a wiki's own files, which may not be free, are elsewhere
 
@@ -40,7 +47,7 @@ export interface Candidate {
 
 /** The search request for one wiki. */
 export function searchUrl(lang: WikiLang, query: string): string {
-  return apiUrl(`${lang}.wikipedia.org`, {
+  return apiUrl(WIKI_API_HOSTS[lang], {
     generator: 'search',
     gsrsearch: [...query.trim()].slice(0, WIKI_QUERY_MAX).join(''),
     gsrnamespace: '0',
@@ -95,7 +102,7 @@ export function lookupChunks(files: readonly string[]): string[][] {
 
 /** The Commons request for the files of `hits`. */
 export function infoUrl(hits: readonly PageHit[]): string {
-  return apiUrl('commons.wikimedia.org', {
+  return apiUrl(WIKI_API_HOSTS.commons, {
     titles: hits.map(({ file }) => `File:${file}`).join('|'),
     prop: 'imageinfo',
     iiprop: 'url|size|mime|sha1|extmetadata',
@@ -158,7 +165,7 @@ function readCandidate(
 
 /** Whether a picture's address is on one of Wikimedia's image hosts, under `path` there. */
 function isImageUrl(url: string, path = ''): boolean {
-  return IMAGE_HOSTS.some((host) => url.startsWith(host + path));
+  return WIKI_IMAGE_HOSTS.some((host) => url.startsWith(`https://${host}/${path}`));
 }
 
 /** `origin=*` is what lets a page on another site read the reply. */

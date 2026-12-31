@@ -4,17 +4,29 @@ import { toBase64Url } from '../../src/core/share/base64url';
 import { linkFragment, packLink } from '../../src/core/share/link';
 import { encodeShared, type SharedDeck } from '../../src/core/share/shared';
 
-const PROVIDER = /(^|\.)(klipy|giphy)\.com$/;
+const OUTSIDE = /(^|\.)((klipy|giphy)\.com|(wikipedia|wikimedia)\.org)$/;
 
-// No test reaches a GIF provider: a request to one that no route of the test answers is stopped here, and fails it.
-export const guarded = base.extend<{ strays: string[] }>({
+/** Reports what the policy of the page refuses, without the path of an address, which can hold a key. */
+function reportViolations() {
+  const originOf = (blocked: string) => (URL.canParse(blocked) ? new URL(blocked).origin : blocked);
+  window.addEventListener(
+    'securitypolicyviolation',
+    ({ effectiveDirective, blockedURI }) =>
+      Reflect.get(window, 'reportViolation')(`${location.pathname}: ${effectiveDirective} ${originOf(blockedURI)}`),
+    true,
+  );
+}
+
+// No test reaches a GIF provider or a wiki: a request to one that no route of the test answers is stopped here, and
+// fails it. So does anything that the policy of a page refuses.
+export const guarded = base.extend<{ strays: string[]; violations: string[] }>({
   strays: [
     async ({ browser }, use) => {
       const strays: string[] = []; // the origins asked, without the path, which can hold a key
       // The route that was added last goes first, so this one gets only what is left over.
       const guard = (context: BrowserContext) =>
         context.route(
-          (url) => PROVIDER.test(url.hostname),
+          (url) => OUTSIDE.test(url.hostname),
           (route) => {
             strays.push(new URL(route.request().url()).origin);
             return route.abort();
@@ -27,6 +39,23 @@ export const guarded = base.extend<{ strays: string[] }>({
       await use(strays);
       browser.off('context', onContext);
       expect(strays).toEqual([]);
+    },
+    { auto: true },
+  ],
+  violations: [
+    async ({ browser }, use) => {
+      const violations: string[] = [];
+      const watch = (context: BrowserContext) =>
+        Promise.all([
+          context.exposeBinding('reportViolation', (_, violation: string) => void violations.push(violation)),
+          context.addInitScript(reportViolations),
+        ]);
+      const onContext = (context: BrowserContext) => void watch(context);
+      browser.on('context', onContext);
+      await Promise.all(browser.contexts().map(watch));
+      await use(violations);
+      browser.off('context', onContext);
+      expect(violations).toEqual([]);
     },
     { auto: true },
   ],

@@ -403,14 +403,14 @@ test('selesai adds the typed card with its picture', async ({ page }) => {
 test('a picture stays closed with its card', async ({ page }) => {
   await makePictured(page);
   await expect(page.locator('img')).toHaveCount(0);
-  expect(await page.content()).not.toMatch(/<img|blob:/);
+  expect(await page.locator('body').innerHTML()).not.toMatch(/<img|blob:/);
   await button(page, 'intip').click();
   await expectDrawn(row(page, 'kucing').locator('img'));
   await button(page, 'tutup daftar kartu').click();
-  expect(await page.content()).not.toMatch(/<img|blob:/);
+  expect(await page.locator('body').innerHTML()).not.toMatch(/<img|blob:/);
   await button(page, 'selesai').click();
   await expect(deckBox(page, TODAY)).toBeVisible();
-  expect(await page.content()).not.toMatch(/<img|blob:/);
+  expect(await page.locator('body').innerHTML()).not.toMatch(/<img|blob:/);
 });
 
 test('a picture whose bytes are broken is left out of the row', async ({ page }) => {
