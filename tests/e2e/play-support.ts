@@ -17,6 +17,34 @@ function reportViolations() {
   );
 }
 
+const LATE_MS = 1000; // how long a page that answers nothing is waited for
+
+/** Gives each open page one more turn, so that what it has already noticed is reported. */
+export async function lateEvents(context: BrowserContext): Promise<void> {
+  // Not a timer or a frame of the page: a test may have stopped its clock.
+  const turn = () =>
+    new Promise<void>((resolve) => {
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = () => {
+        port1.close();
+        resolve();
+      };
+      port2.postMessage(null);
+    });
+  let giveUp: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<void>((resolve) => {
+    giveUp = setTimeout(resolve, LATE_MS);
+  });
+  // A page that is closed, or closes meanwhile, has nothing more to say.
+  const turns = context.pages().map((page) => page.evaluate(turn).catch(() => {}));
+  await Promise.race([Promise.all(turns), limit]);
+  clearTimeout(giveUp);
+}
+
+/** `text` with only the origin of each address in it, since the rest can hold a key. */
+const withoutPaths = (text: string) =>
+  text.replace(/(https?:\/\/)(?:[^\s/?#@]*@)?([^\s/?#'"<>(),;]+)[^\s"]*/gi, '$1$2');
+
 // No test reaches a GIF provider or a wiki: a request to one that no route of the test answers is stopped here, and
 // fails it. So does anything that the policy of a page refuses.
 export const guarded = base.extend<{ strays: string[]; violations: string[] }>({
@@ -43,7 +71,8 @@ export const guarded = base.extend<{ strays: string[]; violations: string[] }>({
     { auto: true },
   ],
   violations: [
-    async ({ browser }, use) => {
+    // With `context`, so that its pages are still open when the test has ended.
+    async ({ browser, context: own }, use) => {
       const violations: string[] = [];
       const watch = (context: BrowserContext) =>
         Promise.all([
@@ -54,6 +83,7 @@ export const guarded = base.extend<{ strays: string[]; violations: string[] }>({
       browser.on('context', onContext);
       await Promise.all(browser.contexts().map(watch));
       await use(violations);
+      await Promise.all([...new Set([own, ...browser.contexts()])].map(lateEvents));
       browser.off('context', onContext);
       expect(violations).toEqual([]);
     },
@@ -66,9 +96,9 @@ export const test = guarded.extend<{ errors: string[] }>({
   errors: [
     async ({ page }, use) => {
       const errors: string[] = [];
-      page.on('pageerror', (error) => errors.push(error.message));
+      page.on('pageerror', (error) => errors.push(withoutPaths(error.message)));
       page.on('console', (message) => {
-        if (message.type() === 'error') errors.push(message.text());
+        if (message.type() === 'error') errors.push(withoutPaths(message.text()));
       });
       await use(errors);
       expect(errors).toEqual([]);
