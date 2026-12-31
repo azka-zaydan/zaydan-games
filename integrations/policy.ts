@@ -20,6 +20,8 @@ export const POLICY = [
   `connect-src 'self' ${apis} ${gifMedia} ${wikiImages}`,
   "manifest-src 'self'",
   "worker-src 'self'",
+  "child-src 'self'", // for the worker, where a browser does not know `worker-src`
+  "frame-src 'none'", // which `child-src` would open
   "base-uri 'none'",
   "form-action 'none'",
 ] as const;

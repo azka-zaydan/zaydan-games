@@ -44,6 +44,8 @@ const POLICY = {
   'connect-src': ["'self'", ...APIS, ...KLIPY, ...GIPHY, ...WIKI_IMAGES],
   'manifest-src': ["'self'"],
   'worker-src': ["'self'"],
+  'child-src': ["'self'"],
+  'frame-src': ["'none'"],
   'base-uri': ["'none'"],
   'form-action': ["'none'"],
 };
