@@ -55,7 +55,7 @@
         aria-controls={panelId(provider)}
         tabindex={provider === selected ? 0 : -1}
         class={[
-          'scroll-mb-40 -mb-px min-h-11 min-w-11 cursor-pointer border-b-2 font-mono text-sm disabled:cursor-default disabled:text-muted',
+          'clear-of-bar -mb-px min-h-11 min-w-11 cursor-pointer border-b-2 font-mono text-sm disabled:cursor-default disabled:text-muted',
           provider === selected ? 'border-cobalt text-cobalt' : 'border-transparent text-muted hover:text-ink',
         ]}
         onclick={() => select(provider)}

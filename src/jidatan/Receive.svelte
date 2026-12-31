@@ -352,14 +352,6 @@
     askAgain();
     onclose(id);
   }
-
-  const LINE = 'mt-2 leading-relaxed text-pretty';
-  const NOTE = 'mt-2 text-sm leading-relaxed text-pretty';
-  // Keeps a focused control clear of a notice at the bottom.
-  const CLEAR_OF_BAR = 'scroll-mb-40';
-  const BUTTON = `${CLEAR_OF_BAR} min-h-12 shrink-0 cursor-pointer rounded-md border border-ink px-4 font-mono text-sm hover:bg-ink hover:text-paper`;
-  const QUIET = `${CLEAR_OF_BAR} min-h-11 min-w-11 shrink-0 cursor-pointer text-left font-mono text-sm text-cobalt underline decoration-1 underline-offset-4 hover:text-ink`;
-  const FIELD = `${CLEAR_OF_BAR} min-h-12 w-full min-w-0 rounded-md border border-ink bg-card px-3`;
 </script>
 
 {#snippet heading(text: string)}
@@ -378,14 +370,14 @@
     <div id="received" role="status" class="mt-6 text-lg">
       <p class="leading-relaxed text-pretty wrap-anywhere">{t('receive.done', { name: saved.name })}</p>
       {#if saved.missing > 0}
-        <p class={LINE}>{t('receive.done.missing', { n: saved.missing })}</p>
+        <p class="mt-2 leading-relaxed text-pretty">{t('receive.done.missing', { n: saved.missing })}</p>
       {/if}
     </div>
     <button
       bind:this={okButton}
       type="button"
       aria-describedby="received"
-      class={[BUTTON, 'mt-6 self-start']}
+      class="btn-line clear-of-bar mt-6 self-start"
       onclick={finish}
     >
       {t('receive.ok')}
@@ -408,7 +400,7 @@
     </div>
     {#if apart && preview.way === 'file'}
       <!-- Stays while saving, so that the button to give up is never where the one that starts it comes back. -->
-      <p class={[NOTE, 'mt-6']}>{t('receive.ios.file')}</p>
+      <p class="note mt-6">{t('receive.ios.file')}</p>
     {/if}
     {#if progress !== null}
       <!-- The line takes the place of the button that started this, so a double tap does not call it off. -->
@@ -416,14 +408,14 @@
         {t(preview.way === 'link' ? 'receive.saving.wiki' : 'receive.saving.photos', progress)}
       </p>
       {#if fetching !== null}
-        <button type="button" class={[QUIET, 'mt-2 self-start']} onclick={giveUp}>{t('receive.stop')}</button>
+        <button type="button" class="btn-quiet clear-of-bar mt-2 self-start" onclick={giveUp}>{t('receive.stop')}</button>
       {/if}
     {:else}
       {#if apart && preview.way === 'link'}
-        <p class={[NOTE, 'mt-6']}>{t('receive.ios')}</p>
-        <button type="button" class={[BUTTON, 'mt-3 self-start']} onclick={copyLink}>{t('receive.copy')}</button>
+        <p class="note mt-6">{t('receive.ios')}</p>
+        <button type="button" class="btn-line clear-of-bar mt-3 self-start" onclick={copyLink}>{t('receive.copy')}</button>
         {#if copy === 'refused'}
-          <p role="alert" class={NOTE}>{t('share.link.manual')}</p>
+          <p role="alert" class="note mt-2 text-ink">{t('share.link.manual')}</p>
           <label for="received-link" class="mt-2 block font-mono text-sm text-muted">{t('share.link.field')}</label>
           <input
             id="received-link"
@@ -431,22 +423,22 @@
             readonly
             bind:this={copyField}
             value={preview.url}
-            class={[FIELD, 'mt-2']}
+            class="field clear-of-bar mt-2"
           />
         {/if}
         <!-- The live region stays in the page so that filling it gets announced. -->
         <p role="status" class="mt-2 font-mono text-sm">{copy === 'copied' ? t('receive.copied') : ''}</p>
       {/if}
       {#if problem !== null}
-        <p role="alert" class={[NOTE, 'mt-4']}>{t(problem)}</p>
+        <p role="alert" class="note mt-4 text-ink">{t(problem)}</p>
       {/if}
       <div class="mt-6 flex flex-wrap items-center gap-4">
-        <button type="button" class={BUTTON} onclick={save}>{t('receive.save')}</button>
-        <button type="button" class={QUIET} onclick={dismiss}>{t('receive.cancel')}</button>
+        <button type="button" class="btn-line clear-of-bar" onclick={save}>{t('receive.save')}</button>
+        <button type="button" class="btn-quiet clear-of-bar" onclick={dismiss}>{t('receive.cancel')}</button>
       </div>
     {/if}
   {:else}
-    <button type="button" class="link-quiet min-w-11 scroll-mb-40 cursor-pointer self-start" onclick={leave}>
+    <button type="button" class="btn-quiet clear-of-bar self-start" onclick={leave}>
       {t('receive.back')}
     </button>
     {@render heading(t('receive.title'))}
@@ -478,21 +470,21 @@
               event.currentTarget.form?.requestSubmit();
             }}
             aria-describedby={problem !== null && tried === 'link' ? 'receive-error' : undefined}
-            class={[FIELD, 'resize-none py-2']}
+            class="field clear-of-bar resize-none py-2"
           ></textarea>
-          <button type="submit" class={BUTTON}>{t('receive.link.open')}</button>
+          <button type="submit" class="btn-line clear-of-bar">{t('receive.link.open')}</button>
         </div>
       </form>
       <button
         bind:this={pickButton}
         type="button"
         aria-describedby={problem !== null && tried === 'file' ? 'receive-error file-note' : 'file-note'}
-        class={[BUTTON, 'mt-8 self-start']}
+        class="btn-line clear-of-bar mt-8 self-start"
         onclick={openPicker}
       >
         {t('receive.file.pick')}
       </button>
-      <p id="file-note" class={NOTE}>{t('receive.file.note')}</p>
+      <p id="file-note" class="note mt-2">{t('receive.file.note')}</p>
       <input
         bind:this={fileInput}
         type="file"

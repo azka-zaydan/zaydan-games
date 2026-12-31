@@ -15,7 +15,7 @@ const PRIVACY = [
 <Base title={t('kredit.title')}>
   <main class="page-gutter mx-auto w-full max-w-[46rem] flex-1 pt-4 pb-16 roomy:pt-10">
     <a href="/" class="link-quiet">{t('kredit.back')}</a>
-    <h1 class="mt-4 font-display text-5xl leading-none font-medium tracking-tight roomy:text-6xl">
+    <h1 class="mt-4 font-display text-5xl leading-none font-medium tracking-tight text-balance roomy:text-6xl">
       {t('kredit.title')}
     </h1>
     <p class="mt-5 max-w-[52ch] leading-relaxed text-pretty text-muted">{t('kredit.intro')}</p>
@@ -26,7 +26,7 @@ const PRIVACY = [
           <h2 id={`${deck.id}-name`} class="mb-3 font-display text-2xl leading-tight font-medium">
             {deck.name}
           </h2>
-          <ul role="list" aria-labelledby={`${deck.id}-name`} class="border-b border-hairline">
+          <ul role="list" aria-labelledby={`${deck.id}-name`}>
             {lines.map(({ card, credit }) => (
               <li class="border-t border-hairline pt-3">
                 <p class="font-display text-xl leading-snug font-medium wrap-anywhere">{card}</p>

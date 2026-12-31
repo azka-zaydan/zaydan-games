@@ -76,13 +76,10 @@
     if (writesCards) onwrite();
     else onstart();
   }
-
-  // Keeps a focused control clear of the bar at the bottom.
-  const CLEAR_OF_BAR = 'scroll-mb-28';
 </script>
 
 <main class="page-gutter mx-auto flex w-full max-w-[46rem] flex-1 flex-col pt-4 roomy:pt-10">
-  <button type="button" class="link-quiet min-w-11 cursor-pointer self-start" onclick={onback}>
+  <button type="button" class="btn-quiet self-start" onclick={onback}>
     {t('players.back')}
   </button>
   <h1
@@ -112,17 +109,9 @@
         oninput={() => (draftError = null)}
         aria-invalid={draftError !== null}
         aria-describedby={draftError === null ? undefined : 'player-error'}
-        class={[CLEAR_OF_BAR, 'min-h-12 w-full min-w-0 rounded-md border border-ink bg-card px-3']}
+        class="field clear-of-bar"
       />
-      <button
-        type="submit"
-        class={[
-          CLEAR_OF_BAR,
-          'min-h-12 shrink-0 cursor-pointer rounded-md border border-ink px-4 font-mono text-sm hover:bg-ink hover:text-paper',
-        ]}
-      >
-        {t('players.add.button')}
-      </button>
+      <button type="submit" class="btn-line clear-of-bar">{t('players.add.button')}</button>
     </div>
     {#if draftError !== null}
       <p id="player-error" role="alert" class="mt-2 text-sm leading-relaxed text-pretty">
@@ -133,7 +122,7 @@
 
   <div class="mt-8">
     {#if players.length > 0}
-      <ol role="list" aria-labelledby="players" class="mb-3 border-b border-hairline">
+      <ol role="list" aria-labelledby="players" class="mb-3">
         {#each players as name, index (name)}
           <li class="flex items-center justify-between gap-4 border-t border-hairline py-2">
             <span class="min-w-0 font-display text-xl leading-snug font-medium wrap-anywhere">{name}</span>
@@ -141,7 +130,7 @@
               id="remove-{index}"
               type="button"
               aria-label={t('players.remove', { name })}
-              class={['link-quiet min-w-11 shrink-0 cursor-pointer justify-end', CLEAR_OF_BAR]}
+              class="btn-quiet clear-of-bar justify-end"
               onclick={() => void remove(name)}
             >
               {t('players.remove.button')}
@@ -150,7 +139,7 @@
         {/each}
       </ol>
     {/if}
-    <p class="text-sm leading-relaxed text-pretty text-muted">{t('players.order')}</p>
+    <p class="note">{t('players.order')}</p>
   </div>
 
   <fieldset class="mt-8 mb-8 min-w-0" aria-describedby="cards-each-help">
@@ -166,28 +155,28 @@
             value={n}
             checked={cardsEach === n}
             onchange={() => oncardsEach(n)}
-            class={[CLEAR_OF_BAR, 'size-5 shrink-0 cursor-pointer accent-cobalt']}
+            class="clear-of-bar size-5 shrink-0 cursor-pointer accent-cobalt"
           />
           {n === 0 ? t('players.cards.none') : t('players.cards.value', { n })}
         </label>
       {/each}
     </div>
-    <p id="cards-each-help" class="max-w-[60ch] text-sm leading-relaxed text-pretty text-muted">
+    <p id="cards-each-help" class="note">
       {t('players.cards.help')}
     </p>
   </fieldset>
 
-  <div
-    class="sticky bottom-0 mt-auto flex items-center justify-between gap-4 border-t border-ink bg-paper pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-  >
-    <p role="status" class="min-w-0 font-mono text-sm text-pretty">{status}</p>
-    <button
-      type="button"
-      disabled={!enoughPlayers(joining) || !playable}
-      class="min-h-12 shrink-0 cursor-pointer rounded-md bg-cobalt px-8 font-mono font-bold text-paper hover:bg-ink disabled:cursor-default disabled:bg-hairline disabled:text-muted"
-      onclick={goOn}
-    >
-      {t(writesCards ? 'setup.next' : 'setup.start')}
-    </button>
+  <div class="action-bar">
+    <div class="action-row">
+      <p role="status" class="font-mono text-sm text-pretty">{status}</p>
+      <button
+        type="button"
+        disabled={!enoughPlayers(joining) || !playable}
+        class="btn-main"
+        onclick={goOn}
+      >
+        {t(writesCards ? 'setup.next' : 'setup.start')}
+      </button>
+    </div>
   </div>
 </main>

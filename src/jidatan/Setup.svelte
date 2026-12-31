@@ -118,7 +118,6 @@
 {#snippet deckLabel(deck: Deck)}
   {const sample = $derived(sampleLine(deck))}
   <label class="group flex min-h-16 min-w-0 flex-1 cursor-pointer items-center gap-4 py-3 has-disabled:cursor-default">
-    <!-- The margin keeps a focused row clear of the bar at the bottom, also when that holds the update notice. -->
     <input
       type="checkbox"
       value={deck.id}
@@ -127,7 +126,7 @@
       onchange={onpick}
       aria-labelledby="deck-{deck.id}-name"
       aria-describedby={sample ? `deck-${deck.id}-sample` : undefined}
-      class="size-5 shrink-0 scroll-mb-40 cursor-pointer accent-cobalt disabled:cursor-default"
+      class="clear-of-bar size-5 shrink-0 cursor-pointer accent-cobalt disabled:cursor-default"
     />
     <span class="flex min-w-0 flex-1 flex-col gap-1">
       <span
@@ -175,7 +174,7 @@
   {#if ownDecks.length === 0}
     <p class="leading-relaxed text-pretty text-muted">{t('setup.own.none')}</p>
   {:else}
-    <ul role="list" aria-labelledby="own-decks" class="border-b border-hairline">
+    <ul role="list" aria-labelledby="own-decks">
       {#each ownDecks as deck (deck.id)}
         <li class="flex items-center gap-4 border-t border-hairline">
           {@render deckLabel(deck)}
@@ -184,7 +183,7 @@
             <button
               type="button"
               aria-label={t('setup.round.keep.label', { name: deck.name })}
-              class="link-quiet min-w-11 shrink-0 scroll-mb-40 cursor-pointer justify-end"
+              class="btn-quiet clear-of-bar justify-end"
               onclick={() => keep(deck)}
             >
               {t('setup.round.keep')}
@@ -194,7 +193,7 @@
               type="button"
               id="deck-{deck.id}-edit"
               aria-label={t('setup.edit.label', { name: deck.name })}
-              class="link-quiet min-w-11 shrink-0 scroll-mb-40 cursor-pointer justify-end"
+              class="btn-quiet clear-of-bar justify-end"
               onclick={() => edit(deck)}
             >
               {t('setup.edit')}
@@ -210,14 +209,14 @@
   <button
     bind:this={createButton}
     type="button"
-    class="mt-4 min-h-12 scroll-mb-40 cursor-pointer self-start rounded-md border border-ink px-4 font-mono text-sm hover:bg-ink hover:text-paper"
+    class="btn-line clear-of-bar mt-4 self-start"
     onclick={oncreate}
   >
     {t('setup.create')}
   </button>
   <button
     type="button"
-    class="link-quiet mt-2 min-w-11 scroll-mb-40 cursor-pointer self-start"
+    class="btn-quiet clear-of-bar mt-2 self-start"
     onclick={onreceive}
   >
     {t('setup.receive')}
@@ -226,7 +225,7 @@
     <button
       bind:this={installLink}
       type="button"
-      class="link-quiet mt-2 min-w-11 scroll-mb-40 cursor-pointer self-start"
+      class="btn-quiet clear-of-bar mt-2 self-start"
       onclick={oninstall}
     >
       {t('setup.install')}
@@ -234,7 +233,7 @@
   {/if}
 
   <h2 id="decks" class="mt-10 mb-2 font-mono text-sm text-muted">{t('setup.decks')}</h2>
-  <ul role="list" aria-labelledby="decks" class="mb-8 border-b border-hairline">
+  <ul role="list" aria-labelledby="decks" class="mb-8">
     {#each presets as deck (deck.id)}
       <li class="border-t border-hairline">
         {@render deckLabel(deck)}
@@ -244,16 +243,14 @@
 
   <SettingsPanel bind:settings onchange={onsettings} />
 
-  <div
-    class="sticky bottom-0 mt-auto border-t border-ink bg-paper pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-  >
+  <div class="action-bar">
     <UpdateNotice inline />
-    <div class="flex items-center justify-between gap-4">
-      <p role="status" class="min-w-0 font-mono text-sm text-pretty">{status}</p>
+    <div class="action-row">
+      <p role="status" class="font-mono text-sm text-pretty">{status}</p>
       <button
         type="button"
         disabled={!settings.named && pickedCards === 0}
-        class="min-h-12 shrink-0 cursor-pointer rounded-md bg-cobalt px-8 font-mono font-bold text-paper hover:bg-ink disabled:cursor-default disabled:bg-hairline disabled:text-muted"
+        class="btn-main"
         onclick={settings.named ? onnext : onstart}
       >
         {t(settings.named ? 'setup.next' : 'setup.start')}

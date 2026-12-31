@@ -23,6 +23,11 @@
     outline: 2px solid var(--color-cobalt);
     outline-offset: 3px;
   }
+
+  /* Focused from script to say where the player is; there is nothing to press, so no ring. */
+  [tabindex='-1']:focus-visible {
+    outline: none;
+  }
 }
 
 /* While the play stage covers the page. */
@@ -34,9 +39,59 @@ html.in-play {
 /* Large type only where it leaves room for the rest: a phone held sideways is wide but very short. */
 @custom-variant roomy (@media (width >= 48rem) and (height >= 36rem));
 
+/* A phone held sideways. */
+@custom-variant squat (@media (orientation: landscape) and (height < 36rem));
+
 /* A link that stands by itself on a line. */
 @utility link-quiet {
   @apply inline-flex min-h-11 items-center font-mono text-sm text-cobalt underline decoration-1 underline-offset-4 hover:text-ink;
+}
+
+/* The one main action of a screen. It may get narrower than its text, which then wraps. */
+@utility btn-main {
+  @apply min-h-12 cursor-pointer rounded-md bg-cobalt px-8 py-2 font-mono font-bold text-paper hover:bg-ink disabled:cursor-default disabled:bg-hairline disabled:text-muted;
+}
+
+/* Any other action that needs an outline to be found. */
+@utility btn-line {
+  @apply min-h-12 cursor-pointer rounded-md border border-ink px-4 font-mono text-sm enabled:hover:bg-ink enabled:hover:text-paper disabled:cursor-default disabled:border-hairline disabled:text-muted;
+}
+
+/* A button that looks like `link-quiet`, wide enough to tap when its word is short. */
+@utility btn-quiet {
+  @apply link-quiet min-w-11 cursor-pointer text-left disabled:cursor-default disabled:text-muted disabled:no-underline;
+}
+
+@utility field {
+  @apply min-h-12 w-full min-w-0 rounded-md border border-ink bg-card px-3 placeholder:text-muted;
+}
+
+/* Help and notes. A line that says something failed adds `text-ink`. */
+@utility note {
+  @apply max-w-[60ch] text-sm leading-relaxed text-pretty text-muted;
+}
+
+/* Stays at the bottom of the screen, clear of the home indicator. */
+@utility action-bar {
+  @apply sticky bottom-0 mt-auto border-t border-ink bg-paper pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))];
+}
+
+/* The row in the bar. The status takes what the buttons leave; where that is too little for it, they go below. */
+@utility action-row {
+  @apply flex flex-wrap items-center justify-between gap-x-4 gap-y-2;
+
+  > :where(p, div) {
+    @apply min-w-0 grow basis-[12ch];
+  }
+
+  > :where(button:last-child) {
+    @apply ml-auto;
+  }
+}
+
+/* Keeps a focused control clear of the bar at the bottom, also when that holds the update notice. */
+@utility clear-of-bar {
+  @apply scroll-mb-40;
 }
 
 /* Page gutter that also clears the notch when a phone is held sideways. */

@@ -150,9 +150,6 @@
     onchange(null);
     galleryButton.focus(); // the button that was pressed goes with the picture
   }
-
-  const QUIET =
-    'scroll-mb-40 min-h-11 min-w-11 shrink-0 cursor-pointer font-mono text-sm text-cobalt underline decoration-1 underline-offset-4 hover:text-ink disabled:cursor-default disabled:text-muted disabled:no-underline';
 </script>
 
 <div class="mt-2">
@@ -163,7 +160,7 @@
       type="button"
       disabled={busy}
       aria-describedby={error === null ? undefined : `${idPrefix}-photo-error`}
-      class={QUIET}
+      class="btn-quiet clear-of-bar"
       bind:this={galleryButton}
       onclick={() => openPicker(galleryInput)}
     >
@@ -175,7 +172,7 @@
         type="button"
         disabled={busy}
         aria-describedby={error === null ? undefined : `${idPrefix}-photo-error`}
-        class={QUIET}
+        class="btn-quiet clear-of-bar"
         onclick={() => openPicker(cameraInput)}
       >
         {t('editor.photo.camera')}
@@ -186,7 +183,7 @@
       type="button"
       disabled={busy}
       aria-describedby={error === null ? undefined : `${idPrefix}-photo-error`}
-      class={QUIET}
+      class="btn-quiet clear-of-bar"
       bind:this={searchButton}
       onclick={() => openSearch('wiki')}
     >
@@ -198,7 +195,7 @@
         type="button"
         disabled={busy}
         aria-describedby={error === null ? undefined : `${idPrefix}-photo-error`}
-        class={QUIET}
+        class="btn-quiet clear-of-bar"
         bind:this={gifButton}
         onclick={() => openSearch('gif')}
       >
@@ -206,7 +203,7 @@
       </button>
     {/if}
     {#if media}
-      <button type="button" disabled={busy} class={QUIET} onclick={remove}>
+      <button type="button" disabled={busy} class="btn-quiet clear-of-bar" onclick={remove}>
         {t(media.kind === 'gif' ? 'editor.gif.remove' : 'editor.photo.remove')}
       </button>
     {/if}

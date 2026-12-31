@@ -352,7 +352,7 @@ test('a picture and the longest text fit next to each other', async ({ page }) =
 const TARGETS = 'main :is(button, a, select, label:has(input), input:not([type=radio], [type=checkbox], [hidden]))';
 const MIN_TARGET = 44; // px
 
-const bottomBar = (page: Page) => page.locator('main > .sticky');
+const bottomBar = (page: Page) => page.locator('main > .action-bar');
 
 // What the bar at the bottom lies over, by its text or tag, with the page scrolled to its end.
 const coveredByBar = (page: Page) =>

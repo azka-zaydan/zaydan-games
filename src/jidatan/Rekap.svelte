@@ -91,7 +91,7 @@
   {#if players.length > 0}
     <section class="mt-10">
       <h2 id="scores" class="mb-2 font-mono text-sm text-muted">{t('rekap.scores')}</h2>
-      <ol role="list" aria-labelledby="scores" class="border-b border-hairline">
+      <ol role="list" aria-labelledby="scores">
         {#each scores as { player, tally: score } (player)}
           <li class="flex items-baseline justify-between gap-6 border-t border-hairline py-3">
             <span class="min-w-0 font-display text-xl leading-snug font-medium wrap-anywhere">{player}</span>
@@ -118,7 +118,7 @@
     {#if session.results.length === 0}
       <p class="text-lg text-muted">{t('rekap.none')}</p>
     {:else}
-      <ol role="list" class="border-b border-hairline">
+      <ol role="list">
         {#each session.results as { card, outcome, player }, index (index)}
           <li class="flex items-baseline justify-between gap-6 border-t border-hairline py-3">
             <span class="min-w-0 font-display text-xl leading-snug font-medium wrap-anywhere">{card.text}</span>
@@ -169,7 +169,7 @@
         <p class="leading-relaxed text-pretty wrap-anywhere">{t('rekap.round', { name: round.name })}</p>
         <button
           type="button"
-          class="min-h-12 cursor-pointer self-start rounded-md border border-ink px-3 sm:px-4 font-mono text-sm hover:bg-ink hover:text-paper"
+          class="btn-line clear-of-bar self-start"
           onclick={keep}
         >
           {t('rekap.round.keep')}
@@ -181,44 +181,27 @@
     </div>
   {/if}
 
-  <div
-    class="sticky bottom-0 mt-auto flex flex-wrap items-center gap-2 border-t border-ink bg-paper pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-  >
-    <button
-      type="button"
-      class={[
-        'min-h-12 cursor-pointer rounded-md bg-cobalt px-4 font-mono text-sm font-bold text-paper hover:bg-ink',
-        // Alone on its row on a phone, unless there are new cards to write: then two rows hold all four buttons.
-        offersNewCards ? 'max-sm:grow' : 'max-sm:basis-full',
-      ]}
-      onclick={() => onagain('all')}
-    >
-      {t('rekap.again')}
-    </button>
-    {#if offersNewCards}
+  <div class="action-bar">
+    <div class="action-row gap-2">
       <button
         type="button"
-        class="min-h-12 cursor-pointer rounded-md border border-ink px-3 sm:px-4 font-mono text-sm hover:bg-ink hover:text-paper"
-        onclick={onnewcards}
+        class={[
+          'btn-main px-4 text-sm',
+          // Alone on its row on a phone, unless there are new cards to write: then two rows hold all four buttons.
+          // That is also why the outlined ones are narrower there.
+          offersNewCards ? 'max-sm:grow' : 'max-sm:basis-full',
+        ]}
+        onclick={() => onagain('all')}
       >
-        {t('rekap.newCards')}
+        {t('rekap.again')}
       </button>
-    {/if}
-    {#if hasUnguessed}
-      <button
-        type="button"
-        class="min-h-12 cursor-pointer rounded-md border border-ink px-3 sm:px-4 font-mono text-sm hover:bg-ink hover:text-paper"
-        onclick={() => onagain('unguessed')}
-      >
-        {t('rekap.unguessed')}
-      </button>
-    {/if}
-    <button
-      type="button"
-      class="ml-auto min-h-11 min-w-11 cursor-pointer font-mono text-sm text-cobalt underline decoration-1 underline-offset-4 hover:text-ink"
-      onclick={onback}
-    >
-      {t('rekap.back')}
-    </button>
+      {#if offersNewCards}
+        <button type="button" class="btn-line max-sm:px-3" onclick={onnewcards}>{t('rekap.newCards')}</button>
+      {/if}
+      {#if hasUnguessed}
+        <button type="button" class="btn-line max-sm:px-3" onclick={() => onagain('unguessed')}>{t('rekap.unguessed')}</button>
+      {/if}
+      <button type="button" class="btn-quiet" onclick={onback}>{t('rekap.back')}</button>
+    </div>
   </div>
 </main>

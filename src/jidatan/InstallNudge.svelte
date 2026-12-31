@@ -27,18 +27,13 @@
     asking = true;
     void promptInstall().then(oncontinue);
   }
-
-  const MAIN =
-    'min-h-12 shrink-0 cursor-pointer rounded-md bg-cobalt px-8 font-mono font-bold text-paper hover:bg-ink disabled:cursor-default disabled:bg-hairline disabled:text-muted';
-  const QUIET =
-    'min-h-11 min-w-11 cursor-pointer text-left font-mono text-sm text-cobalt underline decoration-1 underline-offset-4 hover:text-ink';
 </script>
 
 <main class="page-gutter mx-auto flex w-full max-w-[46rem] flex-1 flex-col pt-6 roomy:pt-16">
   <h1
     bind:this={title}
     tabindex="-1"
-    class="font-display text-5xl leading-none font-medium tracking-tight roomy:text-6xl"
+    class="font-display text-5xl leading-none font-medium tracking-tight text-balance roomy:text-6xl"
   >
     {t('nudge.title')}
   </h1>
@@ -52,14 +47,14 @@
     {/if}
   </div>
 
-  <div
-    class="sticky bottom-0 mt-auto flex items-center justify-between gap-4 border-t border-ink bg-paper pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-  >
-    <button type="button" class={installable ? QUIET : [MAIN, 'ml-auto']} onclick={oncontinue}>
-      {t('nudge.continue')}
-    </button>
-    {#if installable}
-      <button type="button" disabled={asking} class={MAIN} onclick={install}>{t('nudge.install')}</button>
-    {/if}
+  <div class="action-bar">
+    <div class="action-row">
+      <button type="button" class={installable ? 'btn-quiet' : 'btn-main'} onclick={oncontinue}>
+        {t('nudge.continue')}
+      </button>
+      {#if installable}
+        <button type="button" disabled={asking} class="btn-main" onclick={install}>{t('nudge.install')}</button>
+      {/if}
+    </div>
   </div>
 </main>

@@ -118,9 +118,6 @@
   function itemId(clip: Clip): string {
     return `${idPrefix}-gif-${clip.id}`;
   }
-
-  const CLEAR_OF_BAR = 'scroll-mb-40';
-  const QUIET = `${CLEAR_OF_BAR} min-h-11 min-w-11 shrink-0 cursor-pointer font-mono text-sm text-cobalt underline decoration-1 underline-offset-4 hover:text-ink disabled:cursor-default disabled:text-muted disabled:no-underline`;
 </script>
 
 <form
@@ -140,24 +137,21 @@
       bind:this={queryInput}
       bind:value={query}
       aria-describedby="{idPrefix}-gif-source"
-      class={[CLEAR_OF_BAR, 'min-h-12 w-full min-w-0 rounded-md border border-ink bg-card px-3 placeholder:text-muted']}
+      class="field clear-of-bar"
     />
     <button
       type="submit"
       disabled={loading}
-      class={[
-        CLEAR_OF_BAR,
-        'min-h-12 shrink-0 cursor-pointer rounded-md border border-ink px-4 font-mono text-sm enabled:hover:bg-ink enabled:hover:text-paper disabled:cursor-default disabled:border-hairline disabled:text-muted',
-      ]}
+      class="btn-line clear-of-bar"
       bind:this={submitButton}
     >
       {t('gif.search')}
     </button>
   </div>
-  <p id="{idPrefix}-gif-source" class="mt-2 text-sm leading-relaxed text-pretty text-muted">
+  <p id="{idPrefix}-gif-source" class="note mt-2">
     {t('gif.source', { provider: t(`gif.provider.${provider}`) })}
   </p>
-  <button type="button" class={QUIET} onclick={onclose}>{t('gif.close')}</button>
+  <button type="button" class="btn-quiet clear-of-bar" onclick={onclose}>{t('gif.close')}</button>
 </form>
 {#if provider === 'giphy'}
   <GiphyMark on="light" class="my-3 w-40" />
@@ -172,7 +166,7 @@
           id={itemId(clip)}
           type="button"
           aria-label={clip.title === '' ? t('gif.pick.untitled') : t('gif.pick', { title: clip.title })}
-          class={[CLEAR_OF_BAR, 'block aspect-square w-full cursor-pointer disabled:cursor-default']}
+          class="clear-of-bar block aspect-square w-full cursor-pointer disabled:cursor-default"
           onclick={() => onpick(clip)}
         >
           <img
@@ -196,7 +190,7 @@
   <p role="alert" class="mt-2 text-sm leading-relaxed text-pretty">{t(`gif.${problem}`)}</p>
 {/if}
 {#if results?.more}
-  <button type="button" disabled={loading} class={QUIET} bind:this={moreButton} onclick={showMore}>
+  <button type="button" disabled={loading} class="btn-quiet clear-of-bar" bind:this={moreButton} onclick={showMore}>
     {t('gif.more')}
   </button>
 {/if}

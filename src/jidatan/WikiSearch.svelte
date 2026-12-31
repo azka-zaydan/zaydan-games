@@ -58,8 +58,6 @@
     if (image.parentElement === document.activeElement) queryInput.focus();
     candidates = candidates?.filter((other) => other !== candidate) ?? null;
   }
-
-  const CLEAR_OF_BAR = 'scroll-mb-40';
 </script>
 
 <form
@@ -78,32 +76,19 @@
       bind:this={queryInput}
       bind:value={query}
       aria-describedby="{idPrefix}-wiki-source"
-      class={[CLEAR_OF_BAR, 'min-h-12 w-full min-w-0 rounded-md border border-ink bg-card px-3 placeholder:text-muted']}
+      class="field clear-of-bar"
     />
     <button
       type="submit"
       disabled={loading || busy}
-      class={[
-        CLEAR_OF_BAR,
-        'min-h-12 shrink-0 cursor-pointer rounded-md border border-ink px-4 font-mono text-sm enabled:hover:bg-ink enabled:hover:text-paper disabled:cursor-default disabled:border-hairline disabled:text-muted',
-      ]}
+      class="btn-line clear-of-bar"
       bind:this={submitButton}
     >
       {t('wiki.search')}
     </button>
   </div>
-  <p id="{idPrefix}-wiki-source" class="mt-2 text-sm leading-relaxed text-pretty text-muted">{t('wiki.source')}</p>
-  <button
-    type="button"
-    disabled={busy}
-    class={[
-      CLEAR_OF_BAR,
-      'min-h-11 min-w-11 shrink-0 cursor-pointer font-mono text-sm text-cobalt underline decoration-1 underline-offset-4 hover:text-ink disabled:cursor-default disabled:text-muted disabled:no-underline',
-    ]}
-    onclick={onclose}
-  >
-    {t('wiki.close')}
-  </button>
+  <p id="{idPrefix}-wiki-source" class="note mt-2">{t('wiki.source')}</p>
+  <button type="button" disabled={busy} class="btn-quiet clear-of-bar" onclick={onclose}>{t('wiki.close')}</button>
 </form>
 <!-- The live region stays in the page so that filling it gets announced. -->
 <p bind:this={statusLine} role="status" tabindex="-1" class="font-mono text-sm">
@@ -113,17 +98,14 @@
   <p role="alert" class="mt-2 text-sm leading-relaxed text-pretty">{t(`wiki.${error}`)}</p>
 {/if}
 {#if candidates !== null && candidates.length > 0}
-  <ul role="list" class="mt-2 border-b border-hairline">
+  <ul role="list" class="mt-2">
     {#each candidates as candidate (candidate.credit.source)}
       <li class="border-t border-hairline">
         <button
           type="button"
           disabled={busy}
           aria-label={t('wiki.pick', { title: candidate.title })}
-          class={[
-            CLEAR_OF_BAR,
-            'flex min-h-11 w-full cursor-pointer items-center gap-3 py-2 text-left decoration-1 underline-offset-4 enabled:hover:underline disabled:cursor-default disabled:text-muted',
-          ]}
+          class="clear-of-bar flex min-h-11 w-full cursor-pointer items-center gap-3 py-2 text-left decoration-1 underline-offset-4 enabled:hover:underline disabled:cursor-default disabled:text-muted"
           onclick={() => onpick(candidate)}
         >
           <img

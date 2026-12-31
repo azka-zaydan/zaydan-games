@@ -287,14 +287,9 @@
     return t(`editor.error.${reason}`, { max: reason === 'full' ? DECK_CARDS_MAX : CARD_TEXT_MAX });
   }
 
-  // Keeps a focused control clear of the bar at the bottom.
-  const CLEAR_OF_BAR = 'scroll-mb-40';
-  // The same, with room for the picture, the buttons and a reason under the field.
+  // As `clear-of-bar`, with room for the picture, the buttons and a reason under the field.
   const ROOM_FOR_ROW = 'scroll-mb-80';
   const LABEL = 'font-mono text-sm text-muted';
-  const FIELD = 'min-h-12 w-full min-w-0 rounded-md border border-ink bg-card px-3 placeholder:text-muted';
-  const BUTTON = `${CLEAR_OF_BAR} min-h-12 shrink-0 cursor-pointer rounded-md border border-ink px-4 font-mono text-sm enabled:hover:bg-ink enabled:hover:text-paper disabled:cursor-default disabled:border-hairline disabled:text-muted`;
-  const QUIET = `${CLEAR_OF_BAR} min-h-11 min-w-11 shrink-0 cursor-pointer font-mono text-sm text-cobalt underline decoration-1 underline-offset-4 hover:text-ink disabled:cursor-default disabled:text-muted disabled:no-underline`;
 </script>
 
 <svelte:window
@@ -312,7 +307,7 @@
   <button
     type="button"
     disabled={waiting}
-    class="link-quiet min-w-11 cursor-pointer self-start disabled:cursor-default disabled:text-muted disabled:no-underline"
+    class="btn-quiet self-start"
     onmousedown={keepFocus}
     onclick={close}
   >
@@ -336,7 +331,7 @@
       oninput={() => (nameError = null)}
       onblur={leaveName}
       aria-describedby={nameError === null ? undefined : 'name-error'}
-      class={[FIELD, CLEAR_OF_BAR, 'mt-2 py-2 font-display text-2xl font-medium']}
+      class="field clear-of-bar mt-2 py-2 font-display text-2xl font-medium"
     />
     {#if nameError !== null}
       {@render errorLine('name-error', t(`editor.name.${nameError}`, { max: DECK_NAME_MAX }))}
@@ -358,11 +353,11 @@
               checked={deck.style === style}
               aria-describedby="style-{style}-help"
               onchange={() => change(restyleDeck(deck, style, Date.now()))}
-              class={[CLEAR_OF_BAR, 'size-5 shrink-0 cursor-pointer accent-cobalt']}
+              class="clear-of-bar size-5 shrink-0 cursor-pointer accent-cobalt"
             />
             {t(`style.${style}`)}
           </label>
-          <p id="style-{style}-help" class="pl-8 text-sm leading-relaxed text-pretty text-muted">
+          <p id="style-{style}-help" class="note pl-8">
             {t(`editor.style.${style}.help`)}
           </p>
         </div>
@@ -391,9 +386,9 @@
           oninput={() => (draft.error = null)}
           aria-invalid={draft.error !== null}
           aria-describedby={draft.error === null ? undefined : 'draft-error'}
-          class={[FIELD, CLEAR_OF_BAR]}
+          class="field clear-of-bar"
         />
-        <button type="submit" disabled={draft.busy} class={BUTTON}>{t('editor.add.button')}</button>
+        <button type="submit" disabled={draft.busy} class="btn-line clear-of-bar">{t('editor.add.button')}</button>
       </div>
       {#if draft.error !== null}
         {@render errorLine('draft-error', cardErrorText(draft.error))}
@@ -413,7 +408,7 @@
   <section class="mt-8">
     <div class="flex items-center justify-between gap-4 border-t border-hairline pt-2">
       <p role="status" class="font-mono text-sm">{t('setup.cards', { n: deck.cards.length })}</p>
-      <button id="peek" type="button" disabled={deck.cards.length === 0} class={[QUIET, 'text-right']} onclick={togglePeek}>
+      <button id="peek" type="button" disabled={deck.cards.length === 0} class="btn-quiet clear-of-bar justify-end" onclick={togglePeek}>
         {t(peeking ? 'editor.unpeek' : 'editor.peek')}
       </button>
     </div>
@@ -425,7 +420,7 @@
           {/each}
         </div>
       {/if}
-      <ul role="list" class="mt-2 border-b border-hairline">
+      <ul role="list" class="mt-2">
         {#each newestFirst as card (card.id)}
           <li class="border-t border-hairline py-2">
             {#if row?.id === card.id}
@@ -451,7 +446,7 @@
                     }}
                     aria-invalid={row.error !== null}
                     aria-describedby={row.error === null ? undefined : 'row-error'}
-                    class={[FIELD, ROOM_FOR_ROW, 'mt-2']}
+                    class={['field mt-2', ROOM_FOR_ROW]}
                   />
                   {#if row.error !== null}
                     {@render errorLine('row-error', cardErrorText(row.error))}
@@ -466,10 +461,10 @@
                   onbusy={holdFor(row)}
                 />
                 <div class="mt-2 flex items-center gap-4">
-                  <button type="submit" form="row-form" disabled={row.busy} class={BUTTON}>
+                  <button type="submit" form="row-form" disabled={row.busy} class="btn-line clear-of-bar">
                     {t('editor.card.save')}
                   </button>
-                  <button type="button" class={QUIET} onclick={() => closeRow(card.id)}>
+                  <button type="button" class="btn-quiet clear-of-bar" onclick={() => closeRow(card.id)}>
                     {t('editor.card.cancel')}
                   </button>
                 </div>
@@ -487,7 +482,7 @@
                     id="edit-{card.id}"
                     type="button"
                     aria-label={t('editor.card.edit.label', { text: card.text })}
-                    class={QUIET}
+                    class="btn-quiet clear-of-bar"
                     onclick={() => editRow(card)}
                   >
                     {t('editor.card.edit')}
@@ -495,7 +490,7 @@
                   <button
                     type="button"
                     aria-label={t('editor.card.remove.label', { text: card.text })}
-                    class={[QUIET, 'text-right']}
+                    class="btn-quiet clear-of-bar justify-end"
                     onclick={() => remove(card)}
                   >
                     {t('editor.card.remove')}
@@ -509,7 +504,7 @@
         {/each}
       </ul>
     {:else if deck.cards.length > 0}
-      <p class="text-sm leading-relaxed text-pretty text-muted">{t('editor.hidden')}</p>
+      <p class="note">{t('editor.hidden')}</p>
     {/if}
   </section>
 
@@ -518,12 +513,12 @@
       <h2 class="font-display text-2xl leading-tight font-medium">{t('editor.copy.title')}</h2>
       <label for="preset" class={[LABEL, 'mt-3 block']}>{t('editor.copy.pick')}</label>
       <div class="mt-2 flex gap-2">
-        <select id="preset" bind:value={presetId} class={[FIELD, CLEAR_OF_BAR, 'cursor-pointer']}>
+        <select id="preset" bind:value={presetId} class="field clear-of-bar cursor-pointer">
           {#each PRESETS as preset (preset.id)}
             <option value={preset.id}>{preset.name}</option>
           {/each}
         </select>
-        <button type="button" class={BUTTON} onclick={copy}>{t('editor.copy.button')}</button>
+        <button type="button" class="btn-line clear-of-bar" onclick={copy}>{t('editor.copy.button')}</button>
       </div>
     </section>
   {/if}
@@ -534,7 +529,7 @@
         <ShareDeck {deck} {loadMedia} onclose={closeShare} />
       </div>
     {:else if deck.cards.length > 0}
-      <button id="share" type="button" class={[QUIET, 'text-left']} onclick={() => (sharing = true)}>
+      <button id="share" type="button" class="btn-quiet clear-of-bar" onclick={() => (sharing = true)}>
         {t('editor.share')}
       </button>
     {/if}
@@ -543,33 +538,27 @@
       <div role="group" aria-labelledby="delete-question" class="w-full">
         <p id="delete-question" class="flex min-h-11 items-center text-pretty">{t('editor.delete.confirm')}</p>
         <div class="mt-2 flex items-center gap-4">
-          <button type="button" class={BUTTON} onclick={ondelete}>{t('editor.delete.yes')}</button>
-          <button id="delete-no" type="button" class={QUIET} onclick={keepDeck}>{t('editor.delete.no')}</button>
+          <button type="button" class="btn-line clear-of-bar" onclick={ondelete}>{t('editor.delete.yes')}</button>
+          <button id="delete-no" type="button" class="btn-quiet clear-of-bar" onclick={keepDeck}>{t('editor.delete.no')}</button>
         </div>
       </div>
     {:else}
-      <button id="delete" type="button" class={QUIET} onclick={askDelete}>{t('editor.delete')}</button>
+      <button id="delete" type="button" class="btn-quiet clear-of-bar" onclick={askDelete}>{t('editor.delete')}</button>
     {/if}
   </div>
 
-  <div
-    class="sticky bottom-0 mt-auto flex items-center justify-between gap-4 border-t border-ink bg-paper pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-  >
-    <div class="min-w-0 font-mono text-sm text-pretty">
-      <!-- The live region stays in the page so that filling it gets announced. -->
-      <p role="status">{saveSettled && !failed ? t('editor.saved') : ''}</p>
-      {#if saveSettled && failed}
-        <p role="alert">{t('editor.failed')}</p>
-      {/if}
+  <div class="action-bar">
+    <div class="action-row">
+      <div class="font-mono text-sm text-pretty">
+        <!-- The live region stays in the page so that filling it gets announced. -->
+        <p role="status">{saveSettled && !failed ? t('editor.saved') : ''}</p>
+        {#if saveSettled && failed}
+          <p role="alert">{t('editor.failed')}</p>
+        {/if}
+      </div>
+      <button type="button" disabled={waiting} class="btn-main" onmousedown={keepFocus} onclick={close}>
+        {t('editor.done')}
+      </button>
     </div>
-    <button
-      type="button"
-      disabled={waiting}
-      class="min-h-12 shrink-0 cursor-pointer rounded-md bg-cobalt px-8 font-mono font-bold text-paper hover:bg-ink disabled:cursor-default disabled:bg-hairline disabled:text-muted"
-      onmousedown={keepFocus}
-      onclick={close}
-    >
-      {t('editor.done')}
-    </button>
   </div>
 </main>

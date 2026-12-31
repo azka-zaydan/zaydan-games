@@ -12,7 +12,7 @@
   const pieces = $derived(creditPieces(t(creditParts(credit).key), credit));
 
   // The padding makes a link large enough to tap without moving the text.
-  const LINK = 'scroll-mb-40 py-3.5 text-cobalt underline decoration-1 underline-offset-4 hover:text-ink';
+  const LINK = 'clear-of-bar py-3.5 text-cobalt underline decoration-1 underline-offset-4 hover:text-ink';
   // The licence can come right after the title, so it reaches less far that way, or it would cover the title's end.
   const REACH = { title: '-mx-5 px-5', license: '-mr-5 -ml-2 pr-5 pl-2' };
 </script>

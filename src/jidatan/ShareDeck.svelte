@@ -137,12 +137,8 @@
     } else if (fileOutcome === 'send-failed') fileOutcome = null;
   }
 
-  const CLEAR_OF_BAR = 'scroll-mb-40';
-  // The same, with room for the notes and the buttons under the title.
+  // As `clear-of-bar`, with room for the notes and the buttons under the title.
   const ROOM_FOR_PANEL = 'scroll-mb-80';
-  const LINE = 'mt-2 text-sm leading-relaxed text-pretty';
-  const BUTTON = `${CLEAR_OF_BAR} min-h-12 shrink-0 cursor-pointer rounded-md border border-ink px-4 font-mono text-sm enabled:hover:bg-ink enabled:hover:text-paper`;
-  const QUIET = `${CLEAR_OF_BAR} min-h-11 min-w-11 shrink-0 cursor-pointer text-left font-mono text-sm text-cobalt underline decoration-1 underline-offset-4 hover:text-ink`;
 </script>
 
 <div bind:this={panel} role="group" aria-labelledby="share-title" class="w-full pt-2">
@@ -156,26 +152,26 @@
   </h2>
   <div role="group" aria-labelledby="share-link-title" class="mt-3">
     <h3 id="share-link-title" class="font-mono text-sm text-muted">{t('share.link.title')}</h3>
-    <p class={[LINE, 'text-muted']}>{t('share.link.note')}</p>
+    <p class="note mt-2">{t('share.link.note')}</p>
     {#if made}
       {#if made.left > 0}
-        <p class={LINE}>{t('share.link.left', { n: made.left })}</p>
+        <p class="note mt-2">{t('share.link.left', { n: made.left })}</p>
       {/if}
       {#if made.long}
-        <p class={LINE}>{t('share.link.long', { n: made.url.length })}</p>
+        <p class="note mt-2">{t('share.link.long', { n: made.url.length })}</p>
       {/if}
       <div class="mt-3 flex flex-wrap items-center gap-2">
         {#if sendable}
-          <button type="button" class={BUTTON} onclick={() => send(made.url)}>{t('share.link.send')}</button>
+          <button type="button" class="btn-line clear-of-bar" onclick={() => send(made.url)}>{t('share.link.send')}</button>
         {/if}
-        <button type="button" class={BUTTON} onclick={() => copy(made.url)}>{t('share.link.copy')}</button>
+        <button type="button" class="btn-line clear-of-bar" onclick={() => copy(made.url)}>{t('share.link.copy')}</button>
       </div>
       {#if outcome === 'send-failed'}
         {#key linkFailures}
-          <p role="alert" class={LINE}>{t('share.link.sendFailed')}</p>
+          <p role="alert" class="note mt-2 text-ink">{t('share.link.sendFailed')}</p>
         {/key}
       {:else if outcome === 'copy-refused'}
-        <p role="alert" class={LINE}>{t('share.link.manual')}</p>
+        <p role="alert" class="note mt-2 text-ink">{t('share.link.manual')}</p>
         <label for="share-link" class="mt-2 block font-mono text-sm text-muted">{t('share.link.field')}</label>
         <input
           id="share-link"
@@ -183,11 +179,11 @@
           readonly
           bind:this={field}
           value={made.url}
-          class={[CLEAR_OF_BAR, 'mt-2 min-h-12 w-full min-w-0 rounded-md border border-ink bg-card px-3']}
+          class="field clear-of-bar mt-2"
         />
       {/if}
     {:else if link?.ok === false}
-      <p role="alert" class={LINE}>{t(link.reason === 'too-long' ? 'share.link.tooLong' : 'share.link.failed')}</p>
+      <p role="alert" class="note mt-2 text-ink">{t(link.reason === 'too-long' ? 'share.link.tooLong' : 'share.link.failed')}</p>
     {/if}
     <!-- The live region stays in the page so that filling it gets announced. -->
     <p role="status" class="mt-2 font-mono text-sm">
@@ -203,7 +199,7 @@
     >
       {t('share.file.title')}
     </h3>
-    <p class={[LINE, 'text-muted']}>{t('share.file.note')}</p>
+    <p class="note mt-2">{t('share.file.note')}</p>
     <!-- As high as the button whose place it takes, so that what comes up below is not under the finger. -->
     <div
       role="status"
@@ -230,24 +226,24 @@
       {/if}
     </div>
     {#if file?.ok === false}
-      <p role="alert" class={LINE}>{t(file.reason === 'too-big' ? 'share.file.tooBig' : 'share.file.failed')}</p>
+      <p role="alert" class="note mt-2 text-ink">{t(file.reason === 'too-big' ? 'share.file.tooBig' : 'share.file.failed')}</p>
     {/if}
     {#if file === null || file.ok === false}
-      <button type="button" class={[BUTTON, 'mt-3']} onclick={prepareFile}>{t('share.file.make')}</button>
+      <button type="button" class="btn-line clear-of-bar mt-3" onclick={prepareFile}>{t('share.file.make')}</button>
     {:else if ready}
       <div class="mt-3 flex flex-wrap items-center gap-2">
         {#each ways as way (way)}
-          <button type="button" class={BUTTON} onclick={() => handOut(way, ready.file)}>
+          <button type="button" class="btn-line clear-of-bar" onclick={() => handOut(way, ready.file)}>
             {t(way === 'share' ? 'share.file.send' : 'share.file.download')}
           </button>
         {/each}
       </div>
       {#if fileOutcome === 'send-failed'}
         {#key fileFailures}
-          <p role="alert" class={LINE}>{t('share.file.sendFailed')}</p>
+          <p role="alert" class="note mt-2 text-ink">{t('share.file.sendFailed')}</p>
         {/key}
       {/if}
     {/if}
   </div>
-  <button type="button" class={[QUIET, 'mt-2']} onclick={onclose}>{t('share.close')}</button>
+  <button type="button" class="btn-quiet clear-of-bar mt-2" onclick={onclose}>{t('share.close')}</button>
 </div>

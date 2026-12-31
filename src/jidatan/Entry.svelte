@@ -84,14 +84,10 @@
 
   const TITLE =
     'mt-4 font-display text-5xl leading-none font-medium tracking-tight text-balance wrap-anywhere roomy:text-6xl';
-  const BAR =
-    'sticky bottom-0 mt-auto flex items-center justify-between gap-4 border-t border-ink bg-paper pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]';
-  const MAIN_BUTTON =
-    'min-h-12 cursor-pointer rounded-md bg-cobalt px-8 font-mono font-bold text-paper hover:bg-ink';
 </script>
 
 <main class="page-gutter mx-auto flex w-full max-w-[46rem] flex-1 flex-col pt-4 roomy:pt-10">
-  <button type="button" class="link-quiet min-w-11 cursor-pointer self-start" onclick={oncancel}>
+  <button type="button" class="btn-quiet self-start" onclick={oncancel}>
     {t('entry.cancel')}
   </button>
 
@@ -103,35 +99,29 @@
     {#if failed}
       <p role="alert" class="mt-5 mb-8 text-sm leading-relaxed text-pretty">{t('editor.failed')}</p>
     {/if}
-    <div class={BAR}>
-      {#if ahead.playable}
-        <p class="min-w-0 font-mono text-sm text-pretty">{t('entry.done.count', { n: ahead.cards })}</p>
-      {/if}
-      <button
-        type="button"
-        disabled={!ahead.playable}
-        class={[
-          MAIN_BUTTON,
-          'ml-auto shrink-0 disabled:cursor-default disabled:bg-hairline disabled:text-muted',
-        ]}
-        onclick={onstart}
-      >
-        {t('setup.start')}
-      </button>
+    <div class="action-bar">
+      <div class="action-row">
+        {#if ahead.playable}
+          <p class="font-mono text-sm text-pretty">{t('entry.done.count', { n: ahead.cards })}</p>
+        {/if}
+        <button type="button" disabled={!ahead.playable} class="btn-main" onclick={onstart}>{t('setup.start')}</button>
+      </div>
     </div>
   {:else if !holding}
     <h1 {@attach arrive} tabindex="-1" class={TITLE}>{t('entry.pass', { name: player })}</h1>
     <p class="mt-5 mb-8 text-lg leading-relaxed text-pretty text-muted">{t('entry.pass.help')}</p>
-    <div class={BAR}>
-      <button
-        type="button"
-        class={[MAIN_BUTTON, 'ml-auto min-w-0 py-2 wrap-anywhere']}
-        onclick={() => {
-          holding = true;
-        }}
-      >
-        {t('entry.ready', { name: player })}
-      </button>
+    <div class="action-bar">
+      <div class="action-row">
+        <button
+          type="button"
+          class="btn-main min-w-0 wrap-anywhere"
+          onclick={() => {
+            holding = true;
+          }}
+        >
+          {t('entry.ready', { name: player })}
+        </button>
+      </div>
     </div>
   {:else}
     <!-- Live, because the focus stays in the field while the heading counts on. -->
@@ -157,14 +147,9 @@
           oninput={() => (draftError = null)}
           aria-invalid={draftError !== null}
           aria-describedby={draftError === null ? undefined : 'secret-error'}
-          class="min-h-12 w-full min-w-0 rounded-md border border-ink bg-card px-3"
+          class="field"
         />
-        <button
-          type="submit"
-          class="min-h-12 shrink-0 cursor-pointer rounded-md border border-ink px-4 font-mono text-sm hover:bg-ink hover:text-paper"
-        >
-          {t('entry.save')}
-        </button>
+        <button type="submit" class="btn-line">{t('entry.save')}</button>
       </div>
       {#if draftError !== null}
         <p id="secret-error" role="alert" class="mt-2 text-sm leading-relaxed text-pretty">{errorText(draftError)}</p>
