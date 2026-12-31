@@ -105,6 +105,12 @@ const overflowOfParent = (target: Locator) =>
 
 const fontSize = (target: Locator) => target.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
 
+// A picture is hidden until it has loaded. The text then makes room for it and is fitted again a frame later.
+async function expectCardFits(page: Page) {
+  await expect(stage(page).locator('img.hidden')).toHaveCount(0);
+  await expect.poll(() => overflowOfParent(card(page))).toBe(0);
+}
+
 // Puts another text in the card and resizes the screen a little, which makes the game fit it again.
 async function refit(page: Page, text: string): Promise<number> {
   const viewport = page.viewportSize();
@@ -155,13 +161,14 @@ test('a card and its answer fit the screen', async ({ page }) => {
   await startSessionWithAnswers(page);
   await stage(page).click();
   await passCountdown(page);
+  await expectCardFits(page);
   await expectInViewport(page, card(page), ...answerButtons(page));
-  expect(await overflowOfParent(card(page))).toBe(0);
   await expectNoScroll(page);
 
   await button(page, 'benar').click();
   await page.clock.runFor(KILAS);
   await expectPhase(page, 'jawaban');
+  await expectCardFits(page);
   const parts = [
     card(page),
     button(page, 'udahan'),
@@ -169,7 +176,6 @@ test('a card and its answer fit the screen', async ({ page }) => {
   ];
   await expectInViewport(page, ...parts);
   await expectNoOverlap(parts);
-  expect(await overflowOfParent(card(page))).toBe(0);
   await expectNoScroll(page);
 
   await page.touchscreen.tap(...(await centreOf(card(page))));
