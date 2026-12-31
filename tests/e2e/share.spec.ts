@@ -1,5 +1,5 @@
 import { readFile, truncate, writeFile } from 'node:fs/promises';
-import { type Browser, type Page, type Route, expect } from '@playwright/test';
+import { type Browser, type Locator, type Page, type Route, expect } from '@playwright/test';
 import sharp from 'sharp';
 import commons from '../../src/core/media/fixtures/commons.json' with { type: 'json' };
 import searchEn from '../../src/core/media/fixtures/search-en.json' with { type: 'json' };
@@ -289,6 +289,92 @@ test('shows the link to copy by hand when the browser refuses to', async ({ page
   const link = await linkField(page).inputValue();
   expectLink(page, link);
   expect(await page.evaluate(() => getSelection()?.toString())).toBe(link);
+});
+
+test('keeps the link to copy by hand when sending it fails after that', async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new DOMException('refused', 'NotAllowedError'));
+    Reflect.set(navigator, 'share', () => Promise.reject(new DOMException('refused', 'NotAllowedError')));
+  });
+  await openPanel(page);
+  await button(page, 'salin link').click();
+  await expect(linkField(page)).toBeFocused();
+  await button(page, 'kirim link').click();
+  await expect(panel(page).getByText('gagal ngirim dari sini. pake "salin link" aja.', { exact: true })).toBeVisible();
+  await expect(linkField(page)).toBeVisible();
+  await expect(panel(page).getByText('gak bisa nyalin otomatis. salin sendiri dari kotak ini.', { exact: true })).toBeVisible();
+
+  // It goes once copying works.
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.resolve();
+  });
+  await button(page, 'salin link').click();
+  await expect(linkPart(page).getByRole('status')).toHaveText('link kesalin');
+  await expect(linkField(page)).toHaveCount(0);
+  await expect(panel(page).getByRole('alert')).toHaveCount(0);
+});
+
+/** Call before the page is opened. The browser refuses to copy, but only once the returned function is called. */
+async function refuseCopyLater(page: Page) {
+  await page.addInitScript(() => {
+    navigator.clipboard.writeText = () =>
+      new Promise((_, reject) => {
+        Reflect.set(window, 'refuseCopy', () => reject(new DOMException('refused', 'NotAllowedError')));
+      });
+  });
+  return () => page.evaluate(() => Reflect.get(window, 'refuseCopy')());
+}
+
+test('a refusal to copy that comes late leaves the focus where the player went', async ({ page }) => {
+  const refuse = await refuseCopyLater(page);
+  await openPanel(page);
+  await button(page, 'salin link').click();
+  await button(page, 'siapin file').focus();
+  await refuse();
+  await expect(linkField(page)).toBeVisible();
+  await expect(button(page, 'siapin file')).toBeFocused();
+});
+
+test('says how many cards with the same text went in as one, by link and by file', async ({ page }) => {
+  const merged = (part: Locator) => part.getByText('2 kartu yang teksnya sama digabung jadi satu.', { exact: true });
+  await openPanel(page);
+  await button(page, 'siapin file').click();
+  await expect(filePart(page).getByRole('status')).toHaveText(/^filenya siap/);
+  await expect(panel(page)).not.toContainText('digabung');
+
+  // Two players can write the same card in secret, and the round can be kept as a deck.
+  await expect.poll(async () => (await decksOf(page))[0]?.cards.length).toBe(2);
+  await page.evaluate(
+    ({ name, store }) =>
+      new Promise<void>((resolve, reject) => {
+        const opening = indexedDB.open(name);
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const change = opening.result.transaction(store, 'readwrite');
+          const reading = change.objectStore(store).getAll();
+          reading.onsuccess = () => {
+            const [deck] = reading.result;
+            deck.cards.push({ id: 'twin', text: 'Cilok', author: 'Budi' });
+            change.objectStore(store).put(deck);
+          };
+          change.onerror = () => reject(change.error);
+          change.oncomplete = () => {
+            opening.result.close();
+            resolve();
+          };
+        };
+      }),
+    { name: DB_NAME, store: STORES.decks },
+  );
+  await page.reload();
+  await button(page, 'ubah deck 1 Jan 2026').click();
+  await expect(cardCount(page, 3)).toBeVisible();
+  await button(page, 'bagiin').click();
+  await expect(merged(linkPart(page))).toBeVisible();
+  await expect(merged(filePart(page))).toHaveCount(0);
+  await button(page, 'siapin file').click();
+  await expect(merged(filePart(page))).toBeVisible();
+  await expect(panel(page)).not.toContainText(/cilok/i);
 });
 
 test('says how many photos stay behind', async ({ page }) => {
@@ -642,6 +728,8 @@ test.describe('taking a deck in', () => {
     'link ini dari versi game yang lebih baru, tapi versi itu belom nyampe ke sini. tutup semua tab game ini, terus buka lagi linknya.';
   const OFFLINE =
     'lagi gak ada sambungan. foto Wikipedia di deck ini cuma bisa diunduh pas online, jadi belom disimpen. nyalain internet dulu, terus simpen lagi.';
+  const NOT_SAVED =
+    'gagal nyimpen di perangkat ini. gak ada yang disimpen. coba tutup tab lain, atau cek ruang penyimpanan lu.';
   const PLAIN: SharedDeck = { name: NAME, style: 'peragain', cards: CARDS.map((text) => ({ text })) };
   const FILES = ['Rendang Padang.jpg', 'Tidak ada.jpg']; // the second one is answered as missing
   const PICTURED: SharedDeck = {
@@ -751,9 +839,9 @@ test.describe('taking a deck in', () => {
     await button(page, 'simpen deck ini').click();
     await expect(line(page, 'kesimpen sebagai "deck 1 Jan 2026".')).toBeVisible();
     await expect(page.getByText(/gak keambil/)).toHaveCount(0);
-    await expect(button(page, 'oke')).toBeFocused();
+    await expect(button(page, 'balik ke deck')).toBeFocused();
     await expectNoCards(page);
-    await goOn(page, 'oke');
+    await goOn(page, 'balik ke deck');
     await expect(setup(page)).toBeFocused();
     await expect(deckBox(page, 'deck 1 Jan 2026')).toBeChecked();
     const [deck] = await decksOf(page);
@@ -894,11 +982,11 @@ test.describe('taking a deck in', () => {
     const fragment = await fragmentOf(PLAIN);
     await openLink(page, fragment);
     await button(page, 'simpen deck ini').click();
-    await goOn(page, 'oke');
+    await goOn(page, 'balik ke deck');
     await setHash(page, fragment);
     await button(page, 'simpen deck ini').click();
     await expect(line(page, `kesimpen sebagai "${NAME} (2)".`)).toBeVisible();
-    await goOn(page, 'oke');
+    await goOn(page, 'balik ke deck');
     await expect(deckBox(page, NAME)).toHaveCount(2);
     await expect(deckBox(page, `${NAME} (2)`)).toBeChecked();
   });
@@ -907,7 +995,7 @@ test.describe('taking a deck in', () => {
     const fragment = await fragmentOf(PLAIN);
     await openLink(page, fragment);
     await button(page, 'simpen deck ini').click();
-    await goOn(page, 'oke');
+    await goOn(page, 'balik ke deck');
     await expect(deckBox(page, NAME)).toBeChecked();
 
     const release = await holdStore(context, STORES.decks);
@@ -933,7 +1021,7 @@ test.describe('taking a deck in', () => {
     await page.goto(`/jidatan/${await fragmentOf(PLAIN)}`);
     await button(page, 'simpen deck ini').click();
     await expect(line(page, `kesimpen sebagai "${NAME}".`)).toBeVisible({ timeout: 8000 });
-    await expect(button(page, 'oke')).toBeFocused();
+    await expect(button(page, 'balik ke deck')).toBeFocused();
   });
 
   test('a database that an older page never lets go of ends in the line about saving', async ({ page }) => {
@@ -943,9 +1031,7 @@ test.describe('taking a deck in', () => {
     }, DB_NAME);
     await page.goto(`/jidatan/${await fragmentOf(PLAIN)}`);
     await button(page, 'simpen deck ini').click();
-    await expect(page.getByRole('alert')).toHaveText('gagal nyimpen di perangkat ini. gak ada yang disimpen.', {
-      timeout: 8000,
-    });
+    await expect(page.getByRole('alert')).toHaveText(NOT_SAVED, { timeout: 8000 });
     await button(page, 'gak jadi').click();
     await expect(ask(page)).toBeFocused();
   });
@@ -969,7 +1055,7 @@ test.describe('taking a deck in', () => {
     await expect(line(page, '1 pake foto')).toBeVisible();
     await expectNoCards(page);
     await button(page, 'simpen deck ini').click();
-    await goOn(page, 'oke');
+    await goOn(page, 'balik ke deck');
     expect((await decksOf(page))[0]?.cards.map(({ media }) => media)).toEqual([gif, preset]);
 
     await button(page, `ubah ${NAME}`).click();
@@ -1001,7 +1087,7 @@ test.describe('taking a deck in', () => {
     answer();
     await expect(line(page, `kesimpen sebagai "${NAME}".`)).toBeVisible();
     await expect(line(page, '1 foto Wikipedia gak keambil. kartunya tetep ada, tanpa foto.')).toBeVisible();
-    await expect(button(page, 'oke')).toBeFocused();
+    await expect(button(page, 'balik ke deck')).toBeFocused();
     await expectNoCards(page);
 
     const [picture, ...others] = await picturesOf(page);
@@ -1101,7 +1187,7 @@ test.describe('taking a deck in', () => {
     await openLink(page, link);
     await expect(line(page, '1 pake foto Wikipedia, diunduh pas disimpen')).toBeVisible();
     await button(page, 'simpen deck ini').click();
-    await goOn(page, 'oke');
+    await goOn(page, 'balik ke deck');
     await button(page, 'ubah deck 1 Jan 2026').click();
     await button(page, 'intip').click();
     const card = page.getByRole('listitem').filter({ hasText: 'rendang' });
@@ -1157,7 +1243,7 @@ test.describe('taking a deck in', () => {
     await openLink(page, await fragmentOf(PICTURED));
     await refuseDeckSaves(page);
     await button(page, 'simpen deck ini').click();
-    await expect(page.getByRole('alert')).toHaveText('gagal nyimpen di perangkat ini. gak ada yang disimpen.');
+    await expect(page.getByRole('alert')).toHaveText(NOT_SAVED);
     await expect(preview(page)).toBeFocused();
     await expectNothingStored(page);
     await button(page, 'gak jadi').click();
@@ -1208,7 +1294,7 @@ test.describe('taking a deck in', () => {
     await setHash(page, await fragmentOf({ ...PLAIN, name: 'yang baru' }));
     await expect.poll(() => new URL(page.url()).hash).toBe('');
     answer();
-    await goOn(page, 'oke');
+    await goOn(page, 'balik ke deck');
     await expect(preview(page)).toBeFocused();
     await expect(line(page, 'yang baru')).toBeVisible();
     await page.clock.runFor(SETTLE);
@@ -1242,7 +1328,7 @@ test.describe('taking a deck in', () => {
     await expect(button(page, 'batal')).toBeVisible();
     await setWaiting(page);
     answer();
-    await expect(page.getByRole('alert')).toHaveText('gagal nyimpen di perangkat ini. gak ada yang disimpen.');
+    await expect(page.getByRole('alert')).toHaveText(NOT_SAVED);
     await expect(line(page, NAME)).toBeVisible();
     await expect(line(page, 'yang baru')).toHaveCount(0);
     await expectWaitingAfter(page, 'gak jadi');
@@ -1282,12 +1368,12 @@ test.describe('taking a deck in', () => {
   test('a double tap on simpen deck ini does not close the result', async ({ page }) => {
     await openLink(page, await fragmentOf(PLAIN));
     await button(page, 'simpen deck ini').click();
-    await button(page, 'oke').click();
+    await button(page, 'balik ke deck').click();
     await page.clock.runFor(SETTLE - 1);
-    await button(page, 'oke').click();
+    await button(page, 'balik ke deck').click();
     await expect(line(page, `kesimpen sebagai "${NAME}".`)).toBeVisible();
     await page.clock.runFor(1);
-    await button(page, 'oke').click();
+    await button(page, 'balik ke deck').click();
     await expect(deckBox(page, NAME)).toBeChecked();
   });
 
@@ -1357,6 +1443,112 @@ test.describe('taking a deck in', () => {
     await expect(setup(page)).toBeFocused();
   });
 
+  test('a link that was opened while the browser asks about the sensors is offered again after the round', async ({ page }) => {
+    const allow = await holdSensors(page);
+    await openSetup(page);
+    await deckBox(page, /Jajan Mulu/).check();
+    await goOn(page, 'mulai');
+    await paste(page, await fragmentOf(PLAIN));
+    await expect(preview(page)).toBeFocused();
+    await allow();
+    await expectPhase(page, 'siap');
+    await goOn(page, 'udahan');
+    await goOn(page, 'balik');
+    await expect(preview(page)).toBeFocused();
+    await expect(line(page, NAME)).toBeVisible();
+    await expectNothingStored(page);
+
+    // Once it is turned down it does not come up again.
+    await page.clock.runFor(SETTLE);
+    await button(page, 'gak jadi').click();
+    await button(page, 'balik').click();
+    await button(page, 'masukin deck').click();
+    await expect(box(page)).toHaveValue('');
+    await expect(preview(page)).toHaveCount(0);
+  });
+
+  test('a deck that was kept while the browser asks about the sensors is not offered again', async ({ page }) => {
+    const allow = await holdSensors(page);
+    await openSetup(page);
+    await deckBox(page, /Jajan Mulu/).check();
+    await goOn(page, 'mulai');
+    await paste(page, await fragmentOf(PLAIN));
+    await button(page, 'simpen deck ini').click();
+    await expect(line(page, `kesimpen sebagai "${NAME}".`)).toBeVisible();
+    await allow();
+    await expectPhase(page, 'siap');
+    await goOn(page, 'udahan');
+    await goOn(page, 'balik');
+    await expect(ask(page)).toBeFocused();
+    await expect(preview(page)).toHaveCount(0);
+  });
+
+  /** That the button is the one filled button there is, in the bar that ends the screen. */
+  async function expectMain(page: Page, name: string) {
+    const COBALT = 'rgb(36, 56, 255)';
+    await expect(button(page, name)).toHaveCSS('background-color', COBALT);
+    const filled = await page.getByRole('button').evaluateAll(
+      (nodes, colour) => nodes.filter((node) => getComputedStyle(node).backgroundColor === colour).length,
+      COBALT,
+    );
+    expect(filled).toBe(1);
+    const { x, y, width, height } = await boxOf(button(page, name));
+    const view = page.viewportSize() ?? { width: 0, height: 0 };
+    expect(view.height - (y + height)).toBeGreaterThanOrEqual(0);
+    expect(view.height - (y + height)).toBeLessThanOrEqual(13);
+    const main = await boxOf(page.getByRole('main'));
+    expect(x + width).toBeGreaterThan(main.x + main.width / 2); // at the right, as on every screen
+  }
+
+  test('the main action of the preview and of the result is the button in the bar', async ({ page }) => {
+    await openLink(page, await fragmentOf(PLAIN));
+    await page.mouse.move(0, 0);
+    await expectMain(page, 'simpen deck ini');
+    await button(page, 'simpen deck ini').press('Enter');
+    await expect(button(page, 'balik ke deck')).toBeFocused();
+    await expectMain(page, 'balik ke deck');
+  });
+
+  for (const width of [195, 320, 390]) {
+    test(`batal is not under a finger that taps twice at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 660 });
+      await answerWiki(page, () => new Promise(() => {}));
+      await openLink(page, await fragmentOf(PICTURED));
+      const before = [await boxOf(button(page, 'simpen deck ini')), await boxOf(button(page, 'gak jadi'))];
+      await button(page, 'simpen deck ini').click();
+      const stop = await boxOf(button(page, 'batal'));
+      expect(stop.y + stop.height).toBeLessThanOrEqual(660);
+      for (const box of before) {
+        const apart =
+          box.x + box.width <= stop.x || stop.x + stop.width <= box.x || box.y + box.height <= stop.y || stop.y + stop.height <= box.y;
+        expect(apart, `${JSON.stringify(box)} and ${JSON.stringify(stop)}`).toBe(true);
+      }
+    });
+  }
+
+  test('why a deck was not kept is in view above the bar on a small screen', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 330 });
+    await openLink(page, await fragmentOf(PLAIN));
+    await refuseDeckSaves(page);
+    await button(page, 'simpen deck ini').click();
+    await expect(page.getByRole('alert')).toHaveText(NOT_SAVED);
+    await expect(preview(page)).toBeFocused();
+    await expect
+      .poll(async () => {
+        const reason = await boxOf(page.getByRole('alert'));
+        return reason.y + reason.height - (await boxOf(button(page, 'gak jadi'))).y;
+      })
+      .toBeLessThanOrEqual(0);
+  });
+
+  test('buka is as high as the field beside it', async ({ page }) => {
+    await openSetup(page);
+    await button(page, 'masukin deck').click();
+    const [field, open] = [await boxOf(box(page)), await boxOf(button(page, 'buka'))];
+    expect(open.y).toBeCloseTo(field.y, 1);
+    expect(open.height).toBeCloseTo(field.height, 1);
+  });
+
   const APART = /^deck ini bakal kesimpen di browser ini\./;
 
   test.describe('on an iPhone', () => {
@@ -1385,6 +1577,16 @@ test.describe('taking a deck in', () => {
       await expect(linkField(page)).toHaveValue(new URL(`/jidatan/${fragment}`, page.url()).href);
     });
 
+    test('a refusal to copy that comes late leaves the focus where the player went', async ({ page }) => {
+      const refuse = await refuseCopyLater(page);
+      await openLink(page, await fragmentOf(PLAIN));
+      await button(page, 'salin link').click();
+      await button(page, 'simpen deck ini').focus();
+      await refuse();
+      await expect(linkField(page)).toBeVisible();
+      await expect(button(page, 'simpen deck ini')).toBeFocused();
+    });
+
     test('says nothing about it in the installed app', async ({ page }) => {
       await page.addInitScript(() => Reflect.set(navigator, 'standalone', true));
       await openLink(page, await fragmentOf(PLAIN));
@@ -1406,8 +1608,7 @@ test.describe('taking a deck in', () => {
     const GIF = { kind: 'gif', provider: 'klipy', id: '3891409803962142' } as const;
     const MIXED: SharedDeck = { ...PLAIN, cards: [{ text: 'cilok' }, { text: 'kuda lumping', media: GIF }] };
     const NOT_DECK = 'ini bukan file deck, atau filenya udah diubah. minta file aslinya.';
-    const BAD_PHOTO = 'ada foto di file ini yang rusak. gak ada yang disimpen.';
-    const NOT_SAVED = 'gagal nyimpen di perangkat ini. gak ada yang disimpen.';
+    const BAD_PHOTO = 'ada foto di file ini yang rusak. gak ada yang disimpen. minta dikirim ulang.';
     const input = (page: Page) => page.locator('input[type="file"]');
     const alert = (page: Page) => page.getByRole('alert');
 
@@ -1433,7 +1634,7 @@ test.describe('taking a deck in', () => {
     /** From the preview to the editor of the deck. */
     async function saveAndEdit(page: Page) {
       await button(page, 'simpen deck ini').click();
-      await goOn(page, 'oke');
+      await goOn(page, 'balik ke deck');
       await button(page, `ubah ${NAME}`).click();
     }
 
@@ -1491,9 +1692,9 @@ test.describe('taking a deck in', () => {
 
       await button(page, 'simpen deck ini').click();
       await expect(line(page, `kesimpen sebagai "${NAME}".`)).toBeVisible();
-      await expect(button(page, 'oke')).toBeFocused();
+      await expect(button(page, 'balik ke deck')).toBeFocused();
       await expectNoCards(page);
-      await goOn(page, 'oke');
+      await goOn(page, 'balik ke deck');
       await expect(deckBox(page, NAME)).toBeChecked();
       expect(await storedPicture(page)).toEqual(photo);
       expect(await picturesOf(page)).toMatchObject([{ type: 'image/jpeg', width: 60, height: 40 }]);

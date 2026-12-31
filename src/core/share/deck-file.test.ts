@@ -64,8 +64,9 @@ describe('packDeck', () => {
       ['big', { size: PHOTO_BYTES_MAX + 1 }],
       ['w', { size: 10, credit }],
     ]);
-    const { packed, photos, left } = packDeck(deck, stored);
+    const { packed, photos, left, merged } = packDeck(deck, stored);
     expect(left).toBe(2);
+    expect(merged).toBe(0);
     expect(photos).toStrictEqual([
       { mediaId: 'a', name: 'p/000.jpg' },
       { mediaId: 'w', name: 'p/001.jpg' },
@@ -94,7 +95,7 @@ describe('packDeck', () => {
       { id: '2', text: 'monas', author: 'Budi', media: { kind: 'photo', mediaId: 'b' } },
       { id: '3', text: 'MONAS', author: 'Cici', media: { kind: 'photo', mediaId: 'c' } },
     ]);
-    const { packed, photos, left } = packDeck(
+    const { packed, photos, left, merged } = packDeck(
       deck,
       new Map([
         ['b', { size: 1 }],
@@ -102,6 +103,7 @@ describe('packDeck', () => {
       ]),
     );
     expect(left).toBe(1);
+    expect(merged).toBe(3);
     expect(photos).toStrictEqual([{ mediaId: 'b', name: 'p/000.jpg' }]);
     expect(packed.cards).toStrictEqual([{ text: 'Monas', media: { kind: 'photo', file: 'p/000.jpg' } }]);
   });
@@ -117,6 +119,7 @@ describe('packDeck', () => {
         packed: { name: 'jajan', style: 'jelasin', cards: [{ text: 'rendang' }] },
         photos: [],
         left: 1,
+        merged: 0,
       });
     }
   });

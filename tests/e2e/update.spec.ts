@@ -537,9 +537,9 @@ test('a received deck is not interrupted, neither on its preview nor while it is
   await slowDeckSaves(page);
   await button(page, 'simpen deck ini').click();
   await expectHeldUp(page);
-  await expect(button(page, 'oke')).toBeVisible();
+  await expect(button(page, 'balik ke deck')).toBeVisible();
   await expectHeldUp(page);
-  await goOn(page, 'oke');
+  await goOn(page, 'balik ke deck');
   await expectUpdated(page);
   await expect(deckBox(page, 'kiriman')).toBeChecked();
 });

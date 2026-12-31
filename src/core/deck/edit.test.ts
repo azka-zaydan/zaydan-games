@@ -276,21 +276,25 @@ describe('uniqueName at the name limit', () => {
   it.each(['a', '😀'])('shortens the base of a taken 40-character name of %s so the number fits', (char) => {
     const name = char.repeat(DECK_NAME_MAX);
     const result = uniqueName(name, [name]);
-    expect(result).toBe(`${char.repeat(36)} (2)`);
+    expect(result).toBe(`${char.repeat(35)}… (2)`);
     expect(textLength(result)).toBe(DECK_NAME_MAX);
   });
   it('goes on to (3) when the shortened (2) is taken', () => {
     const name = 'a'.repeat(DECK_NAME_MAX);
-    expect(uniqueName(name, [name, `${'A'.repeat(36)} (2)`])).toBe(`${'a'.repeat(36)} (3)`);
+    expect(uniqueName(name, [name, `${'A'.repeat(35)}… (2)`])).toBe(`${'a'.repeat(35)}… (3)`);
+  });
+  it('cuts between two words', () => {
+    const name = 'Nongkrong Malem Minggu Bareng Anak Kosan';
+    expect(uniqueName(name, [name])).toBe('Nongkrong Malem Minggu Bareng Anak… (2)');
   });
   it('trims a space left at the end of the shortened base', () => {
     const name = `${'a'.repeat(35)} bcde`;
-    expect(uniqueName(name, [name])).toBe(`${'a'.repeat(35)} (2)`);
+    expect(uniqueName(name, [name])).toBe(`${'a'.repeat(35)}… (2)`);
   });
   it('shortens a free name that is over the limit', () => {
-    expect(uniqueName('😀'.repeat(41), [])).toBe('😀'.repeat(DECK_NAME_MAX));
+    expect(uniqueName('😀'.repeat(41), [])).toBe(`${'😀'.repeat(DECK_NAME_MAX - 1)}…`);
   });
   it('numbers a shortened name that is taken', () => {
-    expect(uniqueName('a'.repeat(41), ['a'.repeat(DECK_NAME_MAX)])).toBe(`${'a'.repeat(36)} (2)`);
+    expect(uniqueName('a'.repeat(41), [`${'a'.repeat(DECK_NAME_MAX - 1)}…`])).toBe(`${'a'.repeat(35)}… (2)`);
   });
 });

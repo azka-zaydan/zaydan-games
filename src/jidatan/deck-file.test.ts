@@ -88,7 +88,7 @@ describe('writeDeckFile', () => {
     const deps = setUp(recordOf('m1', photo), recordOf('m2', wiki, { credit }));
     const cards = [{ id: 'a', text: 'cilok', author: 'Budi' }, photoCard('kucing', 'm1'), wikiCard('rendang', 'm2')];
     const written = await writeDeckFile(deckOf([...cards, { id: 'b', text: 'kuda' }]), deps);
-    expect(written).toMatchObject({ ok: true, name: 'jidatan-jajan-pasar.zip', left: 0 });
+    expect(written).toMatchObject({ ok: true, name: 'jidatan-jajan-pasar.zip', left: 0, merged: 0 });
     expect(open(written)).toEqual({
       packed: {
         name: 'Jajan Pasar',
@@ -102,6 +102,13 @@ describe('writeDeckFile', () => {
       },
       pictures: [photo, wiki],
     });
+  });
+
+  it('says how many cards had the same text, since each text goes in once', async () => {
+    const cards = ['cilok', 'Monas', 'monas'].map((text, i) => ({ id: `${i}`, text, author: `pemain ${i}` }));
+    const written = await writeDeckFile(deckOf(cards), setUp());
+    expect(written).toMatchObject({ ok: true, merged: 2 });
+    expect(open(written).packed.cards).toEqual([{ text: 'cilok' }, { text: 'Monas' }]);
   });
 
   it('reads each picture once, one after another, and tells how far it is', async () => {

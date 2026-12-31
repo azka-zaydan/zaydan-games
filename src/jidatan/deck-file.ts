@@ -30,7 +30,7 @@ export interface WriteDeps<P> {
 }
 
 export type WrittenFile<P> =
-  | { ok: true; name: string; parts: (Bytes | P)[]; size: number; left: number } // parts in file order
+  | { ok: true; name: string; parts: (Bytes | P)[]; size: number; left: number; merged: number } // parts in file order
   | { ok: false; reason: 'too-big' | 'failed' };
 
 interface Content<P> {
@@ -41,7 +41,7 @@ interface Content<P> {
 
 /**
  * Never rejects. Reads one picture at a time. A picture that is not `image/jpeg` or cannot be loaded stays behind and
- * counts in `left`.
+ * counts in `left`. `merged` counts the cards whose text another one has too.
  */
 export async function writeDeckFile<P>(
   deck: Deck,
@@ -69,7 +69,7 @@ export async function writeDeckFile<P>(
       deps.onProgress(index + 1, ids.length);
     }
 
-    const { packed, photos, left } = packDeck(deck, stored);
+    const { packed, photos, left, merged } = packDeck(deck, stored);
     const manifest = new TextEncoder().encode(encodeFileDeck(packed));
     if (manifest.length > DECK_JSON_MAX) return { ok: false, reason: 'too-big' };
     const entries: (Content<Bytes | P> & { name: string })[] = [
@@ -85,7 +85,7 @@ export async function writeDeckFile<P>(
     const parts = [...locals.flatMap((local, i) => [local, entries[i].part]), tail];
     const size = locals.reduce((sum, local, i) => sum + local.length + entries[i].size, tail.length);
     if (size > max) return { ok: false, reason: 'too-big' };
-    return { ok: true, name: deckFileName(deck.name), parts, size, left };
+    return { ok: true, name: deckFileName(deck.name), parts, size, left, merged };
   } catch {
     return { ok: false, reason: 'failed' };
   }

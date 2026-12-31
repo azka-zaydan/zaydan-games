@@ -49,6 +49,13 @@ async function open(url: string): Promise<SharedDeck | null> {
 }
 
 describe('makeLink', () => {
+  it('says how many cards had the same text, since each text goes in once', async () => {
+    const cards = ['cilok', 'Monas', 'monas'].map((text, i) => ({ id: `${i}`, text, author: `pemain ${i}` }));
+    const made = await makeLink(deckOf(cards), BASE, setUp());
+    expect(made).toMatchObject({ ok: true, merged: 2 });
+    expect((await open(made.ok ? made.url : ''))?.cards).toEqual([{ text: 'cilok' }, { text: 'Monas' }]);
+  });
+
   it('puts the whole deck behind the address of the page', async () => {
     const made = await makeLink(
       deckOf([
@@ -59,7 +66,7 @@ describe('makeLink', () => {
       setUp(),
     );
     if (!made.ok) throw new Error(made.reason);
-    expect(made).toEqual({ ok: true, url: made.url, left: 0, long: false });
+    expect(made).toEqual({ ok: true, url: made.url, left: 0, merged: 0, long: false });
     expect(made.url.startsWith(`${BASE}#d=`)).toBe(true);
     expect(made.url.endsWith('0')).toBe(true);
     expect(await open(made.url)).toEqual({

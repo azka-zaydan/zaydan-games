@@ -93,8 +93,9 @@ describe('shareDeck', () => {
       { id: '6', text: 'joget', media: { kind: 'gif', provider: 'giphy', id: 'aB3' } },
       { id: '7', text: 'gulali', media: { kind: 'preset', file: 'jajan-mulu/gulali.webp' } },
     ]);
-    const { shared, left } = shareDeck(deck, new Map([['w', 'Rendang daging sapi.jpg']]));
+    const { shared, left, merged } = shareDeck(deck, new Map([['w', 'Rendang daging sapi.jpg']]));
     expect(left).toBe(2);
+    expect(merged).toBe(0);
     expect(shared).toStrictEqual({
       name: 'jajan',
       style: 'jelasin',
@@ -118,13 +119,21 @@ describe('shareDeck', () => {
       { id: '3', text: 'monas', author: 'Budi', media: { kind: 'gif', provider: 'klipy', id: '1' } },
       { id: '4', text: 'MONAS', author: 'Cici', media: { kind: 'gif', provider: 'klipy', id: '2' } },
     ]);
-    const { shared, left } = shareDeck(deck, new Map());
+    const { shared, left, merged } = shareDeck(deck, new Map());
     expect(left).toBe(1);
+    expect(merged).toBe(3);
     expect(shared.cards).toStrictEqual([
       { text: 'Monas', media: { kind: 'gif', provider: 'klipy', id: '1' } },
       { text: 'cilok' },
     ]);
     expect(decodeShared(encodeShared(shared))).toStrictEqual(shared);
+  });
+  it('counts every card whose text another one has, also when they are several texts', () => {
+    const texts = ['cilok', 'Monas', 'monas', 'sate', 'CILOK', 'cilok', 'a\uD83D', 'a\uFFFD'];
+    const deck = deckOf(texts.map((text, i) => ({ id: `${i}`, text, author: `pemain ${i}` })));
+    const { shared, merged } = shareDeck(deck, new Map());
+    expect(merged).toBe(7);
+    expect(shared.cards).toHaveLength(4);
   });
   it('writes half a surrogate pair as the replacement character, so that the deck can be read', () => {
     const cards = [

@@ -9,6 +9,7 @@ import {
   cardsChoice,
   deckBox,
   expectTotals,
+  fragmentOf,
   goOn,
   makeDeck,
   openPlayers,
@@ -273,6 +274,21 @@ test.describe('at double text size on a phone', () => {
     await openSetup(page);
     await makeDeck(page, ['cilok']);
     await expectFits(page, page.getByText('kesimpen di perangkat ini'), button(page, 'selesai'));
+  });
+
+  test('the screens that take a deck in stay readable', async ({ page }) => {
+    await openSetup(page);
+    await button(page, 'masukin deck').click();
+    await expect(title(page)).toHaveText('masukin deck');
+    await expectFits(page, page.getByRole('textbox'), button(page, 'buka'));
+
+    await page.getByRole('textbox').fill(await fragmentOf({ name: 'jajan', style: 'jelasin', cards: [{ text: 'cilok' }] }));
+    await button(page, 'buka').click();
+    await expect(title(page)).toHaveText('deck kiriman');
+    await expectFits(page, button(page, 'gak jadi'), button(page, 'simpen deck ini'));
+
+    await button(page, 'simpen deck ini').click();
+    await expectFits(page, page.getByText('kesimpen sebagai "jajan".'), button(page, 'balik ke deck'));
   });
 
   test('the install screen stays readable', async ({ page }) => {

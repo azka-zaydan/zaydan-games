@@ -130,6 +130,8 @@
 
   let arrived = $state<string | null>(null); // a link to a deck that came with the address and is not opened yet
   let receiving = $state(false); // taking in a deck from a link or a file
+  // The link that was opened there last, until its deck is kept or turned down. A round can start before that.
+  let unanswered = $state<string | null>(null);
   let awaitsVersion = $state(false); // its link needs a newer version of the game, which a reload brings
   let starting = $state.raw<object | null>(null); // the latest "mulai", until its round is there or was called off
 
@@ -456,6 +458,7 @@
 
   function leaveReceive(savedId: string | null): void {
     receiving = false;
+    unanswered = null;
     if (savedId !== null) pick([...picked, savedId]);
   }
 
@@ -577,11 +580,15 @@
 {:else if screen === 'receive'}
   <Receive
     {arrived}
+    {unanswered}
     taken={takenNames}
     {pictures}
     onopened={() => {
       receiving = true;
       arrived = null;
+    }}
+    onlink={(text) => {
+      unanswered = text;
     }}
     onsave={saveReceived}
     onrest={(rest) => {

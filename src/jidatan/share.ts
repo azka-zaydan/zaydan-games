@@ -21,18 +21,19 @@ export interface LinkDeps {
 }
 
 export type MadeLink =
-  | { ok: true; url: string; left: number; long: boolean } // long: the whole url has LINK_LONG characters or more
+  // merged: cards whose text another one has too; long: the whole url has LINK_LONG characters or more
+  | { ok: true; url: string; left: number; merged: number; long: boolean }
   | { ok: false; reason: 'too-long' | 'failed' };
 
 /** `base` is the page's address without query and fragment, e.g. "https://host/jidatan/". Never rejects. */
 export async function makeLink(deck: Deck, base: string, deps: LinkDeps): Promise<MadeLink> {
   try {
-    const { shared, left } = shareDeck(deck, await commonsFiles(deck, deps));
+    const { shared, left, merged } = shareDeck(deck, await commonsFiles(deck, deps));
     const json = new TextEncoder().encode(encodeShared(shared));
     const data = toBase64Url(packLink(json, await deps.deflate(json)));
     if (data.length > LINK_DATA_MAX) return { ok: false, reason: 'too-long' };
     const url = base + linkFragment(data);
-    return { ok: true, url, left, long: url.length >= LINK_LONG };
+    return { ok: true, url, left, merged, long: url.length >= LINK_LONG };
   } catch {
     return { ok: false, reason: 'failed' };
   }

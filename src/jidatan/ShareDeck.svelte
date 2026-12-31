@@ -4,6 +4,7 @@
   import { mediaIds } from '../core/media/refs';
   import { pageAddress } from '../device/address';
   import { canDeflate } from '../device/deflate';
+  import { movedOn } from '../device/focus';
   import {
     canShareLinks,
     copyText,
@@ -35,12 +36,13 @@
 
   let link = $state.raw<MadeLink | null>(null); // null while it is being made
   const made = $derived(link?.ok ? link : null);
-  let outcome = $state<'copied' | 'copy-refused' | 'send-failed' | null>(null); // of the latest tap, when there is something to say
+  let outcome = $state<'copied' | 'send-failed' | null>(null); // of the latest tap, when there is something to say
+  let byHand = $state(false); // the browser refused to copy, so the link stays there to be copied by hand
 
   /** What became of "siapin file". Goes with the panel, and the file with it. */
   type FileState =
     | { ok: null; done: number; total: number } // it is being made
-    | { ok: true; file: File; left: number }
+    | { ok: true; file: File; left: number; merged: number }
     | Extract<WrittenFile<Blob>, { ok: false }>;
 
   const ways = fileWays();
@@ -53,7 +55,6 @@
   let linkFailures = $state(0);
   let fileFailures = $state(0);
 
-  let panel: HTMLElement;
   let title: HTMLElement;
   let fileTitle: HTMLElement;
   let field = $state<HTMLInputElement>();
@@ -89,13 +90,14 @@
   }
 
   async function copy(url: string): Promise<void> {
-    outcome = (await copyText(url)) ? 'copied' : 'copy-refused';
-    if (outcome === 'copied') return;
+    const from = document.activeElement; // not always the tapped button: some browsers do not focus it
+    const copied = await copyText(url);
+    outcome = copied ? 'copied' : null;
+    byHand = !copied;
+    if (copied) return;
     await tick();
-    if (gone) return;
-    // Someone who went on elsewhere meanwhile stays there. Not every browser focuses a tapped button.
-    const at = document.activeElement;
-    if (at !== document.body && !panel.contains(at)) return;
+    // Someone who went on elsewhere meanwhile stays there.
+    if (gone || movedOn(from)) return;
     field?.focus();
     field?.select();
   }
@@ -117,7 +119,7 @@
     });
     if (!written.ok) return written;
     try {
-      return { ok: true, file: makeFile(written.name, written.parts), left: written.left };
+      return { ok: true, file: makeFile(written.name, written.parts), left: written.left, merged: written.merged };
     } catch {
       return { ok: false, reason: 'failed' }; // the browser has no room for it
     }
@@ -141,7 +143,7 @@
   const ROOM_FOR_PANEL = 'scroll-mb-80';
 </script>
 
-<div bind:this={panel} role="group" aria-labelledby="share-title" class="w-full pt-2">
+<div role="group" aria-labelledby="share-title" class="w-full pt-2">
   <h2
     id="share-title"
     bind:this={title}
@@ -157,6 +159,9 @@
       {#if made.left > 0}
         <p class="note mt-2">{t('share.link.left', { n: made.left })}</p>
       {/if}
+      {#if made.merged > 0}
+        <p class="note mt-2">{t('share.merged', { n: made.merged })}</p>
+      {/if}
       {#if made.long}
         <p class="note mt-2">{t('share.link.long', { n: made.url.length })}</p>
       {/if}
@@ -170,7 +175,8 @@
         {#key linkFailures}
           <p role="alert" class="note mt-2 text-ink">{t('share.link.sendFailed')}</p>
         {/key}
-      {:else if outcome === 'copy-refused'}
+      {/if}
+      {#if byHand}
         <p role="alert" class="note mt-2 text-ink">{t('share.link.manual')}</p>
         <label for="share-link" class="mt-2 block font-mono text-sm text-muted">{t('share.link.field')}</label>
         <input
@@ -222,6 +228,9 @@
         </p>
         {#if ready.left > 0}
           <p class="mt-2">{t('share.file.left', { n: ready.left })}</p>
+        {/if}
+        {#if ready.merged > 0}
+          <p class="mt-2">{t('share.merged', { n: ready.merged })}</p>
         {/if}
       {/if}
     </div>

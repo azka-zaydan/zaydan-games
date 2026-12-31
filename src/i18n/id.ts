@@ -189,6 +189,7 @@ export const id = {
     'isinya teks kartu, GIF, sama foto dari Wikipedia. gak ada yang diunggah: deck-nya ada di dalem link itu sendiri.',
   'share.link.preparing': 'nyiapin link',
   'share.link.left': '{n} kartu fotonya gak ikut di link. kalo mau fotonya ikut, kirim sebagai file.',
+  'share.merged': '{n} kartu yang teksnya sama digabung jadi satu.',
   'share.link.long':
     'linknya panjang ({n} karakter). di sebagian aplikasi chat bisa kepotong; kalo gak kebuka di sana, kirim sebagai file.',
   'share.link.tooLong': 'deck ini kepanjangan buat jadi link. kirim sebagai file aja.',
@@ -212,7 +213,7 @@ export const id = {
     'gagal ngirim file dari sini. coba sekali lagi; kalo tetep gagal, kirim lewat link (foto dari galeri gak ikut).',
   'share.file.download': 'unduh file',
   'share.file.downloaded': 'filenya ada di folder unduhan. dari WhatsApp, kirim sebagai dokumen.',
-  'share.file.tooBig': 'deck ini kegedean buat jadi satu file (maksimal 128 MB).',
+  'share.file.tooBig': 'deck ini kegedean buat jadi satu file (maksimal 128 MB). kurangin kartu yang ada fotonya.',
   'share.file.failed': 'gagal bikin file.',
   'share.close': 'tutup',
   'share.close.label': 'tutup bagiin',
@@ -236,8 +237,9 @@ export const id = {
   'receive.error.tooBig': 'filenya kegedean (maksimal 128 MB).',
   'receive.error.notDeck': 'ini bukan file deck, atau filenya udah diubah. minta file aslinya.',
   'receive.error.unreadable': 'filenya gak kebaca. simpen dulu ke HP, terus pilih lagi.',
-  'receive.error.photo': 'ada foto di file ini yang rusak. gak ada yang disimpen.',
-  'receive.error.save': 'gagal nyimpen di perangkat ini. gak ada yang disimpen.',
+  'receive.error.photo': 'ada foto di file ini yang rusak. gak ada yang disimpen. minta dikirim ulang.',
+  'receive.error.save':
+    'gagal nyimpen di perangkat ini. gak ada yang disimpen. coba tutup tab lain, atau cek ruang penyimpanan lu.',
   'receive.preview.title': 'deck kiriman',
   'receive.preview.cards': '{n} kartu',
   'receive.preview.gifs': '{n} pake GIF',
@@ -254,7 +256,7 @@ export const id = {
   'receive.stop': 'batal',
   'receive.done': 'kesimpen sebagai "{name}".',
   'receive.done.missing': '{n} foto Wikipedia gak keambil. kartunya tetep ada, tanpa foto.',
-  'receive.ok': 'oke',
+  'receive.ok': 'balik ke deck',
 
   'wiki.query': 'kata pencarian',
   'wiki.search': 'cari',

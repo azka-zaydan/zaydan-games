@@ -63,8 +63,12 @@ export function isCommonsFile(name: unknown): name is string {
  * The deck as it goes into a link. `wikiFiles` gives the Commons file of a stored Wikipedia picture by its media id.
  * `left` counts the cards whose picture stays behind: a photo, or a Wikipedia picture `wikiFiles` does not know.
  * Authors are dropped, so cards that only differed in who wrote them become one, with the first picture that can go.
+ * `merged` is from `countMerged`.
  */
-export function shareDeck(deck: Deck, wikiFiles: ReadonlyMap<string, string>): { shared: SharedDeck; left: number } {
+export function shareDeck(
+  deck: Deck,
+  wikiFiles: ReadonlyMap<string, string>,
+): { shared: SharedDeck; left: number; merged: number } {
   const cards = new Map<string, SharedCard>();
   let left = 0;
   for (const card of deck.cards) {
@@ -75,7 +79,21 @@ export function shareDeck(deck: Deck, wikiFiles: ReadonlyMap<string, string>): {
     const kept = cards.get(key) ?? { text };
     cards.set(key, media && !kept.media ? { ...kept, media } : kept);
   }
-  return { shared: { name: wellFormed(deck.name), style: deck.style, cards: [...cards.values()] }, left };
+  return {
+    shared: { name: wellFormed(deck.name), style: deck.style, cards: [...cards.values()] },
+    left,
+    merged: countMerged(deck),
+  };
+}
+
+/** How many cards of the deck have a text that another one has too. Of each such text one card is shared. */
+export function countMerged(deck: Deck): number {
+  const uses = new Map<string, number>();
+  for (const { text } of deck.cards) {
+    const key = textKey(wellFormed(text));
+    uses.set(key, (uses.get(key) ?? 0) + 1);
+  }
+  return [...uses.values()].reduce((sum, count) => (count > 1 ? sum + count : sum), 0);
 }
 
 function shareMedia(media: CardMedia, wikiFiles: ReadonlyMap<string, string>): SharedMedia | undefined {

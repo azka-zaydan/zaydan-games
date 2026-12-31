@@ -97,11 +97,15 @@ export function uniqueName(name: string, taken: readonly string[]): string {
   return candidate;
 }
 
-/** `name` plus `suffix`, with the name cut by code points when both do not fit in a deck name. */
+/** `name` plus `suffix`. When both do not fit in a deck name, the name is cut between two words and ends in "…". */
 function fit(name: string, suffix: string): string {
   const room = DECK_NAME_MAX - textLength(suffix);
-  const base = textLength(name) > room ? [...name].slice(0, room).join('').trimEnd() : name;
-  return base + suffix;
+  if (textLength(name) <= room) return name + suffix;
+  const points = [...name].slice(0, room);
+  const space = points.lastIndexOf(' ');
+  // One long word is cut inside, with room left for the "…".
+  const base = points.slice(0, space > 0 ? space : room - 1).join('').trimEnd();
+  return `${base}…${suffix}`;
 }
 
 /** Equal for two media that show the same picture. */

@@ -9,6 +9,7 @@
   import type { ZipEntry } from '../core/share/zip';
   import { clearFragment, keepFragment, pageAddress, readFragment } from '../device/address';
   import { canDeflate } from '../device/deflate';
+  import { movedOn } from '../device/focus';
   import { copyText } from '../device/hand-out';
   import { importPhoto, measurePhoto } from '../device/photo';
   import { pickedFile } from '../device/picked-file';
@@ -25,16 +26,18 @@
 
   interface Props {
     arrived: string | null; // a link that came with the address and is not opened yet
+    unanswered: string | null; // a link that was open when a round took this screen away
     taken: () => Promise<readonly string[]>; // the names of the player's own decks
     pictures: Pictures;
     onopened: () => void; // `arrived` is being read here, and a later link may take its place
+    onlink: (text: string | null) => void; // what `unanswered` is from now on
     onsave: (deck: Deck) => Promise<boolean>;
     onrest: (atRest: boolean) => void; // whether a reload is what the player waits for, so that it loses nothing
     onrelease: (mediaIds: readonly string[]) => void; // pictures were stored for a deck that is not kept
     onclose: (savedId: string | null) => void;
   }
 
-  const { arrived, taken, pictures, onopened, onsave, onrest, onrelease, onclose }: Props = $props();
+  const { arrived, unanswered, taken, pictures, onopened, onlink, onsave, onrest, onrelease, onclose }: Props = $props();
 
   type Refusal = Extract<ReadLink, { ok: false }>['reason'];
   const REFUSALS: Record<Refusal, MessageKey> = {
@@ -57,7 +60,7 @@
   type Step =
     | { at: 'asking'; problem: { way: Way; reason: MessageKey } | null } // why the latest link or file did not work
     | { at: 'checking'; form: boolean } // the form stays up meanwhile, but a link that arrived has none
-    // No card of the deck is ever drawn. `copy` is about the latest tap on "salin link", `problem` about the latest save.
+    // No card of the deck is ever drawn. `copy` is about the latest tap on "salin link", `problem` about the last save.
     | { at: 'preview'; sent: Sent; copy: 'copied' | 'refused' | null; problem: MessageKey | null }
     | {
         at: 'saving';
@@ -72,7 +75,9 @@
 
   let typed = $state('');
   let step = $state.raw<Step>(
-    untrack(() => (arrived === null ? { at: 'asking', problem: null } : { at: 'checking', form: false })),
+    untrack(() =>
+      arrived === null && unanswered === null ? { at: 'asking', problem: null } : { at: 'checking', form: false },
+    ),
   );
   let heldBack = $state<string | null>(null); // the link that waits until the player has seen why a file was dropped
 
@@ -92,6 +97,7 @@
   let fileInput = $state<HTMLInputElement>();
   let pickButton = $state<HTMLButtonElement>();
   let copyField = $state<HTMLInputElement>();
+  let failure = $state<HTMLElement>();
   let okButton = $state<HTMLButtonElement>();
 
   let turns = 0; // how many links and files were opened, so that a late answer for an earlier one is dropped
@@ -107,8 +113,12 @@
     forgetVersion();
   });
 
-  // The button that led here is gone, and the focus with it.
-  $effect(() => untrack(() => void focusOn(() => title)));
+  $effect(() =>
+    untrack(() => {
+      void focusOn(() => title); // the button that led here is gone, and the focus with it
+      if (arrived === null && unanswered !== null) void open(unanswered, false);
+    }),
+  );
 
   // A link that arrives while a deck is on the screen waits until the player leaves that one: how its saving
   // turned out has to be seen.
@@ -148,6 +158,7 @@
     const turn = ++turns;
     forgetVersion();
     step = { at: 'checking', form };
+    onlink(text);
     if (!canDeflate()) {
       refuse('link', 'receive.error.unsupported', form);
       return;
@@ -190,12 +201,20 @@
 
   function refuse(way: Way, reason: MessageKey, form: boolean): void {
     step = { at: 'asking', problem: { way, reason } };
+    onlink(null);
     // A link that arrived leaves the focus on the title, above the reason.
     if (form) (way === 'file' ? pickButton : linkInput)?.focus();
   }
 
   function lookAt(sent: Sent, problem: MessageKey | null = null): void {
     step = { at: 'preview', sent, copy: null, problem };
+  }
+
+  /** Back to the preview with what went wrong, brought into view: on a small screen the bar can be over it. */
+  async function fail(sent: Sent, reason: MessageKey): Promise<void> {
+    lookAt(sent, reason);
+    await tick();
+    if (!gone) failure?.scrollIntoView({ block: 'nearest' });
   }
 
   // Has to happen inside the tap itself. Emptied first, or picking the same file again would not be noticed.
@@ -212,6 +231,7 @@
     const turn = ++turns;
     forgetVersion();
     step = { at: 'checking', form: true };
+    onlink(null);
     const file = pickedFile(picked);
     const opened = await openDeckFile(file);
     if (gone || turn !== turns) return;
@@ -226,11 +246,15 @@
   async function copyLink(): Promise<void> {
     if (step.at !== 'preview' || step.sent.way !== 'link') return;
     const { sent } = step;
+    const from = document.activeElement; // not always the tapped button: some browsers do not focus it
     const copied = await copyText(sent.url);
     if (gone || step.at !== 'preview' || step.sent !== sent) return;
     step = { ...step, copy: copied ? 'copied' : 'refused' };
     if (copied) return;
-    await focusOn(() => copyField);
+    await tick();
+    // Someone who went on elsewhere meanwhile stays there.
+    if (gone || movedOn(from)) return;
+    copyField?.focus();
     copyField?.select();
   }
 
@@ -247,15 +271,16 @@
     const deck =
       from.way === 'link' ? receivedDeck(from.deck, made, stored) : unpackedDeck(from.deck, made, stored);
     const kept = await onsave(deck);
-    if (!kept) onrelease([...stored.values()]);
+    if (kept) onlink(null);
+    else onrelease([...stored.values()]);
     if (gone) return;
     if (kept) {
       tapped.turn();
       step = { at: 'done', id: deck.id, name: deck.name, missing };
       void focusOn(() => okButton);
     } else {
-      lookAt(from, 'receive.error.save');
       void focusOn(() => title);
+      void fail(from, 'receive.error.save');
     }
   }
 
@@ -296,7 +321,7 @@
     if (files.length === 0) return { stored: new Map(), missing: 0 };
     if (!isOnline()) {
       await tick(); // takes the line of an earlier try away, so that the new one is announced
-      lookAt(from, 'receive.error.offline');
+      void fail(from, 'receive.error.offline');
       return null;
     }
     const { signal, deps } = startStoring(from, files.length);
@@ -310,7 +335,7 @@
     if (stored.size < files.length && !isOnline()) {
       // Back to the preview, since pictures that are not fetched now would be missing from the deck for good.
       onrelease([...stored.values()]);
-      lookAt(from, 'receive.error.offline');
+      void fail(from, 'receive.error.offline');
       return null;
     }
     return { stored, missing: files.length - stored.size };
@@ -334,7 +359,7 @@
     if (result.ok) return { stored: result.stored, missing: 0 };
     onrelease(result.added);
     if (result.reason === 'save') {
-      lookAt(from, 'receive.error.save'); // the file is fine, so it can be tried again
+      void fail(from, 'receive.error.save'); // the file is fine, so it can be tried again
       return null;
     }
     askAgain();
@@ -356,6 +381,7 @@
   function dismiss(): void {
     if (step.at !== 'preview' || !tapped.settled()) return;
     tapped.turn(); // a link that waited comes up at once
+    onlink(null);
     askAgain();
     void focusOn(() => title);
   }
@@ -374,7 +400,7 @@
   <h1
     bind:this={title}
     tabindex="-1"
-    class="mt-4 font-display text-5xl leading-none font-medium tracking-tight text-balance roomy:text-6xl"
+    class="mt-4 font-display text-[min(3rem,20vw)] leading-none font-medium tracking-tight text-balance roomy:text-6xl"
   >
     {text}
   </h1>
@@ -386,24 +412,22 @@
   {/if}
 {/snippet}
 
-<main class="page-gutter game-column flex flex-1 flex-col pt-4 pb-8 roomy:pt-10">
+<main class="page-gutter game-column flex flex-1 flex-col pt-4 roomy:pt-10">
   {#if step.at === 'done'}
     {@render heading(t('receive.preview.title'))}
-    <div id="received" role="status" class="mt-6 text-lg">
+    <div id="received" role="status" class="mt-6 mb-8 text-lg">
       <p class="leading-relaxed text-pretty wrap-anywhere">{t('receive.done', { name: step.name })}</p>
       {#if step.missing > 0}
         <p class="mt-2 leading-relaxed text-pretty">{t('receive.done.missing', { n: step.missing })}</p>
       {/if}
     </div>
-    <button
-      bind:this={okButton}
-      type="button"
-      aria-describedby="received"
-      class="btn-line clear-of-bar mt-6 self-start"
-      onclick={finish}
-    >
-      {t('receive.ok')}
-    </button>
+    <div class="action-bar">
+      <div class="action-row">
+        <button bind:this={okButton} type="button" aria-describedby="received" class="btn-main" onclick={finish}>
+          {t('receive.ok')}
+        </button>
+      </div>
+    </div>
   {:else if looksAt !== null && counts !== null}
     {@render heading(t('receive.preview.title'))}
     <p class="mt-6 font-display text-2xl leading-tight font-medium wrap-anywhere">{looksAt.deck.name}</p>
@@ -420,23 +444,13 @@
         <p>{t('receive.preview.pictures', { n: counts.pictures })}</p>
       {/if}
     </div>
-    {#if apart && looksAt.way === 'file'}
-      <!-- Stays while saving, so that the button to give up is never where the one that starts it comes back. -->
-      <p class="note mt-6">{t('receive.ios.file')}</p>
-    {/if}
-    {#if progress !== null}
-      <!-- The line takes the place of the button that started this, so a double tap does not call it off. -->
-      <p role="status" class="mt-6 flex min-h-12 items-center font-mono text-sm">
-        {t(looksAt.way === 'link' ? 'receive.saving.wiki' : 'receive.saving.photos', progress)}
-      </p>
-      {#if step.at === 'saving' && step.stop !== null}
-        <button type="button" class="btn-quiet clear-of-bar mt-2 self-start" onclick={giveUp}>{t('receive.stop')}</button>
-      {/if}
-    {:else}
-      {#if apart && looksAt.way === 'link'}
-        <p class="note mt-6">{t('receive.ios')}</p>
-        <button type="button" class="btn-line clear-of-bar mt-3 self-start" onclick={copyLink}>{t('receive.copy')}</button>
-        {#if step.at === 'preview' && step.copy === 'refused'}
+    <div class="mt-6 mb-8">
+      {#if apart && looksAt.way === 'file'}
+        <p class="note">{t('receive.ios.file')}</p>
+      {:else if apart && progress === null}
+        <p class="note">{t('receive.ios')}</p>
+        <button type="button" class="btn-line clear-of-bar mt-3" onclick={copyLink}>{t('receive.copy')}</button>
+        {#if looksAt.way === 'link' && step.at === 'preview' && step.copy === 'refused'}
           <p role="alert" class="note mt-2 text-ink">{t('share.link.manual')}</p>
           <label for="received-link" class="mt-2 block font-mono text-sm text-muted">{t('share.link.field')}</label>
           <input
@@ -454,13 +468,28 @@
         </p>
       {/if}
       {#if step.at === 'preview' && step.problem !== null}
-        <p role="alert" class="note mt-4 text-ink">{t(step.problem)}</p>
+        <p bind:this={failure} role="alert" class="note clear-of-bar mt-4 text-ink">{t(step.problem)}</p>
       {/if}
-      <div class="mt-6 flex flex-wrap items-center gap-4">
-        <button type="button" class="btn-line clear-of-bar" onclick={save}>{t('receive.save')}</button>
-        <button type="button" class="btn-quiet clear-of-bar" onclick={dismiss}>{t('receive.cancel')}</button>
-      </div>
-    {/if}
+    </div>
+    <div class="action-bar">
+      {#if progress !== null}
+        <!-- The line takes the place of the button that started this, and the button to give up is above it at the
+             right, where nothing is before or after: a double tap on either does no more than one tap. -->
+        <div class="flex flex-col gap-4">
+          {#if step.at === 'saving' && step.stop !== null}
+            <button type="button" class="btn-quiet self-end" onclick={giveUp}>{t('receive.stop')}</button>
+          {/if}
+          <p role="status" class="flex min-h-12 items-center font-mono text-sm">
+            {t(looksAt.way === 'link' ? 'receive.saving.wiki' : 'receive.saving.photos', progress)}
+          </p>
+        </div>
+      {:else}
+        <div class="action-row">
+          <button type="button" class="btn-quiet" onclick={dismiss}>{t('receive.cancel')}</button>
+          <button type="button" class="btn-main" onclick={save}>{t('receive.save')}</button>
+        </div>
+      {/if}
+    </div>
   {:else}
     <button type="button" class="btn-quiet clear-of-bar self-start" onclick={leave}>
       {t('receive.back')}
@@ -475,7 +504,7 @@
         }}
       >
         <label for="link" class="font-mono text-sm text-muted">{t('receive.link.label')}</label>
-        <div class="mt-2 flex items-start gap-2">
+        <div class="mt-2 flex items-stretch gap-2">
           <!-- Not an input: that joins the lines of a pasted message, and a link with the word after it. -->
           <textarea
             id="link"
@@ -518,6 +547,6 @@
         onchange={take}
       />
     {/if}
-    <p role="status" class="mt-2 font-mono text-sm">{step.at === 'checking' ? t('receive.checking') : ''}</p>
+    <p role="status" class="mt-2 mb-8 font-mono text-sm">{step.at === 'checking' ? t('receive.checking') : ''}</p>
   {/if}
 </main>

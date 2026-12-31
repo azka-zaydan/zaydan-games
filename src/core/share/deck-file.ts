@@ -6,7 +6,7 @@ import type { Card, CardMedia, Deck, GifProvider, PlayStyle } from '../deck/type
 import { CARD_TEXT_MAX, DECK_NAME_MAX, checkCardText, checkDeckName, textKey } from '../deck/validate';
 import { isStored } from '../media/refs';
 import { CREDIT_URL_MAX, isObject, sanitizeCredit, type Credit } from '../media/types';
-import { commonsFile } from './shared';
+import { commonsFile, countMerged } from './shared';
 import { hasLoneSurrogate, isClean, isShort, parse, wellFormed } from './strict';
 import { PHOTO_BYTES_MAX, photoName } from './zip';
 
@@ -50,12 +50,12 @@ const KEYS =
  * cards whose picture stays behind: one missing from `stored` or larger than PHOTO_BYTES_MAX, or a Wikipedia picture
  * without a credit that a reader takes. `photos` lists the pictures that go in, each media id once, with the entry
  * name its cards point at. Authors are dropped, so cards that only differed in who wrote them become one, with the
- * first picture that can go.
+ * first picture that can go; `merged` is from `countMerged`.
  */
 export function packDeck(
   deck: Deck,
   stored: ReadonlyMap<string, StoredPicture>,
-): { packed: FileDeck; photos: { mediaId: string; name: string }[]; left: number } {
+): { packed: FileDeck; photos: { mediaId: string; name: string }[]; left: number; merged: number } {
   const cards = new Map<string, FileCard>();
   const names = new Map<string, string>(); // media id -> entry name
   const nameOf = (mediaId: string): string => {
@@ -77,6 +77,7 @@ export function packDeck(
     packed: { name: wellFormed(deck.name), style: deck.style, cards: [...cards.values()] },
     photos: [...names].map(([mediaId, name]) => ({ mediaId, name })),
     left,
+    merged: countMerged(deck),
   };
 }
 
