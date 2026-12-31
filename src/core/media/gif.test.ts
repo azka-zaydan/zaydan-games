@@ -98,6 +98,9 @@ describe('the addresses of requests', () => {
   it('normalizes the query first', () => {
     expect(gifSearchUrl('giphy', 'K', '  kucing \n lucu\u200B ', 1)).toContain('&q=kucing+lucu&limit=12&offset=0&');
   });
+  it.each(['klipy', 'giphy'] as const)('asks %s the same for the same words with capitals', (provider) => {
+    expect(gifSearchUrl(provider, 'K', 'Kucing LUCU', 1)).toBe(gifSearchUrl(provider, 'K', 'kucing lucu', 1));
+  });
   it('keeps a key inside its part of the address', () => {
     expect(gifSearchUrl('klipy', 'a/b?c', 'x', 1)).toContain('/api/v1/a%2Fb%3Fc/gifs/search?');
     expect(gifLookupUrl('klipy', 'a/b?c', ['1'])).toBe('https://api.klipy.com/api/v1/a%2Fb%3Fc/gifs/items?ids=1');

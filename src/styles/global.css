@@ -68,7 +68,7 @@ html.in-play {
 }
 
 @utility field {
-  @apply min-h-12 w-full min-w-0 rounded-md border border-ink bg-card px-3 placeholder:text-muted;
+  @apply min-h-12 w-full min-w-0 rounded-md border border-ink bg-card px-3 placeholder:text-muted aria-invalid:border-2;
 }
 
 /* Help and notes. A line that says something failed adds `text-ink`. */

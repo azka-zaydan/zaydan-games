@@ -70,7 +70,8 @@ export function isGifMediaUrl(provider: GifProvider, url: unknown): url is strin
 
 /** The request for one page of results; `page` counts from 1. */
 export function gifSearchUrl(provider: GifProvider, key: string, query: string, page: number): string {
-  const q = [...normalizeText(query)].slice(0, GIF_QUERY_MAX).join('');
+  // Capitals change nothing about the results, and an answer is remembered by its address.
+  const q = [...normalizeText(query).toLocaleLowerCase('id')].slice(0, GIF_QUERY_MAX).join('');
   if (provider === 'klipy') {
     const params = new URLSearchParams({
       q,

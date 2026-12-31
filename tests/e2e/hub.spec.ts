@@ -47,7 +47,7 @@ test('the credits page says where the GIFs come from', async ({ page }) => {
   await page.goto('/kredit/');
   await expect(
     page.getByText(
-      'GIF di kartu dateng dari KLIPY dan GIPHY. tiap nyari GIF, dan tiap kartu ber-GIF dimainin, hp lu ngehubungin mereka langsung. game ini gak ada hubungan resmi sama KLIPY atau GIPHY.',
+      'GIF di kartu dateng dari KLIPY dan GIPHY. tiap nyari GIF, dan tiap kartu ber-GIF dimainin, HP lu ngehubungin mereka langsung. game ini gak ada hubungan resmi sama KLIPY atau GIPHY.',
       { exact: true },
     ),
   ).toBeVisible();

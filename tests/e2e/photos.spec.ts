@@ -25,6 +25,7 @@ import {
   openSetup,
   passCountdown,
   passCover,
+  removeCard,
   stage,
   tapReady,
   test,
@@ -306,7 +307,7 @@ test.describe('in the form of a card', () => {
   const leaves: [string, (page: Page) => Promise<void>][] = [
     ['batal', (page) => button(page, 'batal').click()],
     ['Escape', (page) => cardField(page).press('Escape')],
-    ['tutup', (page) => button(page, 'tutup').click()],
+    ['tutup', (page) => button(page, 'tutup daftar kartu').click()],
     ['the form of another card', (page) => button(page, 'ubah kartu anjing').click()],
     ['selesai', (page) => button(page, 'selesai').click()],
   ];
@@ -332,7 +333,7 @@ test.describe('in the form of a card', () => {
   test('removing the card removes its picture', async ({ page }) => {
     await makePictured(page);
     await button(page, 'intip').click();
-    await button(page, 'hapus kartu kucing').click();
+    await removeCard(page, 'kucing');
     await expect(cardCount(page, 0)).toBeVisible();
     await expectNoneStored(page);
   });
@@ -347,7 +348,7 @@ test.describe('in the form of a card', () => {
       };
     });
     await button(page, 'intip').click();
-    await button(page, 'hapus kartu kucing').click();
+    await removeCard(page, 'kucing');
     await expect(page.getByRole('alert')).toBeVisible();
     expect(await storedIds(page)).toEqual([id]);
     await reload(page);
@@ -405,7 +406,7 @@ test('a picture stays closed with its card', async ({ page }) => {
   expect(await page.content()).not.toMatch(/<img|blob:/);
   await button(page, 'intip').click();
   await expectDrawn(row(page, 'kucing').locator('img'));
-  await button(page, 'tutup').click();
+  await button(page, 'tutup daftar kartu').click();
   expect(await page.content()).not.toMatch(/<img|blob:/);
   await button(page, 'selesai').click();
   await expect(deckBox(page, TODAY)).toBeVisible();
@@ -557,7 +558,7 @@ test.describe('while a photo is being prepared', () => {
 
   test('deleting the deck lets go of it', async ({ page }) => {
     await openSetup(page);
-    await openNewDeck(page);
+    await makeDeck(page, ['anjing']);
     const release = await holdEncoding(page);
     await pick(page, draftForm(page), await jpeg());
     await expect(busy(page)).toBeVisible();
@@ -651,6 +652,28 @@ test.describe('on Android', () => {
     await chooser.setFiles(await jpeg());
     await expectDrawn(draftForm(page).locator('img'));
     await expect(button(page, 'kamera')).toBeFocused();
+  });
+
+  test('the buttons under a card stand in two columns on a phone, below the picture', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await openSetup(page);
+    await openNewDeck(page);
+    await pickShown(page, draftForm(page), await jpeg());
+    const names = ['foto dari galeri', 'kamera', 'cari foto'];
+    const [gallery, camera, search] = await Promise.all(names.map((name) => boxOf(inside(draftForm(page), name))));
+    const remove = await boxOf(inside(draftForm(page), 'hapus foto'));
+    const picture = await boxOf(draftForm(page).locator('img'));
+    expect(gallery.y).toBeGreaterThanOrEqual(picture.y + picture.height);
+    expect(camera.y).toBe(gallery.y);
+    expect(search.y).toBeGreaterThanOrEqual(gallery.y + gallery.height);
+    expect(search.x).toBe(gallery.x);
+    expect([gallery.x, camera.x]).toContain(remove.x);
+
+    // With more room they follow the picture on its line.
+    await page.setViewportSize({ width: 800, height: 800 });
+    const [wide, first] = [await boxOf(draftForm(page).locator('img')), await boxOf(inside(draftForm(page), names[0]))];
+    expect(first.y).toBeLessThan(wide.y + wide.height);
+    expect(first.x).toBeGreaterThan(wide.x + wide.width);
   });
 });
 
@@ -1084,12 +1107,35 @@ test.describe('a built-in picture', () => {
     expect(asked).toEqual([]);
   });
 
+  test('that was replaced since says so in the form of its card', async ({ page }) => {
+    const GONE = 'fotonya udah gak ada. pilih foto lain, atau hapus fotonya.';
+    const cards = [
+      { id: 'card:lama', text: 'rendang', media: { kind: 'preset', file: 'jajan-mulu/rendang-00000000.webp' } },
+      { ...pictured(most)[0], id: 'card:baru', text: 'yang ada' },
+    ];
+    await openSetup(page);
+    await putRaw(page, STORES.decks, { id: 'deck:lama', name: 'salinan lama', style: 'jelasin', createdAt: NOW, updatedAt: NOW, cards });
+    await reload(page);
+    await button(page, 'ubah salinan lama').click();
+    await openForm(page, 'yang ada');
+    await expectDrawn(rowForm(page).locator('img'));
+    await expect(page.getByText(GONE)).toHaveCount(0);
+    await button(page, 'batal').click();
+
+    await button(page, 'ubah kartu rendang').click();
+    await expect(rowForm(page).getByRole('alert')).toHaveText(GONE);
+    await expect(rowForm(page).locator('img')).toHaveCount(0);
+    await inside(rowForm(page), 'hapus foto').click();
+    await expect(page.getByText(GONE)).toHaveCount(0);
+    await expect(inside(rowForm(page), 'foto dari galeri')).toBeFocused();
+  });
+
   test('comes along with its credit into a copy of the deck', async ({ page }) => {
     const [first] = pictured(most);
     await openSetup(page);
     await openNewDeck(page);
-    await page.getByRole('combobox', { name: 'deck bawaan', exact: true }).selectOption(most.name);
-    await button(page, 'salin').click();
+    await page.getByRole('combobox', { name: 'pilih deck', exact: true }).selectOption(most.name);
+    await button(page, 'salin kartunya').click();
     await expect(cardCount(page, most.cards.length)).toBeVisible();
     await expect(page.locator('img')).toHaveCount(0);
     await button(page, 'intip').click();
@@ -1273,6 +1319,24 @@ wikiTest.describe('a picture from Wikipedia', () => {
     await button(page, 'ubah kartu rendang').click();
     await expectCredit(rowForm(page));
     expect(await page.evaluate(() => Reflect.get(window, 'alerted'))).toBeUndefined();
+  });
+
+  wikiTest('goes with its credit as soon as another is picked', async ({ page }) => {
+    await find(page);
+    await button(page, 'pake foto Rendang').click();
+    await expectCredit(draftForm(page));
+    await expectDrawn(draftForm(page).locator('img'));
+    // The next picture is stored, but reading it takes for ever.
+    await page.evaluate(() => {
+      const { get } = IDBObjectStore.prototype;
+      IDBObjectStore.prototype.get = function (key) {
+        return this.name === 'media' ? (new Promise(() => {}) as never) : get.call(this, key);
+      };
+    });
+    await pick(page, draftForm(page), await jpeg());
+    await expect(inside(draftForm(page), 'foto dari galeri')).toBeEnabled();
+    await expect(page.getByText(CREDIT, { exact: true })).toHaveCount(0);
+    await expect(draftForm(page).locator('img')).toHaveCount(0);
   });
 
   wikiTest('is searched for with Enter, without touching the card', async ({ page, wiki }) => {

@@ -23,6 +23,7 @@
   import PhotoField from './PhotoField.svelte';
   import type { MediaStore, Pictures } from './pictures';
   import ProviderCredit from './ProviderCredit.svelte';
+  import { settleGate } from './settle';
   import ShareDeck from './ShareDeck.svelte';
 
   interface Props {
@@ -42,7 +43,7 @@
   const STYLES: readonly PlayStyle[] = ['jelasin', 'peragain'];
 
   let deck = $state.raw(untrack(() => opened));
-  let kept = untrack(() => !fresh);
+  let kept = $state(untrack(() => !fresh)); // it is stored, or about to be
   let saveSettled = $state(false); // a save of this visit has come to an end
 
   let name = $state(untrack(() => opened.name));
@@ -50,6 +51,7 @@
   let draft = $state(newDraft());
   let peeking = $state(false);
   let row = $state<Form | null>(null); // the card being changed
+  let removing = $state<string | null>(null); // the card whose row asks whether to remove it
   let presetId = $state(PRESETS[0]?.id);
   let deleting = $state(false);
   let sharing = $state(false);
@@ -142,9 +144,19 @@
     };
   }
 
-  /** Saves the name, or puts the old one back next to the reason why not. */
+  /** Saves the name, or says why not. One that is too long stays, to be shortened; for none at all the old one comes back. */
   function settleName(): void {
-    if (!saveName()) name = deck.name;
+    if (!saveName() && nameError === 'empty') name = deck.name;
+  }
+
+  // The limit of the field would cut a pasted name short without a word, so it does not count for a paste.
+  function pasteName(): void {
+    nameInput.removeAttribute('maxlength');
+  }
+
+  function typeName(): void {
+    nameError = null;
+    nameInput.maxLength = DECK_NAME_MAX;
   }
 
   function inShare(target: EventTarget | null): boolean {
@@ -188,6 +200,7 @@
 
   function togglePeek(): void {
     peeking = !peeking;
+    removing = null;
     showForm(null);
   }
 
@@ -221,7 +234,24 @@
     closeRow(id);
   }
 
+  // The answers come up near the button that asked, so the second tap of a double tap must not count as one.
+  const question = settleGate(() => performance.now());
+
+  function askRemove(card: Card): void {
+    question.turn();
+    removing = card.id;
+    void focusOn('remove-no');
+  }
+
+  function keepCard(card: Card): void {
+    if (!question.settled()) return;
+    removing = null;
+    void focusOn(`remove-${card.id}`);
+  }
+
   function remove(card: Card): void {
+    if (!question.settled()) return;
+    removing = null;
     const at = newestFirst.indexOf(card);
     const neighbour = newestFirst[at + 1] ?? newestFirst[at - 1];
     change(removeCard(deck, card.id, Date.now()));
@@ -303,6 +333,7 @@
 
   <form
     class="mt-4"
+    novalidate
     onsubmit={(event) => {
       event.preventDefault();
       settleName();
@@ -313,12 +344,15 @@
       id="name"
       type="text"
       autocomplete="off"
+      maxlength={DECK_NAME_MAX}
       bind:this={nameInput}
       bind:value={name}
-      oninput={() => (nameError = null)}
+      onpaste={pasteName}
+      oninput={typeName}
       onblur={leaveName}
+      aria-invalid={nameError !== null}
       aria-describedby={nameError === null ? undefined : 'name-error'}
-      class="field clear-of-bar mt-2 py-2 font-display text-2xl font-medium"
+      class="field clear-of-bar mt-2 py-2 font-display text-xl font-medium text-ellipsis sm:text-2xl"
     />
     {#if nameError !== null}
       {@render errorLine('name-error', t(`editor.name.${nameError}`, { max: DECK_NAME_MAX }))}
@@ -395,7 +429,14 @@
   <section class="mt-8">
     <div class="flex items-center justify-between gap-4 border-t border-hairline pt-2">
       <p role="status" class="font-mono text-sm">{t('setup.cards', { n: deck.cards.length })}</p>
-      <button id="peek" type="button" disabled={deck.cards.length === 0} class="btn-quiet clear-of-bar justify-end" onclick={togglePeek}>
+      <button
+        id="peek"
+        type="button"
+        disabled={deck.cards.length === 0}
+        aria-label={peeking ? t('editor.unpeek.label') : undefined}
+        class="btn-quiet clear-of-bar justify-end"
+        onclick={togglePeek}
+      >
         {t(peeking ? 'editor.unpeek' : 'editor.peek')}
       </button>
     </div>
@@ -412,6 +453,7 @@
           <CardRow
             {card}
             bind:form={row}
+            asking={removing === card.id}
             {pictures}
             errorText={cardErrorText}
             {pickFor}
@@ -419,6 +461,8 @@
             onedit={() => editRow(card)}
             onsave={saveRow}
             oncancel={() => closeRow(card.id)}
+            onask={() => askRemove(card)}
+            onkeep={() => keepCard(card)}
             onremove={() => remove(card)}
           />
         {/each}
@@ -433,17 +477,23 @@
       <h2 class="font-display text-2xl leading-tight font-medium">{t('editor.copy.title')}</h2>
       <label for="preset" class={[LABEL, 'mt-3 block']}>{t('editor.copy.pick')}</label>
       <div class="mt-2 flex gap-2">
-        <select id="preset" bind:value={presetId} class="field clear-of-bar cursor-pointer">
-          {#each PRESETS as preset (preset.id)}
-            <option value={preset.id}>{preset.name}</option>
-          {/each}
-        </select>
+        <div class="relative min-w-0 flex-1">
+          <select id="preset" bind:value={presetId} class="field clear-of-bar cursor-pointer appearance-none pr-9">
+            {#each PRESETS as preset (preset.id)}
+              <option value={preset.id}>{preset.name}</option>
+            {/each}
+          </select>
+          <span
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-y-0 right-4 my-auto size-2.5 -translate-y-0.5 rotate-45 border-r-2 border-b-2"
+          ></span>
+        </div>
         <button type="button" class="btn-line clear-of-bar" onclick={copy}>{t('editor.copy.button')}</button>
       </div>
     </section>
   {/if}
 
-  <div class="mt-8 mb-8 flex flex-wrap items-center justify-between gap-x-4 border-t border-hairline pt-2">
+  <div class={['mb-8', kept && 'mt-8 flex flex-wrap items-center justify-between gap-x-4 border-t border-hairline pt-2']}>
     {#if sharing}
       <div bind:this={shareSpot} class="w-full">
         <ShareDeck {deck} {loadMedia} onclose={closeShare} />
@@ -462,7 +512,7 @@
           <button id="delete-no" type="button" class="btn-quiet clear-of-bar" onclick={keepDeck}>{t('editor.delete.no')}</button>
         </div>
       </div>
-    {:else}
+    {:else if kept}
       <button id="delete" type="button" class="btn-quiet clear-of-bar" onclick={askDelete}>{t('editor.delete')}</button>
     {/if}
   </div>

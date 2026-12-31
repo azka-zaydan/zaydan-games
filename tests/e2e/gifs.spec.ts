@@ -33,8 +33,8 @@ import {
 const TODAY = 'deck 1 Jan 2026'; // the name a new deck gets, by the clock of `openSetup`
 const LIMIT = 'jatah pencarian GIF jam ini udah abis. coba lagi nanti.';
 const FAILED = 'pencariannya gagal. coba lagi.';
-const OFFLINE = 'lagi offline, GIF gak bisa dicari';
-const NONE = 'gak nemu GIF buat kata itu';
+const OFFLINE = 'lagi offline. cari GIF butuh internet.';
+const NONE = 'gak nemu GIF buat kata itu. coba kata lain.';
 const FIRST = { kind: 'gif', provider: 'klipy', id: '3891409803962142' }; // "Orange Cat Screaming Loudly"
 const NAMES = ['pake GIF Orange Cat Screaming Loudly', 'pake GIF Bleh Cat', 'pake GIF Happy Cat'];
 const GIPHY_FIRST = { kind: 'gif', provider: 'giphy', id: 'VkpfO6W4D7yB7vSjXy' }; // "Cat No GIF", posted by buxxi
@@ -897,7 +897,7 @@ test.describe('the credit of a GIF in the editor', () => {
     await expect(klipyIn(editor)).toHaveCount(1);
     await expect(markIn(editor)).toHaveCount(0);
 
-    await button(page, 'tutup').click();
+    await button(page, 'tutup daftar kartu').click();
     await expect(klipyIn(editor)).toHaveCount(0);
     await pickOn(page, 'KLIPY', 'oren');
     await addDraft(page, 2);

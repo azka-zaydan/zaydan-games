@@ -6,19 +6,24 @@
   interface Props {
     media: CardMedia | undefined;
     pictures: Pictures;
+    gone?: boolean; // the card has a picture that was looked for and is not there any more
   }
 
-  const { media, pictures }: Props = $props();
+  let { media, pictures, gone = $bindable(false) }: Props = $props();
 
   let url = $state<string | null>(null); // null as well when the picture cannot be shown
 
   $effect(() => {
     let current = true;
     void pictures.url(media).then((found) => {
-      if (current) url = found;
+      if (!current) return;
+      url = found;
+      gone = media !== undefined && found === null;
     });
     return () => {
       current = false;
+      url = null; // a picture is not shown in the place of another
+      gone = false;
     };
   });
 </script>

@@ -20,6 +20,7 @@
     });
     return () => {
       current = false;
+      credit = null; // nobody is credited for the picture of another
     };
   });
 </script>

@@ -338,6 +338,18 @@ export async function openNewDeck(page: Page) {
   await settle(page); // so that the editor can be left at once
 }
 
+// Removes a card in an editor whose cards are open.
+export async function removeCard(page: Page, text: string) {
+  await button(page, `hapus kartu ${text}`).click();
+  await goOn(page, 'hapus');
+}
+
+// Pastes into the field that has the focus. The context needs the permissions of the clipboard.
+export async function pasteText(page: Page, text: string) {
+  await page.evaluate((copied) => navigator.clipboard.writeText(copied), text);
+  await page.keyboard.press('ControlOrMeta+V');
+}
+
 // From the setup to an editor that holds these cards, which are saved.
 export async function makeDeck(page: Page, cards: readonly string[]) {
   await openNewDeck(page);

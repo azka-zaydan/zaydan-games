@@ -23,6 +23,7 @@
   interface Props {
     card: Card;
     form: Form | null; // of the card being changed, which can be another one
+    asking: boolean; // whether to remove this card
     pictures: Pictures;
     errorText: (reason: CardError) => string;
     pickFor: (form: Form) => (media: CardMedia | null) => void;
@@ -30,12 +31,15 @@
     onedit: () => void;
     onsave: () => void;
     oncancel: () => void;
+    onask: () => void;
+    onkeep: () => void;
     onremove: () => void;
   }
 
   let {
     card,
     form = $bindable(),
+    asking,
     pictures,
     errorText,
     pickFor,
@@ -43,6 +47,8 @@
     onedit,
     onsave,
     oncancel,
+    onask,
+    onkeep,
     onremove,
   }: Props = $props();
 
@@ -105,27 +111,41 @@
           class="min-w-0 font-display text-xl leading-snug font-medium wrap-anywhere">{card.text}</span
         >
       </span>
-      <span class="flex shrink-0 gap-2">
-        <button
-          id="edit-{card.id}"
-          type="button"
-          aria-label={t('editor.card.edit.label', { text: card.text })}
-          class="btn-quiet clear-of-bar"
-          onclick={onedit}
-        >
-          {t('editor.card.edit')}
-        </button>
-        <button
-          type="button"
-          aria-label={t('editor.card.remove.label', { text: card.text })}
-          class="btn-quiet clear-of-bar justify-end"
-          onclick={onremove}
-        >
-          {t('editor.card.remove')}
-        </button>
-      </span>
+      {#if !asking}
+        <span class="flex shrink-0 gap-4">
+          <button
+            id="edit-{card.id}"
+            type="button"
+            aria-label={t('editor.card.edit.label', { text: card.text })}
+            class="btn-quiet clear-of-bar"
+            onclick={onedit}
+          >
+            {t('editor.card.edit')}
+          </button>
+          <button
+            id="remove-{card.id}"
+            type="button"
+            aria-label={t('editor.card.remove.label', { text: card.text })}
+            class="btn-quiet clear-of-bar justify-end"
+            onclick={onask}
+          >
+            {t('editor.card.remove')}
+          </button>
+        </span>
+      {/if}
     </div>
     <MediaCredit media={card.media} {pictures} />
     <GifPoster media={card.media} {pictures} />
+    {#if asking}
+      <div role="group" aria-labelledby="remove-question">
+        <p id="remove-question" class="flex min-h-11 items-center text-pretty">{t('editor.card.delete.ask')}</p>
+        <div class="my-2 flex items-center gap-4">
+          <button type="button" class="btn-line clear-of-bar" onclick={onremove}>{t('editor.delete.yes')}</button>
+          <button id="remove-no" type="button" class="btn-quiet clear-of-bar" onclick={onkeep}>
+            {t('editor.delete.no')}
+          </button>
+        </div>
+      </div>
+    {/if}
   {/if}
 </li>

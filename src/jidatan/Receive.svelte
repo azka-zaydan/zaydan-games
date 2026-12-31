@@ -393,6 +393,12 @@
   </h1>
 {/snippet}
 
+{#snippet refusal(way: Way)}
+  {#if problem !== null && tried === way}
+    <p id="receive-error" role="alert" class="mt-2 text-sm leading-relaxed text-pretty">{t(problem)}</p>
+  {/if}
+{/snippet}
+
 <main class="page-gutter game-column flex flex-1 flex-col pt-4 pb-8 roomy:pt-10">
   {#if saved !== null}
     {@render heading(t('receive.preview.title'))}
@@ -471,9 +477,6 @@
       {t('receive.back')}
     </button>
     {@render heading(t('receive.title'))}
-    {#if problem !== null}
-      <p id="receive-error" role="alert" class="mt-6 leading-relaxed text-pretty">{t(problem)}</p>
-    {/if}
     {#if asking}
       <form
         class="mt-8"
@@ -499,11 +502,13 @@
               event.preventDefault();
               event.currentTarget.form?.requestSubmit();
             }}
+            aria-invalid={problem !== null && tried === 'link'}
             aria-describedby={problem !== null && tried === 'link' ? 'receive-error' : undefined}
             class="field clear-of-bar resize-none py-2"
           ></textarea>
           <button type="submit" class="btn-line clear-of-bar">{t('receive.link.open')}</button>
         </div>
+        {@render refusal('link')}
       </form>
       <button
         bind:this={pickButton}
@@ -514,6 +519,7 @@
       >
         {t('receive.file.pick')}
       </button>
+      {@render refusal('file')}
       <p id="file-note" class="note mt-2">{t('receive.file.note')}</p>
       <input
         bind:this={fileInput}

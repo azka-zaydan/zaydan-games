@@ -21,7 +21,9 @@ import {
   openSettings,
   openSetup,
   passCountdown,
+  pasteText,
   refuseDeckSaves,
+  removeCard,
   settle,
   stage,
   stored,
@@ -148,11 +150,11 @@ test('a card can be changed and removed', async ({ page }) => {
   await button(page, 'batal').click();
   await expect(rows).toHaveText([/^dua/, /^tiga/]);
 
-  await button(page, 'hapus kartu dua').click();
+  await removeCard(page, 'dua');
   await expect(button(page, 'ubah kartu tiga')).toBeFocused();
   await expect(rows).toHaveText([/^tiga/]);
   await expect(cardCount(page, 1)).toBeVisible();
-  await button(page, 'tutup').click();
+  await button(page, 'tutup daftar kartu').click();
   await expect(rows).toHaveCount(0);
 });
 
@@ -162,14 +164,94 @@ test('removing a card keeps the focus nearby', async ({ page }) => {
   await button(page, 'intip').click();
   await button(page, 'ubah kartu dua').click();
   await cardField(page).fill('dua lagi');
-  await button(page, 'hapus kartu tiga').click();
+  await removeCard(page, 'tiga');
   await expect(cardField(page)).toBeFocused();
   await expect(cardField(page)).toHaveValue('dua lagi');
   await button(page, 'batal').click();
-  await button(page, 'hapus kartu satu').click();
+  await removeCard(page, 'satu');
   await expect(button(page, 'ubah kartu dua')).toBeFocused();
-  await button(page, 'hapus kartu dua').click();
+  await removeCard(page, 'dua');
   await expect(newCard(page)).toBeFocused();
+});
+
+test('a card is removed only after a question in its row', async ({ page }) => {
+  await openSetup(page);
+  await makeDeck(page, ['satu', 'dua', 'tiga']);
+  await button(page, 'intip').click();
+  const rows = page.getByRole('listitem');
+  const question = page.getByRole('group', { name: 'hapus kartu ini?', exact: true });
+
+  await button(page, 'hapus kartu dua').click();
+  await expect(rows.nth(1).getByRole('group', { name: 'hapus kartu ini?', exact: true })).toBeVisible();
+  await expect(question.getByRole('button')).toHaveText(['hapus', 'gak jadi']);
+  await expect(button(page, 'gak jadi')).toBeFocused();
+  await expect(button(page, 'ubah kartu dua')).toHaveCount(0);
+  await expect(rows).toHaveCount(3);
+
+  // Neither answer listens to the second tap of a double tap.
+  await button(page, 'gak jadi').click();
+  await button(page, 'hapus').click();
+  await page.clock.runFor(SETTLE - 1);
+  await button(page, 'gak jadi').click();
+  await button(page, 'hapus').click();
+  await expect(question).toBeVisible();
+  await expect(rows).toHaveCount(3);
+  await page.clock.runFor(1);
+  await button(page, 'gak jadi').click();
+  await expect(question).toHaveCount(0);
+  await expect(button(page, 'hapus kartu dua')).toBeFocused();
+  await expect(rows).toHaveCount(3);
+
+  // There is one question at a time, and none after the cards were closed.
+  await button(page, 'hapus kartu dua').click();
+  await button(page, 'hapus kartu satu').click();
+  await expect(question).toHaveCount(1);
+  await expect(button(page, 'hapus kartu dua')).toBeVisible();
+  await button(page, 'tutup daftar kartu').click();
+  await expect(question).toHaveCount(0);
+  await button(page, 'intip').click();
+  await expect(question).toHaveCount(0);
+  await expect(rows).toHaveText([/^tiga/, /^dua/, /^satu/]);
+});
+
+test('a double tap on hapus removes one card at most', async ({ page }) => {
+  // Room for every row, so that the page does not scroll between two taps on one place.
+  await page.setViewportSize({ width: 390, height: 1400 });
+  await openSetup(page);
+  await makeDeck(page, ['satu', 'dua', 'tiga', 'empat']);
+  await button(page, 'intip').click();
+  const rows = page.getByRole('listitem');
+  const ask = await centreOf(button(page, 'hapus kartu tiga'));
+  await page.mouse.click(...ask);
+  await page.mouse.click(...ask);
+  await expect(page.getByText('hapus kartu ini?', { exact: true })).toBeVisible();
+  await expect(rows).toHaveCount(4);
+
+  await settle(page);
+  const yes = await centreOf(button(page, 'hapus'));
+  await page.mouse.click(...yes);
+  await page.mouse.click(...yes);
+  await expect(rows).toHaveText([/^empat/, /^dua/, /^satu/]);
+  await expect(cardCount(page, 3)).toBeVisible();
+});
+
+test('hapus deck is only there for a deck that is kept', async ({ page }) => {
+  await openSetup(page);
+  await openNewDeck(page);
+  await expect(button(page, 'selesai')).toBeVisible();
+  await expect(button(page, 'hapus deck')).toHaveCount(0);
+  await newCard(page).fill('satu');
+  await newCard(page).press('Enter');
+  await expect(button(page, 'hapus deck')).toBeVisible();
+
+  // Without cards it is still stored.
+  await button(page, 'intip').click();
+  await removeCard(page, 'satu');
+  await expect(cardCount(page, 0)).toBeVisible();
+  await expect(button(page, 'hapus deck')).toBeVisible();
+  await button(page, 'selesai').click();
+  await button(page, `ubah ${TODAY}`).click();
+  await expect(button(page, 'hapus deck')).toBeVisible();
 });
 
 test('a refused card says why', async ({ page }) => {
@@ -339,9 +421,8 @@ test('a paste with line breaks is one card', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await openSetup(page);
   await openNewDeck(page);
-  await page.evaluate(() => navigator.clipboard.writeText('nasi\nuduk'));
   await newCard(page).focus();
-  await page.keyboard.press('ControlOrMeta+V');
+  await pasteText(page, 'nasi\nuduk');
   await button(page, 'tambah').click();
   await expect(cardCount(page, 1)).toBeVisible();
   await expect(newCard(page)).toBeFocused();
@@ -364,13 +445,50 @@ test('the name can be changed', async ({ page }) => {
   await nameField(page).press('Enter');
   await expect(page.getByRole('alert')).toHaveText('nama deck gak boleh kosong.');
   await expect(nameField(page)).toHaveValue('anak kantor');
-  await nameField(page).fill('x'.repeat(41));
-  await nameField(page).blur();
-  await expect(page.getByRole('alert')).toHaveText('namanya kepanjangan. paling banyak 40 huruf.');
-  await expect(nameField(page)).toHaveValue('anak kantor');
 });
 
-test('a refused name keeps the editor open', async ({ page }) => {
+test('a name that is too long cannot be typed, and a pasted one stays to be shortened', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const alert = page.getByRole('alert');
+  await openSetup(page);
+  await makeDeck(page, ['satu']);
+  await expect(nameField(page)).toHaveAttribute('aria-invalid', 'false');
+  const line = () => nameField(page).evaluate((field) => getComputedStyle(field).borderTopWidth);
+  expect(await line()).toBe('1px');
+  await nameField(page).fill('');
+  await nameField(page).pressSequentially('x'.repeat(41));
+  await expect(nameField(page)).toHaveValue('x'.repeat(40));
+  await expect(alert).toHaveCount(0);
+
+  const long = 'y'.repeat(45);
+  await nameField(page).selectText();
+  await pasteText(page, long);
+  await expect(nameField(page)).toHaveValue(long);
+  // With Enter first, which must not be stopped by the browser's own check of the field.
+  for (const leave of [() => nameField(page).press('Enter'), () => nameField(page).blur()]) {
+    await leave();
+    await expect(alert).toHaveText('namanya kepanjangan. paling banyak 40 huruf.');
+    await expect(nameField(page)).toHaveValue(long);
+    await expect(nameField(page)).toHaveAttribute('aria-invalid', 'true');
+    await expect(nameField(page)).toHaveAccessibleDescription('namanya kepanjangan. paling banyak 40 huruf.');
+    expect(await line()).toBe('2px');
+  }
+  const [field, reason] = [await boxOf(nameField(page)), await boxOf(alert)];
+  expect(reason.y).toBeGreaterThanOrEqual(field.y + field.height);
+
+  // The limit is back for what is typed next, and the shortened name is taken.
+  await nameField(page).press('End');
+  await nameField(page).pressSequentially('z');
+  await expect(nameField(page)).toHaveValue(long);
+  for (let n = 0; n < 5; n++) await nameField(page).press('Backspace');
+  await expect(alert).toHaveCount(0);
+  await nameField(page).press('Enter');
+  await expect(alert).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'y'.repeat(40), exact: true })).toBeAttached();
+});
+
+test('a refused name keeps the editor open', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const alert = page.getByRole('alert');
   await openSetup(page);
   await makeDeck(page, ['satu']);
@@ -379,7 +497,8 @@ test('a refused name keeps the editor open', async ({ page }) => {
     ['balik', 'x'.repeat(41), 'namanya kepanjangan. paling banyak 40 huruf.'],
   ] as const;
   for (const [leave, name, reason] of refusals) {
-    await nameField(page).fill(name);
+    await nameField(page).fill('');
+    if (name !== '') await pasteText(page, name);
     // The second time as well: the name in the field is still not one.
     for (let n = 0; n < 2; n++) {
       await button(page, leave).click();
@@ -481,15 +600,15 @@ test('salin fills a new deck from a built-in one', async ({ page }) => {
   const source = jajanMulu();
   await openSetup(page);
   await openNewDeck(page);
-  const choice = page.getByRole('combobox', { name: 'deck bawaan', exact: true });
+  const choice = page.getByRole('combobox', { name: 'pilih deck', exact: true });
   await expect(choice.getByRole('option')).toHaveText(PRESETS.map((preset) => preset.name));
   await choice.selectOption('Jajan Mulu');
-  await button(page, 'salin').click();
+  await button(page, 'salin kartunya').click();
   await expect(cardCount(page, source.cards.length)).toBeVisible();
   await expect(button(page, 'intip')).toBeFocused();
   await expect(page.getByRole('listitem')).toHaveCount(0);
   await expect(page.getByText('atau mulai dari deck bawaan')).toHaveCount(0);
-  await expect(button(page, 'salin')).toHaveCount(0);
+  await expect(button(page, 'salin kartunya')).toHaveCount(0);
 });
 
 test('a deck can be deleted', async ({ page }) => {
@@ -520,7 +639,7 @@ test('an emptied deck cannot be picked', async ({ page }) => {
   await expect(deckBox(page, TODAY)).toBeChecked();
   await button(page, `ubah ${TODAY}`).click();
   await button(page, 'intip').click();
-  await button(page, 'hapus kartu satu').click();
+  await removeCard(page, 'satu');
   await expect(cardCount(page, 0)).toBeVisible();
   await goOn(page, 'balik');
   await expect(deckBox(page, TODAY)).toBeDisabled();

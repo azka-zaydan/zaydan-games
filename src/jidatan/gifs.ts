@@ -65,7 +65,7 @@ export function createGifs(deps: GifDeps): Gifs {
   let sending: Promise<void> | null = null; // done once `unsent` is on its way
   // The lookup that is on its way or waiting for its turn, by the `gifKey` of each ID in it. Gives whether it worked.
   const lookups = new Map<string, Promise<boolean>>();
-  // By address, which is made of the provider, the normalized query and the page.
+  // By address, which is made of the provider, the normalized query in small letters and the page.
   const searches = new Map<string, Promise<GifSearch>>();
   const preloaded = new Set<string>(); // the videos already asked for
 

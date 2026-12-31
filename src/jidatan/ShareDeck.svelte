@@ -245,5 +245,7 @@
       {/if}
     {/if}
   </div>
-  <button type="button" class="btn-quiet clear-of-bar mt-2" onclick={onclose}>{t('share.close')}</button>
+  <button type="button" aria-label={t('share.close.label')} class="btn-quiet clear-of-bar mt-2" onclick={onclose}>
+    {t('share.close')}
+  </button>
 </div>

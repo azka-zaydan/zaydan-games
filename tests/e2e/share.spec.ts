@@ -36,6 +36,7 @@ import {
   openPlayers,
   openSetup,
   refuseDeckSaves,
+  removeCard,
   stored,
   test,
   settle,
@@ -238,7 +239,7 @@ test.describe('with a sheet to share with', () => {
     await stubShare(page);
     await openPanel(page);
     await button(page, 'kirim link').click();
-    await button(page, 'tutup').click();
+    await button(page, 'tutup bagiin').click();
     await expect(heading(page)).toHaveCount(0);
     await answerSheet(page, 'NotAllowedError');
     expect(await listOf(page, 'copies')).toEqual([]);
@@ -319,7 +320,7 @@ test('says so when the browser cannot make a link', async ({ page }) => {
 test('is not offered for a deck without cards', async ({ page }) => {
   await openSetup(page);
   await openNewDeck(page);
-  await expect(button(page, 'hapus deck')).toBeVisible();
+  await expect(button(page, 'salin kartunya')).toBeVisible();
   await expect(button(page, 'bagiin')).toHaveCount(0);
 });
 
@@ -338,7 +339,7 @@ test('closes when the deck changes', async ({ page }) => {
 
   await button(page, 'intip').click();
   await button(page, 'bagiin').click();
-  await button(page, 'hapus kartu cireng').click();
+  await removeCard(page, 'cireng');
   await expect(cardCount(page, 2)).toBeVisible();
   await expect(heading(page)).toHaveCount(0);
 });
@@ -361,9 +362,18 @@ test('closes when a new name is left for a button in it, and keeps the focus', a
 
 test('closes with its own button, which gives the focus back', async ({ page }) => {
   await openPanel(page);
-  await button(page, 'tutup').click();
+  await button(page, 'tutup bagiin').click();
   await expect(heading(page)).toHaveCount(0);
   await expect(button(page, 'bagiin')).toBeFocused();
+});
+
+test('its button and the one of the cards do not share a name', async ({ page }) => {
+  await openPanel(page);
+  await button(page, 'intip').click();
+  const closing = page.getByRole('button').filter({ hasText: /^\s*tutup\s*$/ });
+  await expect(closing).toHaveCount(2);
+  await expect(closing.nth(0)).toHaveAccessibleName('tutup daftar kartu');
+  await expect(closing.nth(1)).toHaveAccessibleName('tutup bagiin');
 });
 
 test('shows none of the cards', async ({ page }) => {
@@ -494,7 +504,7 @@ test.describe('as a file', () => {
     await expect(status(page)).toHaveText('nyiapin file, foto 0 dari 2');
     await expect(filePart(page).getByRole('button')).toHaveCount(0);
     await expect.poll(reads).toEqual({ asked: 1, came: 0 });
-    await button(page, 'tutup').click();
+    await button(page, 'tutup bagiin').click();
     await expect(button(page, 'bagiin')).toBeFocused();
     await button(page, 'bagiin').click();
     await release();
@@ -778,6 +788,11 @@ test.describe('taking a deck in', () => {
     await expect(page.getByRole('alert')).toHaveText(BROKEN);
     await expect(box(page)).toHaveValue(cut);
     await expect(box(page)).toBeFocused();
+    await expect(box(page)).toHaveAttribute('aria-invalid', 'true');
+    await expect(box(page)).toHaveAccessibleDescription(BROKEN);
+    const [field, reason] = [await boxOf(box(page)), await boxOf(page.getByRole('alert'))];
+    expect(reason.y).toBeGreaterThanOrEqual(field.y + field.height);
+    expect(reason.y).toBeLessThan((await boxOf(button(page, 'pilih file deck'))).y);
     for (const [text, reason] of [
       ['halo', 'gak nemu link deck di situ.'],
       ['#d=2abc0', NEWER],
