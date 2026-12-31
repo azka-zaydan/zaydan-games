@@ -335,6 +335,73 @@ test('a link that comes while the reload is under way is still there after it', 
   await expect(page.getByRole('alert')).toContainText('linknya rusak atau kepotong.');
 });
 
+/** Has the reload for the next version take 8 seconds to come. Tells how often the page was asked for. */
+async function stallReload(page: Page, context: BrowserContext): Promise<() => number> {
+  // The new worker does not find the page in its cache, so it asks the network, which takes 8 seconds.
+  await page.evaluate(() => {
+    navigator.serviceWorker.addEventListener('controllerchange', async () => {
+      for (const name of await caches.keys()) await (await caches.open(name)).delete('/jidatan/');
+    });
+  });
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.state)).toBe('activated');
+  let asked = 0; // the first time is for the cache
+  await context.route('**/jidatan/', async (route) => {
+    asked += 1;
+    if (asked > 1) await new Promise((resolve) => setTimeout(resolve, 8000));
+    await route.continue().catch(() => {}); // it was given up
+  });
+  return () => asked;
+}
+
+test('a reload that does not come gives the page back, and does not come later either', async ({ page, context }) => {
+  await visitBeforeDeploy(page, context, '/jidatan/');
+  await deckBox(page, /Jajan Mulu/).check();
+  await page.evaluate(() => {
+    const changes: [inert: boolean, at: number][] = [];
+    Reflect.set(window, 'changes', changes);
+    new MutationObserver(() => changes.push([document.body.inert, performance.now()])).observe(document.body, {
+      attributeFilter: ['inert'],
+    });
+  });
+  const asked = await stallReload(page, context);
+  await mark(page);
+  await comeBack(page);
+  await page.waitForFunction(() => Reflect.get(window, 'changes')?.length === 2, null, { timeout: 15_000 });
+  const [[frozen, from], [thawed, until]] = await page.evaluate(() => Reflect.get(window, 'changes'));
+  expect(asked()).toBe(2);
+  expect([frozen, thawed]).toEqual([true, false]);
+  expect(until - from).toBeGreaterThan(4900);
+  expect(until - from).toBeLessThan(7000);
+
+  await button(page, 'mulai').click();
+  await expect(stage(page)).toBeVisible();
+  await page.waitForTimeout(6000); // the page that was on its way would be here by now
+  await expect(stage(page)).toBeVisible();
+  await goOn(page, 'udahan');
+  await goOn(page, 'balik');
+  await expect(button(page, 'mulai')).toBeEnabled();
+  await page.waitForTimeout(500);
+  expect(await isMarked(page)).toBe(true); // the next try waits out the minute
+});
+
+test('a link that came during a reload that does not come is opened when the page is given back', async ({ page, context }) => {
+  await visitBeforeDeploy(page, context, '/jidatan/');
+  await stallReload(page, context);
+  await page.evaluate(() => {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      setTimeout(() => {
+        location.hash = '#d=1abc';
+      }, 50);
+    });
+  });
+  await mark(page);
+  await comeBack(page);
+  await expect(receiving(page)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('alert')).toContainText('linknya rusak atau kepotong.');
+  expect(await isMarked(page)).toBe(true);
+  expect(new URL(page.url()).hash).toBe('');
+});
+
 test.describe('a page of an earlier version than its worker', () => {
   // The worker answers for the first `times` pages with one of the version before it. That is what a page gets that is
   // on its way while another one brings the new worker.
@@ -380,14 +447,8 @@ async function stale(request, url) {
   });
 });
 
-test('a round that could not be kept holds the new version up, and its line stays', async ({ page, context }) => {
-  await visitBeforeDeploy(page, context, '/jidatan/');
-  await openSettings(page);
-  await namedSwitch(page).check();
-  await goOn(page, 'lanjut');
-  await addPlayers(page, ['Ani', 'Budi']);
-  await cardsChoice(page, '3 kartu').check();
-  await goOn(page, 'lanjut');
+// Ani and Budi write three cards each, from the first handing over to the last screen of the writing.
+async function writeRound(page: Page) {
   const secret = page.getByRole('textbox', { name: 'kartu buat ditebak yang lain', exact: true });
   for (const name of ['Ani', 'Budi']) {
     await goOn(page, `gua ${name}, mulai nulis`);
@@ -397,6 +458,17 @@ test('a round that could not be kept holds the new version up, and its line stay
       await secret.press('Enter');
     }
   }
+}
+
+test('a round that could not be kept holds the new version up, and its line stays', async ({ page, context }) => {
+  await visitBeforeDeploy(page, context, '/jidatan/');
+  await openSettings(page);
+  await namedSwitch(page).check();
+  await goOn(page, 'lanjut');
+  await addPlayers(page, ['Ani', 'Budi']);
+  await cardsChoice(page, '3 kartu').check();
+  await goOn(page, 'lanjut');
+  await writeRound(page);
   await goOn(page, 'mulai');
   await goOn(page, 'udahan');
   await expect(recap(page)).toBeVisible();
@@ -412,6 +484,40 @@ test('a round that could not be kept holds the new version up, and its line stay
 
   await allowDeckSaves(page);
   await page.getByRole('button', { name: /^simpen permainan terakhir/ }).click();
+  await expectUpdated(page);
+  await expect(page.getByRole('button', { name: /^ubah main / })).toBeVisible();
+});
+
+test('a round that is kept after all does not hold the new version up when the writing after it is called off', async ({
+  page,
+  context,
+}) => {
+  await visitBeforeDeploy(page, context, '/jidatan/');
+  await openSettings(page);
+  await namedSwitch(page).check();
+  await goOn(page, 'lanjut');
+  await addPlayers(page, ['Ani', 'Budi']);
+  await cardsChoice(page, '3 kartu').check();
+  await goOn(page, 'lanjut');
+  await writeRound(page);
+  await goOn(page, 'mulai');
+  await goOn(page, 'udahan');
+  await expect(recap(page)).toBeVisible();
+  await refuseDeckSaves(page);
+  await button(page, 'simpen jadi deck').click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await goOn(page, 'balik');
+  await mark(page);
+  await comeBack(page);
+  await expectHeldUp(page);
+
+  await allowDeckSaves(page);
+  await deckBox(page, /^permainan terakhir/).check();
+  await goOn(page, 'lanjut');
+  await goOn(page, 'lanjut');
+  await writeRound(page);
+  await button(page, 'batal').click();
+  await button(page, 'balik').click();
   await expectUpdated(page);
   await expect(page.getByRole('button', { name: /^ubah main / })).toBeVisible();
 });

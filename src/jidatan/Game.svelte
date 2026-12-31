@@ -35,7 +35,7 @@
     promptInstall,
     type InstallOffer,
   } from '../pwa/prompt';
-  import { isReloading, setBusy } from '../pwa/update';
+  import { isReloading, onRecover, setBusy } from '../pwa/update';
   import { createClipPlayer } from './clip-player';
   import DeckEditor from './DeckEditor.svelte';
   import { after, browserDeckStore, browserDevices, browserGifs, browserMediaStore, browserUrlMaker } from './devices';
@@ -204,9 +204,12 @@
   });
 
   $effect(() => {
+    let left = false; // a link was left in the address
     const take = (fragment: string) => {
+      if (!fragment.startsWith('#d=')) return;
       // The page that comes next finds the link in the address, where this one leaves it.
-      if (!fragment.startsWith('#d=') || isReloading()) return;
+      left = isReloading();
+      if (left) return;
       arrived = fragment;
       const link = findLinkData(fragment);
       // One of a later version stays in the address: once the game is updated, a reload brings the deck up.
@@ -214,7 +217,15 @@
       clearFragment(); // so that a reload does not bring the deck up again
     };
     take(readFragment());
-    return onFragment(take);
+    const stopTaking = onFragment(take);
+    // No page came next.
+    const stopRecovering = onRecover(() => {
+      if (left) take(readFragment());
+    });
+    return () => {
+      stopTaking();
+      stopRecovering();
+    };
   });
 
   $effect(() => {
@@ -454,6 +465,7 @@
       void removeDeck(kept.id);
       return null;
     }
+    keepFailed = false; // of an earlier try, on this same round
     const next = swapPick(picked, LAST_ROUND_ID, kept.id);
     if (next !== picked) pick([...next]);
     return kept;

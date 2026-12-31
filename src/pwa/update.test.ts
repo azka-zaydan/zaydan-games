@@ -43,8 +43,11 @@ async function open(
 ) {
   const reload = vi.fn();
   const freeze = vi.fn();
+  const stop = vi.fn();
+  const thaw = vi.fn();
   const clock = { now: 1_000_000 };
-  const timer = { ms: 0, run: () => {} };
+  const timer = { ms: 0, run: () => {}, stopped: 0 };
+  let restore = () => {};
   let note = last;
   let control = () => {};
   let show = () => {};
@@ -56,12 +59,17 @@ async function open(
     onAddress: (run) => (readdress = run),
     reload,
     freeze,
+    stop,
+    thaw,
+    onRestored: (run) => (restore = run),
     build,
     workerBuild: () => worker,
     now: () => clock.now,
     after: (ms, run) => {
       Object.assign(timer, { ms, run });
-      return () => {};
+      return () => {
+        timer.stopped += 1;
+      };
     },
     lastReload: () => note,
     noteReload: (next) => {
@@ -70,7 +78,19 @@ async function open(
     },
   });
   await settle();
-  return { reload, freeze, clock, timer, note: () => note, control: () => control(), show: () => show(), readdress: () => readdress() };
+  return {
+    reload,
+    freeze,
+    stop,
+    thaw,
+    clock,
+    timer,
+    note: () => note,
+    control: () => control(),
+    show: () => show(),
+    readdress: () => readdress(),
+    restore: () => restore(),
+  };
 }
 
 /** A new worker is found and gets as far as waiting. */
@@ -218,6 +238,67 @@ describe('the page that is about to go', () => {
     page.control();
     expect(page.freeze).toHaveBeenCalledTimes(1);
     expect(page.freeze.mock.invocationCallOrder[0]).toBeLessThan(page.reload.mock.invocationCallOrder[0] ?? 0);
+  });
+});
+
+describe('a reload that does not happen', () => {
+  type Opened = Awaited<ReturnType<typeof open>>;
+
+  it.each([
+    [
+      'after 5 seconds',
+      (page: Opened) => {
+        expect(page.timer.ms).toBe(5000);
+        page.timer.run();
+      },
+    ],
+    ['when the page is brought back as it was left', (page: Opened) => page.restore()],
+  ])('gives the page back %s, with the navigation stopped first', async (_, recover) => {
+    const page = await open(fakeRegistration());
+    const back = vi.fn();
+    update.onRecover(back);
+    page.control();
+    expect(page.thaw).not.toHaveBeenCalled();
+    recover(page);
+    expect(page.stop).toHaveBeenCalledTimes(1);
+    expect(page.thaw).toHaveBeenCalledTimes(1);
+    expect(page.stop.mock.invocationCallOrder[0]).toBeLessThan(page.thaw.mock.invocationCallOrder[0] ?? 0);
+    expect(update.isReloading()).toBe(false);
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(page.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives it back once, and leaves a page alone that was not going anywhere', async () => {
+    const page = await open(fakeRegistration());
+    page.restore();
+    expect(page.stop).not.toHaveBeenCalled();
+    page.control();
+    page.restore();
+    page.timer.run();
+    expect(page.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])('is not tried again within the minute (storage works: %s)', async (keeps) => {
+    const page = await open(fakeRegistration(), { keeps });
+    page.control();
+    page.timer.run();
+    page.clock.now += 59_000;
+    page.show();
+    update.setBusy(true);
+    update.setBusy(false);
+    expect(page.reload).toHaveBeenCalledTimes(1);
+    page.clock.now += 1000;
+    page.show();
+    expect(page.reload).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts the 5 seconds from the latest call, when a link made it start over', async () => {
+    const page = await open(fakeRegistration());
+    page.control();
+    page.readdress();
+    expect(page.timer.stopped).toBe(1);
+    page.timer.run();
+    expect(page.thaw).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -369,6 +450,37 @@ describe('askForVersion', () => {
     install(reg);
     timer.run();
     expect(none).toHaveBeenCalledTimes(1);
+  });
+
+  it('says nothing while the version is held back by the minute between two reloads', async () => {
+    const reg = fakeRegistration();
+    const page = await open(reg, { last: { at: 1_000_000 - 30_000, build: null } });
+    const { timer, after } = fakeAfter();
+    const none = vi.fn();
+    update.askForVersion(after, none);
+    const worker = install(reg);
+    expect(worker.postMessage).not.toHaveBeenCalled();
+    timer.run();
+    expect(none).not.toHaveBeenCalled();
+    page.clock.now += 30_000;
+    page.timer.run();
+    expect(worker.postMessage).toHaveBeenCalledWith(TAKE_OVER);
+  });
+
+  it('goes on waiting for a version whose reload did not happen, and sees to the next try', async () => {
+    const page = await open(fakeRegistration());
+    const { timer, after } = fakeAfter();
+    const none = vi.fn();
+    update.askForVersion(after, none);
+    page.control();
+    timer.run(); // the page is still about to go
+    page.timer.run();
+    timer.run();
+    expect(none).not.toHaveBeenCalled();
+    expect(page.timer.ms).toBe(60_000);
+    page.clock.now += 60_000;
+    page.timer.run();
+    expect(page.reload).toHaveBeenCalledTimes(2);
   });
 
   it('gives its answer also where there is no worker', () => {

@@ -41,8 +41,11 @@ function stubBrowser(registration: Promise<object>, controller: object | null = 
   vi.stubGlobal('navigator', { serviceWorker: container });
   vi.stubGlobal('document', page);
   vi.stubGlobal('location', { reload });
-  vi.stubGlobal('window', new EventTarget());
-  return { container, page, body, reload };
+  const stop = vi.fn();
+  const view = Object.assign(new EventTarget(), { stop });
+  vi.stubGlobal('window', view);
+  vi.stubGlobal('HTMLElement', class {});
+  return { container, page, body, reload, view, stop };
 }
 
 async function settle() {
@@ -106,6 +109,19 @@ describe('registerServiceWorker', () => {
     (await import('./register')).registerServiceWorker();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the page back when the browser restores it in the middle of a reload', async () => {
+    const { container, body, view, stop } = stubBrowser(Promise.resolve(fakeRegistration()));
+    registerServiceWorker();
+    await settle();
+    container.dispatchEvent(new Event('controllerchange'));
+    expect(body.inert).toBe(true);
+    view.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }));
+    expect(body.inert).toBe(true);
+    view.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(body.inert).toBe(false);
   });
 
   it('works where the storage of the tab is closed', async () => {

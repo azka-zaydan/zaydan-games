@@ -42,6 +42,7 @@ function noteReload(note: ReloadNote): boolean {
 export function registerServiceWorker(): void {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
   const workers = navigator.serviceWorker;
+  let focused: Element | null = null; // what loses the focus while the page takes no input
   watchUpdates(workers.register('/sw.js', { scope: '/' }), {
     controlled: workers.controller !== null,
     onControl: (run) => workers.addEventListener('controllerchange', run),
@@ -51,9 +52,19 @@ export function registerServiceWorker(): void {
       }),
     onAddress: (run) => window.addEventListener('hashchange', run),
     reload: () => location.reload(),
+    stop: () => window.stop(),
     freeze: () => {
+      focused = document.activeElement;
       document.body.inert = true;
     },
+    thaw: () => {
+      document.body.inert = false;
+      if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+    },
+    onRestored: (run) =>
+      window.addEventListener('pageshow', (event) => {
+        if (event.persisted) run();
+      }),
     build: pageBuild(),
     workerBuild: () => askBuild(workers.controller),
     now: () => Date.now(),

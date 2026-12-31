@@ -7,7 +7,10 @@ export interface UpdatePage {
   onVisible(run: () => void): void; // the page has come back to the front
   onAddress(run: () => void): void; // what stands behind the `#` of the address has changed
   reload(): void;
+  stop(): void; // gives up a reload that is under way
   freeze(): void; // from now on no tap, key or paste reaches the page
+  thaw(): void; // and now they do again
+  onRestored(run: () => void): void; // the browser shows the page again as it was left
   build: string | null; // the build the page is of
   workerBuild(): Promise<string>; // that of the worker that answers for the page; an old worker never says
   now(): number; // goes on from one load to the next
@@ -27,6 +30,8 @@ export interface ReloadNote {
 // Hosts that serve different workers for a while must not make a page load again and again.
 const RELOAD_GAP_MS = 60_000;
 
+const RECOVER_MS = 5_000; // how long a reload may take before the page is given back
+
 const VERSION_MS = 10_000; // how long somebody with a link of a later version is told to wait
 
 let registration: ServiceWorkerRegistration | undefined;
@@ -37,23 +42,47 @@ let changed = false; // the page still runs the version of the worker it had bef
 let stale: string | null = null; // the build of the worker, when the page came with another one
 let timing = false; // a timer runs until the gap is over
 let reloading = false;
+let tried = -Infinity; // when this page last asked for a reload, also where that cannot be stored
+let stopTimer = () => {}; // of the reload that is under way
+const recovered = new Set<() => void>();
 
 /** How long it takes until the page may be loaded again. */
 function gapLeft(): number {
   if (!page) return 0;
-  const since = page.now() - (page.lastReload()?.at ?? -Infinity);
+  const since = page.now() - Math.max(tried, page.lastReload()?.at ?? -Infinity);
   return since >= 0 && since < RELOAD_GAP_MS ? RELOAD_GAP_MS - since : 0;
 }
 
 function leave(from: UpdatePage): void {
-  const noted = from.noteReload({ at: from.now(), build: changed ? null : stale });
+  const at = from.now();
+  const noted = from.noteReload({ at, build: changed ? null : stale });
   if (!changed && !noted) {
     stale = null; // nothing would stop the next load from doing the same
     return;
   }
+  tried = at;
   reloading = true;
   from.freeze();
+  go(from);
+}
+
+function go(from: UpdatePage): void {
+  stopTimer();
   from.reload();
+  stopTimer = from.after(RECOVER_MS, recover);
+}
+
+/**
+ * Gives the page back when its reload did not happen: the player stopped it or went back, or the browser ignores it.
+ * The next try waits out the minute.
+ */
+function recover(): void {
+  if (!page || !reloading) return;
+  stopTimer();
+  page.stop(); // first, or a late reload would throw away what the player does from here on
+  page.thaw();
+  reloading = false;
+  for (const run of recovered) run();
 }
 
 function takeOver(): void {
@@ -110,8 +139,9 @@ export function watchUpdates(registering: Promise<ServiceWorkerRegistration>, fr
   });
   from.onAddress(() => {
     // A reload that is under way goes to the address as it was, and would lose a link that has come since.
-    if (reloading) from.reload();
+    if (reloading) go(from);
   });
+  from.onRestored(recover);
   // The site works without a worker, only without offline support.
   registering.then(follow).catch(() => {});
   if (controlled) void compareBuilds(from).catch(() => {});
@@ -139,14 +169,28 @@ export function isReloading(): boolean {
   return reloading;
 }
 
+/** Runs `run` each time a reload did not happen and the page goes on. Returns how to stop. */
+export function onRecover(run: () => void): () => void {
+  recovered.add(run);
+  return () => void recovered.delete(run);
+}
+
 /**
- * Looks for a newer version at once. `onNone` runs when the page is not about to reload for one after a while.
- * Returns how to stop waiting.
+ * Looks for a newer version at once. `onNone` runs when after a while there is none, or the page is too busy for it.
+ * One that only has to wait out the minute between two reloads is still coming. Returns how to stop waiting.
  */
 export function askForVersion(after: After, onNone: () => void): () => void {
   look();
-  return after(VERSION_MS, () => {
-    const coming = !busy && gapLeft() === 0 && controlled && Boolean(registration?.waiting);
-    if (!coming && !reloading) onNone();
-  });
+  let stop = () => {};
+  const check = () => {
+    if (reloading) {
+      stop = after(RECOVER_MS, check); // it may not happen
+      return;
+    }
+    const there = changed || stale !== null || (controlled && Boolean(registration?.waiting));
+    if (busy || !there) onNone();
+    else takeOver(); // also sees to the next try, when the last one did not work
+  };
+  stop = after(VERSION_MS, check);
+  return () => stop();
 }
