@@ -2,7 +2,7 @@ import { isGifId } from '../media/gif';
 import { PRESET_FILE } from '../media/refs';
 import { DECK_CARDS_MAX, PRESET_PREFIX } from './edit';
 import type { Card, CardMedia, Deck } from './types';
-import { checkCardText, checkDeckName, isBlank, normalizeText } from './validate';
+import { CARD_TEXT_MAX, DECK_NAME_MAX, isBlank, normalizeText, textLength } from './validate';
 
 type Fields = Record<string, unknown>;
 
@@ -11,11 +11,11 @@ export function sanitizeDeck(value: unknown): Deck | null {
   if (!isObject(value)) return null;
   const { id, name, style, createdAt, updatedAt, cards } = value;
   if (!isId(id) || id.startsWith(PRESET_PREFIX) || typeof name !== 'string') return null;
-  const checked = checkDeckName(name);
-  if (!checked.ok) return null;
+  const cleanName = storedText(name, DECK_NAME_MAX);
+  if (cleanName === null) return null;
   return {
     id,
-    name: checked.text,
+    name: cleanName,
     style: style === 'peragain' ? 'peragain' : 'jelasin',
     createdAt: time(createdAt),
     updatedAt: time(updatedAt),
@@ -31,9 +31,9 @@ function sanitizeCards(values: readonly unknown[]): Card[] {
     if (!isObject(value)) continue;
     const { id, text, author, media } = value;
     if (!isId(id) || seen.has(id) || typeof text !== 'string') continue;
-    const checked = checkCardText(text);
-    if (!checked.ok) continue;
-    const card: Card = { id, text: checked.text };
+    const cleanText = storedText(text, CARD_TEXT_MAX);
+    if (cleanText === null) continue;
+    const card: Card = { id, text: cleanText };
     const cleanAuthor = typeof author === 'string' ? normalizeText(author) : '';
     if (!isBlank(cleanAuthor)) card.author = cleanAuthor;
     const cleanMedia = sanitizeMedia(media);
@@ -59,6 +59,15 @@ export function sanitizeMedia(value: unknown): CardMedia | null {
 
 function isObject(value: unknown): value is Fields {
   return typeof value === 'object' && value !== null;
+}
+
+/**
+ * The normalized text; null when nothing is left of it or it is too long. One of only invisible characters is kept:
+ * not all of them were refused when it was stored, and without it the deck or the picture of the card would be lost.
+ */
+function storedText(raw: string, max: number): string | null {
+  const text = normalizeText(raw);
+  return text === '' || textLength(text) > max ? null : text;
 }
 
 function isId(value: unknown): value is string {

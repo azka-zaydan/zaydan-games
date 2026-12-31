@@ -83,6 +83,14 @@ describe('sanitizeDeck', () => {
     ];
     expect(cardsOf(cards)).toStrictEqual([{ id: '1', text: 'satu kartu' }]);
   });
+  it('still gives a deck whose name or cards count as blank, or as the same, only since they were stored', () => {
+    const cards = [
+      { id: '1', text: '\u2066', media: { kind: 'photo', mediaId: 'm' } },
+      { id: '2', text: 'satu' },
+      { id: '3', text: 'sa\u200dtu' },
+    ];
+    expect(read({ name: '\u202e', cards })).toStrictEqual({ ...base, name: '\u202e', cards });
+  });
   it('keeps an author that is a string with something left after normalizing', () => {
     const cards = [' Ani ', '  ', 7, undefined].map((author, i) => ({ id: `${i}`, text: 'satu', author }));
     expect(cardsOf(cards)).toStrictEqual([

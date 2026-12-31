@@ -7,6 +7,7 @@ const names = (count: number): string[] => Array.from({ length: count }, (_, i) 
 it('adds a player under the normalized name, unless it is empty, too long, taken or one too many', () => {
   expect(addPlayer([], ' Budi ')).toEqual({ ok: true, players: ['Budi'] });
   expect(addPlayer(['Budi'], 'budi')).toEqual({ ok: false, reason: 'taken' });
+  expect(addPlayer(['Budi'], 'Bu\u200ddi')).toEqual({ ok: false, reason: 'taken' }); // shows the same name
   expect(addPlayer(names(12), '')).toEqual({ ok: false, reason: 'full' });
   expect(addPlayer([], '')).toEqual({ ok: false, reason: 'empty' });
   expect(addPlayer([], 'x'.repeat(21))).toEqual({ ok: false, reason: 'too-long' });

@@ -8,9 +8,10 @@ export type TextCheck = { ok: true; text: string } | { ok: false; reason: 'empty
 // so they are removed before whitespace is collapsed to avoid leaving a space behind.
 const INVISIBLE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B\uFEFF]/g;
 
-// Soft hyphen, zero-width joiners, direction marks and word joiner. Emoji and some scripts need
-// them, so they stay in the text, but a text made of nothing else shows as blank.
-const UNSEEN = /[\u00AD\u200C-\u200F\u2060]/g;
+// Soft hyphen, zero-width joiners, what sets the direction of a text, word joiner and the invisible signs of
+// formulas. Emoji and some scripts need them, so they stay in the text, but a text made of nothing else shows as
+// blank, and two texts that differ in nothing else look the same.
+const UNSEEN = /[\u00AD\u200C-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F]/g;
 
 export function normalizeText(raw: string): string {
   return raw.replace(INVISIBLE, '').normalize('NFC').replace(/\s+/g, ' ').trim();
@@ -25,8 +26,9 @@ export function textLength(text: string): number {
   return [...text].length;
 }
 
+/** The same for two texts that a player would take for the same. */
 export function textKey(text: string): string {
-  return normalizeText(text).toLowerCase();
+  return normalizeText(text.replace(UNSEEN, '')).toLowerCase();
 }
 
 export function checkCardText(raw: string): TextCheck {

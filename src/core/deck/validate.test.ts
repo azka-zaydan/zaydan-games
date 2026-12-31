@@ -62,6 +62,23 @@ it('counts a text made only of unseen characters as empty, for cards, deck names
   for (const char of ['\u00ad', '\u200c', '\u200d', '\u200e', '\u200f', '\u2060'])
     for (const check of [checkCardText, checkDeckName, checkPlayerName]) expect(check(`${char} ${char}`)).toEqual(empty);
 });
+it('counts a text made only of characters that turn or join others as empty too', () => {
+  const ranges = [[0x202a, 0x202e], [0x2061, 0x2064], [0x2066, 0x206f]] as const;
+  for (const [first, last] of ranges)
+    for (let code = first; code <= last; code++) {
+      const char = String.fromCodePoint(code);
+      for (const check of [checkCardText, checkDeckName, checkPlayerName])
+        expect(check(`${char} ${char}`), code.toString(16)).toEqual({ ok: false, reason: 'empty' });
+      expect(checkCardText(`a${char}b`)).toEqual({ ok: true, text: `a${char}b` });
+    }
+});
+it('takes texts that differ only by unseen characters as the same', () => {
+  for (const char of ['\u00ad', '\u200c', '\u200d', '\u200e', '\u200f', '\u202a', '\u202e', '\u2060', '\u2064', '\u2066', '\u206f'])
+    for (const text of [`${char}Budi`, `Bu${char}di`, `Budi${char}`, `Budi ${char}`]) expect(textKey(text)).toBe('budi');
+  // Between two spaces it leaves one, and between a letter and its accent nothing.
+  expect(textKey('naik \u2060 motor')).toBe(textKey('naik motor'));
+  expect(textKey('e\u200d\u0301')).toBe(textKey('\u00e9'));
+});
 it('keeps unseen characters inside a text that shows something', () => {
   const family = '\u{1F468}\u200d\u{1F469}\u200d\u{1F467}';
   expect(checkCardText(family)).toEqual({ ok: true, text: family });
