@@ -1,13 +1,8 @@
 import { expect } from '@playwright/test';
 import { PRESET_CREDITS } from '../../src/presets';
-import { guarded as test } from './play-support';
+import { guarded, test } from './play-support';
 
 test('hub lists Jidatan and links to it', async ({ page }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text());
-  });
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('games');
   const card = page.getByRole('link', { name: /Jidatan/ });
@@ -16,12 +11,9 @@ test('hub lists Jidatan and links to it', async ({ page }) => {
   await expect(page).toHaveURL(/\/jidatan\/$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Jidatan');
   await expect(page.getByRole('button', { name: 'mulai' })).toBeVisible();
-  expect(errors).toEqual([]);
 });
 
 test('the footer leads to the credits of the built-in pictures', async ({ page }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   await page.getByRole('contentinfo').getByRole('link', { name: 'kredit foto', exact: true }).click();
   await expect(page).toHaveURL(/\/kredit\/$/);
@@ -40,7 +32,6 @@ test('the footer leads to the credits of the built-in pictures', async ({ page }
   await page.getByRole('link', { name: 'balik ke games', exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('games');
-  expect(errors).toEqual([]);
 });
 
 test('the credits page says where the GIFs come from', async ({ page }) => {
@@ -66,7 +57,8 @@ test('the credits page says where the GIFs come from', async ({ page }) => {
   }
 });
 
-test('a page is light also where the system asks for dark', async ({ page }) => {
+// The browser logs the 404 of a page that is not there as an error, so the tests that open one do not look at those.
+guarded('a page is light also where the system asks for dark', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   for (const path of ['/', '/jidatan/', '/kredit/', '/privasi/', '/nope/']) {
     await page.goto(path);
@@ -76,7 +68,7 @@ test('a page is light also where the system asks for dark', async ({ page }) => 
   }
 });
 
-test('unknown path shows the 404 page with status 404', async ({ page }) => {
+guarded('unknown path shows the 404 page with status 404', async ({ page }) => {
   const res = await page.goto('/nope/');
   expect(res?.status()).toBe(404);
   await expect(page.getByText('halaman ini gak ada')).toBeVisible();
@@ -122,13 +114,11 @@ test('every page tells iOS the name and icon to put on the Home Screen', async (
   }
 });
 
-test('pages work with service workers blocked', async ({ browser }) => {
-  const context = await browser.newContext({ serviceWorkers: 'block' });
-  const page = await context.newPage();
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('games');
-  expect(errors).toEqual([]);
-  await context.close();
+test.describe('with service workers blocked', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('pages work', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('games');
+  });
 });

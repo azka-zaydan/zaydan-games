@@ -8,7 +8,9 @@ const phone = { browserName: 'chromium', hasTouch: true, isMobile: true, deviceS
 export default defineConfig({
   testDir: 'tests/e2e',
   forbidOnly: !!process.env.CI,
+  // The second try is there for its trace. A test that needed it still fails the run.
   retries: process.env.CI ? 1 : 0,
+  failOnFlakyTests: !!process.env.CI,
   use: { baseURL: url, trace: 'on-first-retry' },
   projects: [
     { name: 'chromium', testIgnore: PHONE_SPEC, use: { ...devices['Desktop Chrome'] } },
