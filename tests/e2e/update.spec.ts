@@ -1,21 +1,30 @@
 import { type BrowserContext, type Page, expect } from '@playwright/test';
 import {
+  addPlayers,
   allowDeckSaves,
   button,
   cardCount,
+  cardsChoice,
+  centreOf,
   deckBox,
+  fragmentOf,
   goOn,
+  holdSensors,
   makeDeck,
+  namedSwitch,
   newCard,
   openSettings,
   pickAndStart,
   readCard,
   refuseDeckSaves,
+  slowDeckSaves,
   stage,
   test,
 } from './play-support';
 
 const WORKER = '**/sw.js';
+const PAGES = /^https?:\/\/[^/]+(\/|\/jidatan\/)$/; // as the worker and the browser ask for them
+const BUILD = /(<meta name="build" content=")[^"]*/;
 const cacheNames = (page: Page) => page.evaluate(() => caches.keys());
 
 async function waitForControl(page: Page) {
@@ -31,11 +40,19 @@ async function visitBeforeDeploy(page: Page, context: BrowserContext, path = '/'
     expect(body).not.toBe(source);
     await route.fulfill({ response, body });
   });
+  // The pages of that version, which its worker keeps.
+  await context.route(PAGES, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace(BUILD, '$1earlier') });
+  });
   await page.goto(path);
   await waitForControl(page);
   expect(await cacheNames(page)).toContain('hub-earlier');
   await context.unroute(WORKER);
+  await context.unroute(PAGES);
 }
+
+const build = (page: Page) => page.locator('meta[name="build"]').getAttribute('content');
 
 // The mark is lost with the document, so it tells whether the page was loaded again.
 const mark = (page: Page) => page.evaluate(() => Reflect.set(window, 'marked', true));
@@ -55,6 +72,15 @@ async function expectWaiting(page: Page) {
   await expect
     .poll(() => page.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting)))
     .toBe(true);
+}
+
+/** A new version is waiting, and goes on waiting. */
+async function expectHeldUp(page: Page) {
+  await expectWaiting(page);
+  await comeBack(page);
+  await page.waitForTimeout(300);
+  await expectWaiting(page);
+  expect(await isMarked(page)).toBe(true);
 }
 
 /** The page was loaded again by itself, and the new version is the only one left. */
@@ -202,6 +228,7 @@ test('an open editor is not interrupted, and what was typed is kept', async ({ p
   await expect(newCard(page)).toHaveValue('dua');
   expect(await isMarked(page)).toBe(true);
 
+  await slowDeckSaves(page);
   await button(page, 'selesai').click();
   await expectUpdated(page);
   await expect(deckBox(page, /^deck /)).toBeChecked();
@@ -253,4 +280,173 @@ test('a pasted link of a later version opens after the reload it brings', async 
   await expect(receiving(page)).toBeVisible();
   await expect(page.getByRole('alert')).toContainText('link ini dari versi game yang lebih baru.');
   expect(new URL(page.url()).hash).toBe('#d=2abc0');
+});
+
+test('nothing can be started once the reload is under way', async ({ page, context }) => {
+  await visitBeforeDeploy(page, context, '/jidatan/');
+  await deckBox(page, /Jajan Mulu/).check();
+  await expect(button(page, 'mulai')).toBeEnabled();
+  await page.setViewportSize({ width: 1280, height: 2000 }); // both buttons are on the screen
+  const targets = [await centreOf(button(page, 'mulai')), await centreOf(button(page, 'bikin deck'))];
+  // The browser holds input of a test back while a page is on its way, so the old page taps by itself: on whatever a
+  // finger would hit there. What came of it is kept for the page after it.
+  await page.evaluate((points) => {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      const seen = { taps: 0, hits: 0, focused: 0, left: false };
+      setInterval(() => {
+        for (const [x, y] of points) {
+          const hit = document.elementFromPoint(x, y)?.closest('button');
+          seen.taps += 1;
+          if (hit) seen.hits += 1;
+          hit?.click();
+        }
+        for (const target of document.querySelectorAll('button')) {
+          target.focus();
+          if (document.activeElement === target) seen.focused += 1;
+        }
+        if (document.querySelector('[data-phase]') || !document.querySelector('.action-bar .btn-main')) seen.left = true;
+        sessionStorage.setItem('seen', JSON.stringify(seen));
+      }, 20);
+    });
+  }, targets);
+  await mark(page);
+  await comeBack(page);
+  await expectUpdated(page);
+  const seen = await page.evaluate(() => JSON.parse(sessionStorage.getItem('seen') ?? '{}'));
+  expect(seen.taps).toBeGreaterThan(2);
+  expect(seen).toMatchObject({ hits: 0, focused: 0, left: false });
+});
+
+test('a link that comes while the reload is under way is still there after it', async ({ page, context }) => {
+  await visitBeforeDeploy(page, context, '/jidatan/');
+  await page.evaluate(() => {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      setTimeout(() => {
+        location.hash = '#d=1abc';
+        sessionStorage.setItem('came', 'yes');
+      }, 50);
+    });
+  });
+  await mark(page);
+  await comeBack(page);
+  await expectUpdated(page);
+  expect(await page.evaluate(() => sessionStorage.getItem('came'))).toBe('yes');
+  await expect(receiving(page)).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('linknya rusak atau kepotong.');
+});
+
+test.describe('a page of an earlier version than its worker', () => {
+  // The worker answers for the first `times` pages with one of the version before it. That is what a page gets that is
+  // on its way while another one brings the new worker.
+  async function visitWithStalePages(page: Page, context: BrowserContext, times: number) {
+    await context.route(WORKER, async (route) => {
+      const response = await route.fetch();
+      const source = await response.text();
+      const body = source.replace('event.respondWith(navigation(request, url.pathname));', 'event.respondWith(stale(request, url));');
+      expect(body).not.toBe(source);
+      const stale = `
+let given = 0;
+async function stale(request, url) {
+  const response = await navigation(request, url.pathname);
+  if (given++ >= ${times}) return response;
+  const html = (await response.text()).replace(${BUILD}, '$1earlier');
+  return new Response(html, { headers: { 'content-type': 'text/html' } });
+}`;
+      await route.fulfill({ response, body: body + stale });
+    });
+    await page.goto('/jidatan/');
+    await waitForControl(page);
+  }
+
+  test('is loaded again by itself', async ({ page, context }) => {
+    await visitWithStalePages(page, context, 1);
+    const current = await build(page);
+    const loads = await countLoads(page);
+    await page.goto('/jidatan/?a=1#d=1abc'); // the query makes it another page than the one that is open
+    await expect.poll(() => loads().catch(() => 0)).toBe(2);
+    expect(await build(page)).toBe(current);
+    await expect(receiving(page)).toBeVisible();
+  });
+
+  test('is not loaded over and over when that does not help', async ({ page, context }) => {
+    await visitWithStalePages(page, context, 100);
+    const loads = await countLoads(page);
+    await page.goto('/jidatan/');
+    await expect.poll(() => loads().catch(() => 0)).toBe(2);
+    await expect(button(page, 'mulai')).toBeVisible();
+    await page.waitForTimeout(1000);
+    expect(await loads()).toBe(2);
+    expect(await build(page)).toBe('earlier');
+  });
+});
+
+test('a round that could not be kept holds the new version up, and its line stays', async ({ page, context }) => {
+  await visitBeforeDeploy(page, context, '/jidatan/');
+  await openSettings(page);
+  await namedSwitch(page).check();
+  await goOn(page, 'lanjut');
+  await addPlayers(page, ['Ani', 'Budi']);
+  await cardsChoice(page, '3 kartu').check();
+  await goOn(page, 'lanjut');
+  const secret = page.getByRole('textbox', { name: 'kartu buat ditebak yang lain', exact: true });
+  for (const name of ['Ani', 'Budi']) {
+    await goOn(page, `gua ${name}, mulai nulis`);
+    for (const n of [1, 2, 3]) {
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${name}, kartu ${n} dari 3`);
+      await secret.fill(`${name} ${n}`);
+      await secret.press('Enter');
+    }
+  }
+  await goOn(page, 'mulai');
+  await goOn(page, 'udahan');
+  await expect(recap(page)).toBeVisible();
+  await refuseDeckSaves(page);
+  await button(page, 'simpen jadi deck').click();
+  const failure = page.getByRole('alert').filter({ hasText: 'perubahan terakhir gagal kesimpen di perangkat ini.' });
+  await expect(failure).toBeVisible();
+  await mark(page);
+  await comeBack(page);
+  await goOn(page, 'balik');
+  await expectHeldUp(page);
+  await expect(failure).toBeVisible();
+
+  await allowDeckSaves(page);
+  await page.getByRole('button', { name: /^simpen permainan terakhir/ }).click();
+  await expectUpdated(page);
+  await expect(page.getByRole('button', { name: /^ubah main / })).toBeVisible();
+});
+
+test('a received deck is not interrupted, neither on its preview nor while it is saved', async ({ page, context }) => {
+  await visitBeforeDeploy(page, context);
+  await context.route(WORKER, (route) => route.abort()); // not yet
+  await page.goto(`/jidatan/${await fragmentOf({ name: 'kiriman', style: 'jelasin', cards: [{ text: 'cilok' }] })}`);
+  await expect(page.getByRole('heading', { level: 1, name: 'deck kiriman', exact: true })).toBeVisible();
+  await context.unroute(WORKER);
+  await mark(page);
+  await comeBack(page);
+  await expectHeldUp(page);
+
+  await slowDeckSaves(page);
+  await button(page, 'simpen deck ini').click();
+  await expectHeldUp(page);
+  await expect(button(page, 'oke')).toBeVisible();
+  await expectHeldUp(page);
+  await goOn(page, 'oke');
+  await expectUpdated(page);
+  await expect(deckBox(page, 'kiriman')).toBeChecked();
+});
+
+test('the question about the sensors is not interrupted', async ({ page, context }) => {
+  const allow = await holdSensors(page);
+  await visitBeforeDeploy(page, context, '/jidatan/');
+  await deckBox(page, /Jajan Mulu/).check();
+  await button(page, 'mulai').click();
+  await mark(page);
+  await comeBack(page);
+  await expectHeldUp(page);
+  await allow();
+  await expect(stage(page)).toBeVisible();
+  await goOn(page, 'udahan');
+  await goOn(page, 'balik');
+  await expectUpdated(page);
 });

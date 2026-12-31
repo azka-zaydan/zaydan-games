@@ -7,7 +7,7 @@
   import { findFragment, findLinkData, linkFragment } from '../core/share/link';
   import { receivedDeck, sharedCounts, wikiFilesOf, type SharedDeck } from '../core/share/shared';
   import type { ZipEntry } from '../core/share/zip';
-  import { keepFragment, pageAddress } from '../device/address';
+  import { clearFragment, keepFragment, pageAddress, readFragment } from '../device/address';
   import { canDeflate } from '../device/deflate';
   import { copyText } from '../device/hand-out';
   import { importPhoto, measurePhoto } from '../device/photo';
@@ -15,7 +15,7 @@
   import { isIOS, isOnline } from '../device/platform';
   import { t, type MessageKey } from '../i18n';
   import { isStandalone } from '../pwa/prompt';
-  import { askForVersion } from '../pwa/update';
+  import { askForVersion, isReloading } from '../pwa/update';
   import { openDeckFile, storeFilePhotos, type OpenedFile, type PickedFile } from './deck-file';
   import { after, browserLinks, browserWikiDownloads } from './devices';
   import type { Pictures } from './pictures';
@@ -91,6 +91,7 @@
   const dropped = settleGate(now); // turns when the form came up by itself, because a file was dropped while its pictures were stored
   let gone = false; // this screen was left
   let stopAsking = () => {}; // for a newer version
+  let placed: string | null = null; // the fragment this screen put into the address
   onDestroy(() => {
     gone = true;
     fetching?.abort();
@@ -166,7 +167,10 @@
   /** The page is loaded again once the version that can read the link is there, and opens it from the address. */
   function waitForVersion(text: string): void {
     const fragment = findFragment(text);
-    if (fragment !== null) keepFragment(fragment); // a pasted one is not there yet
+    if (fragment !== null && !readFragment().startsWith(fragment)) {
+      keepFragment(fragment); // a pasted one is not there yet
+      placed = fragment;
+    }
     stopAsking = askForVersion(after, () => {
       problem = 'receive.error.version.none';
     });
@@ -176,6 +180,9 @@
   function forgetVersion(): void {
     stopAsking();
     onrest(false);
+    // The player went on without that link, so a later reload does not bring it up.
+    if (placed !== null && readFragment() === placed && !isReloading()) clearFragment();
+    placed = null;
   }
 
   function refuse(reason: MessageKey): void {

@@ -5,25 +5,73 @@ export interface UpdatePage {
   controlled: boolean; // a worker answers for the page as it loads
   onControl(run: () => void): void; // another worker, or the first one, has taken control
   onVisible(run: () => void): void; // the page has come back to the front
+  onAddress(run: () => void): void; // what stands behind the `#` of the address has changed
   reload(): void;
+  freeze(): void; // from now on no tap, key or paste reaches the page
+  build: string | null; // the build the page is of
+  workerBuild(): Promise<string>; // that of the worker that answers for the page; an old worker never says
+  now(): number; // goes on from one load to the next
+  after: After;
+  // Kept for as long as the tab is open. `noteReload` says whether it was.
+  lastReload(): ReloadNote | null;
+  noteReload(note: ReloadNote): boolean;
 }
+
+type After = (ms: number, run: () => void) => () => void;
+
+export interface ReloadNote {
+  at: number;
+  build: string | null; // of the worker, when the reload was because the page had another one
+}
+
+// Hosts that serve different workers for a while must not make a page load again and again.
+const RELOAD_GAP_MS = 60_000;
 
 const VERSION_MS = 10_000; // how long somebody with a link of a later version is told to wait
 
 let registration: ServiceWorkerRegistration | undefined;
-let reload = () => {};
+let page: UpdatePage | undefined;
 let controlled = false;
 let busy = false; // a page that never says so is at rest
 let changed = false; // the page still runs the version of the worker it had before
+let stale: string | null = null; // the build of the worker, when the page came with another one
+let timing = false; // a timer runs until the gap is over
 let reloading = false;
 
+/** How long it takes until the page may be loaded again. */
+function gapLeft(): number {
+  if (!page) return 0;
+  const since = page.now() - (page.lastReload()?.at ?? -Infinity);
+  return since >= 0 && since < RELOAD_GAP_MS ? RELOAD_GAP_MS - since : 0;
+}
+
+function leave(from: UpdatePage): void {
+  const noted = from.noteReload({ at: from.now(), build: changed ? null : stale });
+  if (!changed && !noted) {
+    stale = null; // nothing would stop the next load from doing the same
+    return;
+  }
+  reloading = true;
+  from.freeze();
+  from.reload();
+}
+
 function takeOver(): void {
-  if (busy || reloading) return;
-  if (changed) {
-    reloading = true;
-    reload();
-  } else if (controlled) {
-    // Without control this is the first install, which is not an update.
+  if (!page || busy || reloading) return;
+  // Without control a waiting worker is the first install, which is not an update.
+  const wants = changed || stale !== null;
+  if (!wants && !(controlled && registration?.waiting)) return;
+  const left = gapLeft();
+  if (left > 0) {
+    if (timing) return;
+    timing = true;
+    page.after(left, () => {
+      timing = false;
+      takeOver();
+    });
+  } else if (wants) {
+    leave(page);
+  } else {
     registration?.waiting?.postMessage({ type: 'SKIP_WAITING' });
   }
 }
@@ -48,20 +96,36 @@ function follow(found: ServiceWorkerRegistration): void {
 }
 
 /** Call once when the page loads. */
-export function watchUpdates(registering: Promise<ServiceWorkerRegistration>, page: UpdatePage): void {
-  reload = page.reload;
-  controlled = page.controlled;
-  page.onControl(() => {
+export function watchUpdates(registering: Promise<ServiceWorkerRegistration>, from: UpdatePage): void {
+  page = from;
+  controlled = from.controlled;
+  from.onControl(() => {
     if (controlled) changed = true;
     controlled = true;
     takeOver();
   });
-  page.onVisible(() => {
+  from.onVisible(() => {
     takeOver();
     look();
   });
+  from.onAddress(() => {
+    // A reload that is under way goes to the address as it was, and would lose a link that has come since.
+    if (reloading) from.reload();
+  });
   // The site works without a worker, only without offline support.
   registering.then(follow).catch(() => {});
+  if (controlled) void compareBuilds(from).catch(() => {});
+}
+
+/**
+ * Another tab can bring the new worker while this page is loading. It is then of the old version, but too late to hear
+ * of the change.
+ */
+async function compareBuilds(from: UpdatePage): Promise<void> {
+  const build = await from.workerBuild();
+  if (from.build === null || build === from.build || from.lastReload()?.build === build) return;
+  stale = build;
+  takeOver();
 }
 
 /** Says whether a reload would lose something now. An update waits for as long as it would. */
@@ -79,10 +143,10 @@ export function isReloading(): boolean {
  * Looks for a newer version at once. `onNone` runs when the page is not about to reload for one after a while.
  * Returns how to stop waiting.
  */
-export function askForVersion(after: (ms: number, run: () => void) => () => void, onNone: () => void): () => void {
+export function askForVersion(after: After, onNone: () => void): () => void {
   look();
   return after(VERSION_MS, () => {
-    const coming = !busy && controlled && Boolean(registration?.waiting);
+    const coming = !busy && gapLeft() === 0 && controlled && Boolean(registration?.waiting);
     if (!coming && !reloading) onNone();
   });
 }

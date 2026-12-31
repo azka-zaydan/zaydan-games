@@ -21,17 +21,28 @@ function fakeRegistration(overrides: { waiting?: object | null; installing?: obj
   });
 }
 
-function stubBrowser(registration: Promise<object>, controller: object | null = {}) {
+function stubBrowser(registration: Promise<object>, controller: object | null = { postMessage() {} }) {
   const container = Object.assign(new EventTarget(), {
     register: vi.fn().mockReturnValue(registration),
     controller,
   });
-  const page = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  const body = { inert: false };
+  const page = Object.assign(new EventTarget(), {
+    visibilityState: 'visible',
+    body,
+    querySelector: () => ({ content: 'a' }),
+  });
+  const kept = new Map<string, string>();
+  vi.stubGlobal('sessionStorage', {
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => void kept.set(key, value),
+  });
   const reload = vi.fn();
   vi.stubGlobal('navigator', { serviceWorker: container });
   vi.stubGlobal('document', page);
   vi.stubGlobal('location', { reload });
-  return { container, page, reload };
+  vi.stubGlobal('window', new EventTarget());
+  return { container, page, body, reload };
 }
 
 async function settle() {
@@ -69,12 +80,42 @@ describe('registerServiceWorker', () => {
 
   it('hands the page to a waiting worker, and reloads once that is in control', async () => {
     const waiting = { postMessage: vi.fn() };
-    const { container, reload } = stubBrowser(Promise.resolve(fakeRegistration({ waiting })));
+    const { container, body, reload } = stubBrowser(Promise.resolve(fakeRegistration({ waiting })));
     registerServiceWorker();
     await settle();
     expect(waiting.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
     expect(reload).not.toHaveBeenCalled();
     container.dispatchEvent(new Event('controllerchange'));
+    container.dispatchEvent(new Event('controllerchange'));
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(body.inert).toBe(true);
+  });
+
+  it('asks the worker for its build, and reloads a page of another one only once', async () => {
+    const controller = {
+      postMessage: (message: unknown, [port]: MessagePort[]) => {
+        expect(message).toEqual({ type: 'VERSION' });
+        port?.postMessage('b');
+      },
+    };
+    const { reload } = stubBrowser(Promise.resolve(fakeRegistration()), controller);
+    registerServiceWorker();
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+
+    vi.resetModules(); // the page as it is loaded again, in the same tab
+    (await import('./register')).registerServiceWorker();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('works where the storage of the tab is closed', async () => {
+    const { container, reload } = stubBrowser(Promise.resolve(fakeRegistration()));
+    const closed = () => {
+      throw new DOMException('closed', 'SecurityError');
+    };
+    vi.stubGlobal('sessionStorage', { getItem: closed, setItem: closed });
+    registerServiceWorker();
+    await settle();
     container.dispatchEvent(new Event('controllerchange'));
     expect(reload).toHaveBeenCalledTimes(1);
   });

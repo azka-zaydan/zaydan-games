@@ -28,6 +28,7 @@ const documentTitle = title === siteName ? siteName : `${title} · ${siteName}`;
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     {noindex && <meta name="robots" content="noindex" />}
+    <meta name="build" content="__BUILD__" />
     <slot name="head" />
   </head>
   <body class="flex min-h-dvh flex-col bg-paper font-sans text-ink antialiased">

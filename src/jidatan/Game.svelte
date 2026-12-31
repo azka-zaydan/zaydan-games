@@ -148,10 +148,12 @@
   });
 
   let pending = $state(0); // saves on their way to the storage, and a question of the browser that is open
-  // Whether nothing would be lost if the page was loaded again now. A deck that storage did not take is only here.
+  // Whether nothing would be lost if the page was loaded again now. A deck that storage did not take is only here, and so
+  // is the line that says a round was not kept.
   const atRest = $derived(
     pending === 0 &&
       !own.failed &&
+      !keepFailed &&
       (screen === 'setup' ? starting === null : screen === 'receive' && awaitsVersion),
   );
   $effect(() => setBusy(!atRest));
@@ -548,6 +550,7 @@
       naming = false;
       entering = false;
       wrote = secretDeck !== null;
+      if (wrote && !apart) keepFailed = false; // these cards took the place of the round that was not kept
       keptName = null;
       secretDeck = null;
       writtenId = null;

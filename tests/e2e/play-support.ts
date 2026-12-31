@@ -1,5 +1,8 @@
 import { type BrowserContext, type Locator, type Page, expect, test as base } from '@playwright/test';
 import sharp from 'sharp';
+import { toBase64Url } from '../../src/core/share/base64url';
+import { linkFragment, packLink } from '../../src/core/share/link';
+import { encodeShared, type SharedDeck } from '../../src/core/share/shared';
 
 const PROVIDER = /(^|\.)(klipy|giphy)\.com$/;
 
@@ -291,6 +294,32 @@ export async function refuseDeckSaves(page: Page, prefix = '') {
       return put.call(this, value, key);
     };
   }, prefix);
+}
+
+/** From now until the next load, a deck takes a second and a half to be stored; a reload before that loses it. */
+export async function slowDeckSaves(page: Page) {
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      const request = put.call(this, value, key);
+      if (this.name === 'decks') {
+        const end = performance.now() + 1500;
+        // A transaction is only done once nothing more is asked of it.
+        const keepBusy = () => {
+          if (performance.now() < end) this.get('any').onsuccess = keepBusy;
+        };
+        keepBusy();
+      }
+      return request;
+    };
+  });
+}
+
+/** The part of a link after the address, made without the editor. */
+export async function fragmentOf(shared: SharedDeck): Promise<string> {
+  const json = new TextEncoder().encode(encodeShared(shared));
+  const stream = new Blob([json]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+  return linkFragment(toBase64Url(packLink(json, new Uint8Array(await new Response(stream).arrayBuffer()))));
 }
 
 export const allowDeckSaves = (page: Page) => page.evaluate(() => void Reflect.set(window, 'allowed', true));

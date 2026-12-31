@@ -6,11 +6,10 @@ import searchEn from '../../src/core/media/fixtures/search-en.json' with { type:
 import searchId from '../../src/core/media/fixtures/search-id.json' with { type: 'json' };
 import type { Deck } from '../../src/core/deck/types';
 import type { MediaRecord } from '../../src/core/media/types';
-import { toBase64Url } from '../../src/core/share/base64url';
 import { crc32 } from '../../src/core/share/crc32';
 import { encodeFileDeck } from '../../src/core/share/deck-file';
-import { findLinkData, linkFragment, packLink } from '../../src/core/share/link';
-import { encodeShared, type SharedDeck } from '../../src/core/share/shared';
+import { findLinkData, linkFragment } from '../../src/core/share/link';
+import type { SharedDeck } from '../../src/core/share/shared';
 import { MANIFEST_NAME, photoName, zipHeaders } from '../../src/core/share/zip';
 import { DB_NAME, STORES } from '../../src/data/db';
 import { PRESETS } from '../../src/presets';
@@ -28,6 +27,7 @@ import {
   expectPhase,
   goOn,
   holdSensors,
+  fragmentOf,
   holdStore,
   makeDeck,
   newCard,
@@ -644,13 +644,6 @@ test.describe('taking a deck in', () => {
   const box = (page: Page) => page.getByRole('textbox', { name: 'tempel link deck', exact: true });
   const line = (page: Page, text: string) => page.getByText(text, { exact: true });
 
-  /** The part of a link after the address, made without the editor. */
-  async function fragmentOf(shared: SharedDeck): Promise<string> {
-    const json = new TextEncoder().encode(encodeShared(shared));
-    const stream = new Blob([json]).stream().pipeThrough(new CompressionStream('deflate-raw'));
-    return linkFragment(toBase64Url(packLink(json, new Uint8Array(await new Response(stream).arrayBuffer()))));
-  }
-
   /** The link another player copies from the editor. */
   async function linkFromEditor(browser: Browser): Promise<string> {
     const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
@@ -817,6 +810,26 @@ test.describe('taking a deck in', () => {
     await expect(setup(page)).toBeFocused();
     expect(new URL(page.url()).hash).toBe('#d=2abc0');
     await expectNothingStored(page);
+  });
+
+  test('a pasted link of a later version leaves the address with the player', async ({ page }) => {
+    const hash = () => new URL(page.url()).hash;
+    await openSetup(page);
+    await paste(page, '#d=2abc0');
+    await expect(page.getByRole('alert')).toHaveText(NEWER);
+    expect(hash()).toBe('#d=2abc0');
+    await button(page, 'balik').click();
+    await expect(setup(page)).toBeFocused();
+    expect(hash()).toBe('');
+
+    await paste(page, '#d=2abc0');
+    await expect(page.getByRole('alert')).toHaveText(NEWER);
+    await box(page).fill(await fragmentOf(PLAIN));
+    await button(page, 'buka').click();
+    await expect(preview(page)).toBeFocused();
+    expect(hash()).toBe('');
+    await page.reload();
+    await expect(setup(page)).toBeVisible();
   });
 
   test('says so when no newer version comes for a link', async ({ page }) => {

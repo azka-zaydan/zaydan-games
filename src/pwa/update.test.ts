@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { ReloadNote } from './update';
+
 let update: typeof import('./update');
 
 beforeEach(async () => {
@@ -29,18 +31,46 @@ type FakeRegistration = ReturnType<typeof fakeRegistration>;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** A page whose worker and visibility the test moves by hand. */
-async function open(reg: unknown, { controlled = true } = {}) {
+async function open(
+  reg: unknown,
+  {
+    controlled = true,
+    build = 'a',
+    worker = new Promise<string>(() => {}), // one of before this question existed never answers it
+    last = null as ReloadNote | null,
+    keeps = true, // the storage of the tab works
+  } = {},
+) {
   const reload = vi.fn();
+  const freeze = vi.fn();
+  const clock = { now: 1_000_000 };
+  const timer = { ms: 0, run: () => {} };
+  let note = last;
   let control = () => {};
   let show = () => {};
+  let readdress = () => {};
   update.watchUpdates(Promise.resolve(reg) as Promise<ServiceWorkerRegistration>, {
     controlled,
     onControl: (run) => (control = run),
     onVisible: (run) => (show = run),
+    onAddress: (run) => (readdress = run),
     reload,
+    freeze,
+    build,
+    workerBuild: () => worker,
+    now: () => clock.now,
+    after: (ms, run) => {
+      Object.assign(timer, { ms, run });
+      return () => {};
+    },
+    lastReload: () => note,
+    noteReload: (next) => {
+      if (keeps) note = next;
+      return keeps;
+    },
   });
   await settle();
-  return { reload, control: () => control(), show: () => show() };
+  return { reload, freeze, clock, timer, note: () => note, control: () => control(), show: () => show(), readdress: () => readdress() };
 }
 
 /** A new worker is found and gets as far as waiting. */
@@ -178,6 +208,104 @@ describe('the reload', () => {
     expect(page.reload).not.toHaveBeenCalled();
     update.setBusy(false);
     expect(page.reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the page that is about to go', () => {
+  it('takes no input any more from before the reload is asked for', async () => {
+    const page = await open(fakeRegistration({ waiting: fakeWorker() }));
+    expect(page.freeze).not.toHaveBeenCalled();
+    page.control();
+    expect(page.freeze).toHaveBeenCalledTimes(1);
+    expect(page.freeze.mock.invocationCallOrder[0]).toBeLessThan(page.reload.mock.invocationCallOrder[0] ?? 0);
+  });
+});
+
+describe('a link that comes to the open page', () => {
+  it('is taken along by a reload that is under way, which goes to the address as it was', async () => {
+    const page = await open(fakeRegistration());
+    page.readdress();
+    expect(page.reload).not.toHaveBeenCalled();
+    page.control();
+    page.readdress();
+    expect(page.reload).toHaveBeenCalledTimes(2);
+    expect(page.freeze).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a second update within a minute of the last reload', () => {
+  const NOW = 1_000_000;
+
+  it('is left alone at 59 seconds, and taken once the minute is over', async () => {
+    const waiting = fakeWorker();
+    const page = await open(fakeRegistration({ waiting }), { last: { at: NOW - 59_000, build: null } });
+    page.show();
+    expect(waiting.postMessage).not.toHaveBeenCalled();
+    page.control(); // another tab took it
+    expect(page.reload).not.toHaveBeenCalled();
+    expect(page.timer.ms).toBe(1000);
+    page.clock.now += 1000;
+    page.timer.run();
+    expect(page.reload).toHaveBeenCalledTimes(1);
+    expect(page.note()).toEqual({ at: NOW + 1000, build: null });
+  });
+
+  it('is taken at 60 seconds', async () => {
+    const waiting = fakeWorker();
+    const page = await open(fakeRegistration({ waiting }), { last: { at: NOW - 60_000, build: null } });
+    expect(waiting.postMessage).toHaveBeenCalledWith(TAKE_OVER);
+    page.control();
+    expect(page.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('still waits for a busy page after the minute', async () => {
+    const page = await open(fakeRegistration(), { last: { at: NOW - 59_000, build: null } });
+    page.control();
+    update.setBusy(true);
+    page.clock.now += 1000;
+    page.timer.run();
+    expect(page.reload).not.toHaveBeenCalled();
+    update.setBusy(false);
+    expect(page.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not wait on a clock that was set back', async () => {
+    const page = await open(fakeRegistration(), { last: { at: NOW + 5_000, build: null } });
+    page.control();
+    expect(page.reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a page whose build is not that of its worker', () => {
+  it('reloads once it is at rest', async () => {
+    update.setBusy(true);
+    const page = await open(fakeRegistration(), { worker: Promise.resolve('b') });
+    expect(page.reload).not.toHaveBeenCalled();
+    update.setBusy(false);
+    expect(page.reload).toHaveBeenCalledTimes(1);
+    expect(page.note()).toMatchObject({ build: 'b' });
+  });
+
+  it('does not reload a second time for the same worker', async () => {
+    const page = await open(fakeRegistration(), { worker: Promise.resolve('b'), last: { at: 0, build: 'b' } });
+    expect(page.reload).not.toHaveBeenCalled();
+  });
+
+  it('does not reload when that could not be noted', async () => {
+    const page = await open(fakeRegistration(), { worker: Promise.resolve('b'), keeps: false });
+    expect(page.reload).not.toHaveBeenCalled();
+    expect(page.freeze).not.toHaveBeenCalled();
+    page.control(); // which an update does not need
+    expect(page.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['the same build', { worker: Promise.resolve('a') }],
+    ['a first visit', { worker: Promise.resolve('b'), controlled: false }],
+    ['a worker that never answers', {}],
+  ])('stays for %s', async (_, options) => {
+    const page = await open(fakeRegistration(), options);
+    expect(page.reload).not.toHaveBeenCalled();
   });
 });
 
