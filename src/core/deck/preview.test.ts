@@ -22,6 +22,14 @@ describe('previewCards', () => {
     expect(previewCards(thirtyOfLength(16), createRng(1))).toHaveLength(4);
   });
 
+  it('takes a card that ends on the last character, and none that ends one past it', () => {
+    const lengths = (...all: number[]) => cardsOf(all.map((length) => 'x'.repeat(length)));
+    for (let seed = 0; seed < 20; seed++) {
+      expect(previewCards(lengths(21, 21, 22), createRng(seed))).toHaveLength(3); // 64
+      expect(previewCards(lengths(21, 22, 22), createRng(seed))).toHaveLength(2); // 65
+    }
+  });
+
   it('always takes two, however long they are', () => {
     expect(previewCards(thirtyOfLength(40), createRng(1))).toHaveLength(2);
   });

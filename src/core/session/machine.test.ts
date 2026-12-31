@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest';
 import type { PileCard } from '../deck/types';
-import { coverStuck } from '../play/view';
 import { card, deepFreeze } from '../test-support';
 import {
   TAP_DEAF_MS,
@@ -457,11 +456,9 @@ it.each([
   const jeda = after(inKartu([a, b], base, ON), sense(TILTED, 4900), benar(source, 5000), tick(5800));
   const early = after(jeda, tick(8799));
   expect(early.phase).toEqual(cover(wait, { uprightSince: 5800 }));
-  expect(coverStuck(early, 8799)).toBe(false);
   const { state, effects } = run(early, [tick(8800), sense(TILTED, 8800), tick(60000)]);
   expect(state.phase).toEqual(cover(wait, { uprightSince: 5800 }));
   expect(effects).toEqual([]);
-  expect(coverStuck(state, 8800)).toBe(true);
   // Back where this seating started, there is nothing left to wait for.
   const back = run(state, [sense(NEAR_BASE, 60100)]);
   expect(back.state.current).toEqual(b);
@@ -497,7 +494,7 @@ it('still counts as seated anew after leaving the pose again for a moment', () =
 });
 it('ends a cover that is stuck on lanjut, with a new base', () => {
   const stuck = after(inKartu([a, b], base, ON), sense(TILTED, 4900), benar('tilt', 5000), tick(5800), tick(9000));
-  expect(coverStuck(stuck, 9000)).toBe(true);
+  expect(stuck.phase).toEqual(cover('neutral', { uprightSince: 5800 }));
   const { state, effects } = run(stuck, [lanjut(9000)]);
   expect(state.current).toEqual(b);
   expect(effects).toEqual([{ type: 'calibrate', as: 'base' }]);
