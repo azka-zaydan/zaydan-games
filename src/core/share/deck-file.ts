@@ -50,7 +50,8 @@ const KEYS =
  * cards whose picture stays behind: one missing from `stored` or larger than PHOTO_BYTES_MAX, or a Wikipedia picture
  * without a credit that a reader takes. `photos` lists the pictures that go in, each media id once, with the entry
  * name its cards point at. Authors are dropped, so cards that only differed in who wrote them become one, with the
- * first picture that can go; `merged` counts the cards that stay behind for that. A card that shows nothing is left out.
+ * first picture that can go; `merged` counts the cards that stay behind for that. A card that shows nothing is left out,
+ * and not counted.
  */
 export function packDeck(
   deck: Deck,
@@ -82,7 +83,7 @@ export function packDeck(
     packed: { name: wellFormed(deck.name), style: deck.style, cards: [...cards.values()] },
     photos: [...names].map(([mediaId, name]) => ({ mediaId, name })),
     left,
-    merged: deck.cards.length - cards.size - Math.min(blank, 1), // the first blank card repeats no other
+    merged: deck.cards.length - cards.size - blank,
   };
 }
 

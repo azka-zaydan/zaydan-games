@@ -220,9 +220,10 @@ export const id = {
   'share.title': 'bagiin deck ini',
   'share.link.title': 'lewat link',
   'share.link.note':
-    'isinya teks kartu, GIF, sama foto dari Wikipedia. gak ada yang diunggah: deck-nya ada di dalem link itu sendiri.',
+    'isinya teks kartu, GIF, sama foto dari Wikipedia. gak ada yang diunggah: decknya ada di dalem link itu sendiri.',
   'share.link.preparing': 'nyiapin link',
   'share.link.left': '{n} kartu fotonya gak ikut di link. kalo mau fotonya ikut, kirim sebagai file.',
+  'share.empty': 'deck ini belom punya kartu yang bisa dikirim. isi dulu teks kartunya.',
   'share.merged': '{n} kartu dobel gak ikut: teksnya sama kayak kartu lain.',
   'share.link.long':
     'linknya panjang ({n} karakter). di sebagian aplikasi chat bisa kepotong; kalo gak kebuka di sana, kirim sebagai file.',

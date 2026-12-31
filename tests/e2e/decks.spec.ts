@@ -1,4 +1,5 @@
 import { type BrowserContext, type Page, expect } from '@playwright/test';
+import { OWN_PREFIX } from '../../src/core/deck/edit';
 import { LAST_ROUND_ID } from '../../src/core/deck/round';
 import type { Deck } from '../../src/core/deck/types';
 import { DB_NAME, STORES } from '../../src/data/db';
@@ -119,6 +120,19 @@ test('a deck with nothing to deal counts as none', async ({ page }) => {
   await expect(deckBox(page, 'kosong')).toBeChecked();
   await expect(page.getByRole('status').filter({ hasText: 'pilih deck dulu' })).toBeVisible();
   await expect(button(page, 'mulai')).toBeDisabled();
+});
+
+test('a deck with nothing to deal says so when it is shared, by link and by file', async ({ page }) => {
+  const NOTHING = 'deck ini belom punya kartu yang bisa dikirim. isi dulu teks kartunya.';
+  const cards = ['\u202e', '\u2066'].map((text, i) => ({ id: `${i}`, text }));
+  await openSetup(page);
+  await seedDeck(page, { id: `${OWN_PREFIX}kosong`, name: 'kosong', style: 'jelasin', createdAt: 1, updatedAt: 1, cards });
+  await reload(page);
+  await button(page, 'ubah kosong').click();
+  await button(page, 'bagiin').click();
+  await expect(page.getByRole('group', { name: 'lewat link', exact: true }).getByRole('alert')).toHaveText(NOTHING);
+  await button(page, 'siapin file').click();
+  await expect(page.getByRole('group', { name: 'lewat file', exact: true }).getByRole('alert')).toHaveText(NOTHING);
 });
 
 test('cards stay closed', async ({ page }) => {

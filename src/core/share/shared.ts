@@ -63,7 +63,7 @@ export function isCommonsFile(name: unknown): name is string {
  * The deck as it goes into a link. `wikiFiles` gives the Commons file of a stored Wikipedia picture by its media id.
  * `left` counts the cards whose picture stays behind: a photo, or a Wikipedia picture `wikiFiles` does not know.
  * Authors are dropped, so cards that only differed in who wrote them become one, with the first picture that can go.
- * `merged` counts the cards that stay behind for that. A card that shows nothing is left out.
+ * `merged` counts the cards that stay behind for that. A card that shows nothing is left out, and not counted.
  */
 export function shareDeck(
   deck: Deck,
@@ -87,7 +87,7 @@ export function shareDeck(
   return {
     shared: { name: wellFormed(deck.name), style: deck.style, cards: [...cards.values()] },
     left,
-    merged: deck.cards.length - cards.size - Math.min(blank, 1), // the first blank card repeats no other
+    merged: deck.cards.length - cards.size - blank,
   };
 }
 

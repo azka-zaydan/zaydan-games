@@ -133,7 +133,7 @@ describe('packDeck', () => {
 });
 
 describe('packDeck with cards that show nothing', () => {
-  it('leaves them out with their pictures, and counts only those that repeat another one', () => {
+  it('leaves them out with their pictures, and counts only a card that repeats another one', () => {
     const deck = deckOf([
       { id: '1', text: '\u202e', media: { kind: 'photo', mediaId: 'a' } },
       { id: '2', text: 'Monas', media: { kind: 'photo', mediaId: 'b' } },
@@ -147,7 +147,7 @@ describe('packDeck with cards that show nothing', () => {
     const { packed, photos, left, merged } = packDeck(deck, stored);
     expect(packed.cards).toEqual([{ text: 'Monas', media: { kind: 'photo', file: 'p/000.jpg' } }]);
     expect(photos).toEqual([{ mediaId: 'b', name: 'p/000.jpg' }]);
-    expect({ left, merged }).toEqual({ left: 0, merged: 2 });
+    expect({ left, merged }).toEqual({ left: 0, merged: 1 });
     expect(decodeFileDeck(encodeFileDeck(packed), ['p/000.jpg'])).toEqual(packed);
   });
 });

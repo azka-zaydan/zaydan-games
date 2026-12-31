@@ -111,10 +111,10 @@ describe('writeDeckFile', () => {
     expect(open(written).packed.cards).toEqual([{ text: 'cilok' }, { text: 'Monas' }]);
   });
 
-  it('fails when no card shows anything, as for a deck without cards', async () => {
-    const failed = { ok: false, reason: 'failed' };
-    expect(await writeDeckFile(deckOf([photoCard('\u202e', 'm1')]), setUp(recordOf('m1', picture(1))))).toEqual(failed);
-    expect(await writeDeckFile(deckOf([]), setUp())).toEqual(failed);
+  it('says so when no card shows anything, as for a deck without cards', async () => {
+    const empty = { ok: false, reason: 'empty' };
+    expect(await writeDeckFile(deckOf([photoCard('\u202e', 'm1')]), setUp(recordOf('m1', picture(1))))).toEqual(empty);
+    expect(await writeDeckFile(deckOf([]), setUp())).toEqual(empty);
   });
 
   it('brings families and flags over as they are', async () => {

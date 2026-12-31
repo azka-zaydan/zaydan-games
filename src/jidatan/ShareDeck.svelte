@@ -16,7 +16,7 @@
     shareLink,
     type FileWay,
   } from '../device/hand-out';
-  import { t } from '../i18n';
+  import { t, type MessageKey } from '../i18n';
   import { writeDeckFile, type WrittenFile } from './deck-archive';
   import { browserLinks } from './devices';
   import { sizeName } from './names';
@@ -31,6 +31,17 @@
   }
 
   const { deck, loadMedia, onclose }: Props = $props();
+
+  const LINK_FAILURES: Record<Extract<MadeLink, { ok: false }>['reason'], MessageKey> = {
+    'too-long': 'share.link.tooLong',
+    empty: 'share.empty',
+    failed: 'share.link.failed',
+  };
+  const FILE_FAILURES: Record<Extract<WrittenFile<Blob>, { ok: false }>['reason'], MessageKey> = {
+    'too-big': 'share.file.tooBig',
+    empty: 'share.empty',
+    failed: 'share.file.failed',
+  };
 
   const sendable = canShareLinks();
 
@@ -189,7 +200,7 @@
         />
       {/if}
     {:else if link?.ok === false}
-      <p role="alert" class="note mt-2 text-ink">{t(link.reason === 'too-long' ? 'share.link.tooLong' : 'share.link.failed')}</p>
+      <p role="alert" class="note mt-2 text-ink">{t(LINK_FAILURES[link.reason])}</p>
     {/if}
     <!-- The live region stays in the page so that filling it gets announced. -->
     <p role="status" class="mt-2 font-mono text-sm">
@@ -235,7 +246,7 @@
       {/if}
     </div>
     {#if file?.ok === false}
-      <p role="alert" class="note mt-2 text-ink">{t(file.reason === 'too-big' ? 'share.file.tooBig' : 'share.file.failed')}</p>
+      <p role="alert" class="note mt-2 text-ink">{t(FILE_FAILURES[file.reason])}</p>
     {/if}
     {#if file === null || file.ok === false}
       <button type="button" class="btn-line clear-of-bar mt-3" onclick={prepareFile}>{t('share.file.make')}</button>

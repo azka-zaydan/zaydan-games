@@ -32,7 +32,7 @@ export interface WriteDeps<P> {
 
 export type WrittenFile<P> =
   | { ok: true; name: string; parts: (Bytes | P)[]; size: number; left: number; merged: number } // parts in file order
-  | { ok: false; reason: 'too-big' | 'failed' };
+  | { ok: false; reason: 'too-big' | 'empty' | 'failed' }; // empty: no card shows anything
 
 interface Content<P> {
   part: P;
@@ -72,7 +72,7 @@ export async function writeDeckFile<P>(
     }
 
     const { packed, photos, left, merged } = packDeck(deck, stored);
-    if (packed.cards.length === 0) return { ok: false, reason: 'failed' }; // no receiver takes it
+    if (packed.cards.length === 0) return { ok: false, reason: 'empty' }; // no receiver takes it
     const manifest = new TextEncoder().encode(encodeFileDeck(packed));
     if (manifest.length > DECK_JSON_MAX) return { ok: false, reason: 'too-big' };
     const entries: (Content<Bytes | P> & { name: string })[] = [

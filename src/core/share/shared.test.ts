@@ -148,7 +148,7 @@ describe('shareDeck', () => {
 });
 
 describe('shareDeck with cards that show nothing', () => {
-  it('leaves them out, and counts only those that repeat another one', () => {
+  it('leaves them out, and counts only a card that repeats another one', () => {
     const photo = { kind: 'photo', mediaId: 'm' } as const;
     const deck = deckOf([
       { id: '1', text: '\u202e', media: photo },
@@ -158,7 +158,7 @@ describe('shareDeck with cards that show nothing', () => {
     ]);
     const { shared, left, merged } = shareDeck(deck, new Map());
     expect(shared.cards).toEqual([{ text: 'Monas' }]);
-    expect({ left, merged }).toEqual({ left: 0, merged: 2 });
+    expect({ left, merged }).toEqual({ left: 0, merged: 1 });
     expect(decodeShared(encodeShared(shared))).toEqual(shared);
   });
 });

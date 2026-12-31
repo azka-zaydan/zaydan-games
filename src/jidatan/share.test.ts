@@ -159,10 +159,10 @@ describe('makeLink', () => {
 });
 
 describe('a link of a deck with invisible characters', () => {
-  it('fails when no card shows anything, as for a deck without cards', async () => {
-    const failed = { ok: false, reason: 'failed' };
-    expect(await makeLink(deckOf([{ id: 'a', text: '\u202e' }]), BASE, setUp())).toEqual(failed);
-    expect(await makeLink(deckOf([]), BASE, setUp())).toEqual(failed);
+  it('says so when no card shows anything, as for a deck without cards', async () => {
+    const empty = { ok: false, reason: 'empty' };
+    expect(await makeLink(deckOf([{ id: 'a', text: '\u202e' }]), BASE, setUp())).toEqual(empty);
+    expect(await makeLink(deckOf([]), BASE, setUp())).toEqual(empty);
   });
   it('brings families and flags over as they are', async () => {
     const texts = ['\u{1F468}\u200d\u{1F469}\u200d\u{1F467}', '\u{1F3F3}\ufe0f\u200d\u{1F308}', '\u{1F1EE}\u{1F1E9}'];
