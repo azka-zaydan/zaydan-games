@@ -154,9 +154,9 @@ export function createWrittenRound(
     started() {
       sessions += 1;
       played = cards;
-      const keepable = played !== null && !apart.has(played);
-      // Those cards took the place of a round that was not kept.
-      publish({ keepable, keptName: null, keepFailed: state.keepFailed && !keepable });
+      const isApart = played !== null && apart.has(played);
+      // The round that was not kept has made way for those cards, or is no longer the one on the recap.
+      publish({ keepable: played !== null && !isApart, keptName: null, keepFailed: state.keepFailed && isApart });
       forget();
     },
 

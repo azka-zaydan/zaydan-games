@@ -463,10 +463,11 @@ describe('a keep that failed', () => {
     expect(written.state().keepFailed).toBe(true);
   });
 
-  it('is still said in a session without written cards', async () => {
-    const { written } = await failedKeep();
+  it('is over once a session has started without written cards', async () => {
+    const { written, onChange } = await failedKeep();
     written.started();
-    expect(written.state().keepFailed).toBe(true);
+    expect(written.state().keepFailed).toBe(false);
+    expect(onChange).toHaveBeenLastCalledWith(written.state());
   });
 });
 
