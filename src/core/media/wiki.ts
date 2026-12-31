@@ -30,14 +30,12 @@ const COMMONS_PATH = 'wikipedia/commons/'; // a wiki's own files, which may not 
 export interface PageHit {
   index: number;
   title: string;
-  description: string;
   file: string; // without "File:"
   thumb: string;
 }
 
 export interface Candidate {
   title: string;
-  description: string;
   thumb: string;
   download: string;
   credit: Credit;
@@ -53,7 +51,7 @@ export function searchUrl(lang: WikiLang, query: string): string {
     gsrnamespace: '0',
     gsrlimit: '10',
     redirects: '1',
-    prop: 'pageimages|pageprops|description',
+    prop: 'pageimages|pageprops',
     piprop: 'name|thumbnail',
     pithumbsize: '330',
     pilimit: '10',
@@ -71,17 +69,17 @@ export function parseSearch(reply: unknown): PageHit[] {
 }
 
 function readHit(page: Record<string, unknown>): PageHit | null {
-  const { index, title, description, pageimage: file, pageprops, thumbnail } = page;
+  const { index, title, pageimage: file, pageprops, thumbnail } = page;
   if (typeof index !== 'number' || typeof title !== 'string' || typeof file !== 'string') return null;
   if (isObject(pageprops) && 'disambiguation' in pageprops) return null;
   const thumb = isObject(thumbnail) ? thumbnail.source : undefined;
   if (typeof thumb !== 'string' || !isImageUrl(thumb, COMMONS_PATH) || /\.svg$/i.test(file)) return null;
-  return { index, title, description: textOf(description), file, thumb };
+  return { index, title, file, thumb };
 }
 
 /** Hits that stand for exact Commons files, so that `infoUrl` and `parseInfo` can be used for them. */
 export function fileHits(files: readonly string[]): PageHit[] {
-  return files.map((file, index) => ({ index, title: '', description: '', file, thumb: '' }));
+  return files.map((file, index) => ({ index, title: '', file, thumb: '' }));
 }
 
 /** `files` in order, cut into the groups that are looked up in one request each. A file that is too long by itself goes alone. */
@@ -159,8 +157,8 @@ function readCandidate(
   // Whoever has to be named cannot be, so the picture cannot be used.
   if (credit.author === '' && valueOf('AttributionRequired') !== 'false') return null;
 
-  const { title, description, thumb } = hit;
-  return { title, description, thumb, download, credit, sha1: textOf(sha1), restrictions: valueOf('Restrictions') };
+  const { title, thumb } = hit;
+  return { title, thumb, download, credit, sha1: textOf(sha1), restrictions: valueOf('Restrictions') };
 }
 
 /** Whether a picture's address is on one of Wikimedia's image hosts, under `path` there. */

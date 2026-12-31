@@ -25,8 +25,9 @@ export interface WikiDeps {
 type Reply = { ok: true; reply: unknown } | { ok: false; reason: WikiError };
 
 const LANGS: readonly WikiLang[] = ['id', 'en'];
-// Without headers of its own a request needs no permission from the other side first.
-const REQUEST: RequestInit = { credentials: 'omit' };
+// Without headers of its own a request needs no permission from the other side first. A redirect counts as a failure:
+// only the address that was checked may answer.
+const REQUEST: RequestInit = { credentials: 'omit', redirect: 'error' };
 
 export async function findPictures(query: string, deps: WikiDeps): Promise<WikiResult> {
   if (!deps.online()) return { ok: false, reason: 'offline' };

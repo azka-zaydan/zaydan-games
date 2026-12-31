@@ -11,7 +11,7 @@ export interface PhotoEntry {
   card: string; // the text
   width: number;
   height: number;
-  sha1: string; // of the source file
+  sha1: string; // of the source file, as much of it as `shortHash` gives
   credit: Credit;
 }
 
@@ -32,7 +32,7 @@ function readEntry(value: unknown): PhotoEntry | null {
   if (!isObject(value)) return null;
   const { deck, card, width, height, sha1 } = value;
   if (typeof deck !== 'string' || typeof card !== 'string') return null;
-  if (typeof sha1 !== 'string' || !/^[0-9a-f]{40}$/.test(sha1) || !isSide(width) || !isSide(height)) return null;
+  if (typeof sha1 !== 'string' || !/^[0-9a-f]{8}$/.test(sha1) || !isSide(width) || !isSide(height)) return null;
   const credit = sanitizeCredit(value.credit);
   return credit && { deck, card, width, height, sha1, credit };
 }
@@ -48,9 +48,14 @@ export function fileKey(text: string): string {
     .replace(/^-|-$/g, '');
 }
 
+/** The part of a source file's hash that is kept. */
+export function shortHash(sha1: string): string {
+  return sha1.slice(0, 8);
+}
+
 /** The source's hash is in the name, so a replaced picture is never shown from a cache under the new credit. */
 export function fileFor(slug: string, text: string, sha1: string): string {
-  return `${slug}/${fileKey(text)}-${sha1.slice(0, 8)}.webp`;
+  return `${slug}/${fileKey(text)}-${shortHash(sha1)}.webp`;
 }
 
 function slugOf(deck: Deck): string {

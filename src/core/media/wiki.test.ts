@@ -7,7 +7,7 @@ import { LICENSE_OK, WIKI_ADDRESS_MAX, WIKI_LOOKUP_MAX, WIKI_QUERY_MAX, fileHits
 deepFreeze(searchId);
 deepFreeze(commons);
 
-const hit = (file: string, title = file): PageHit => ({ index: 1, title, description: '', file, thumb: `thumb of ${file}` });
+const hit = (file: string, title = file): PageHit => ({ index: 1, title, file, thumb: `thumb of ${file}` });
 /** Enough of a stand-in for these fixtures; the real one needs a page. */
 const toText = (html: string) => html.replace(/<script>.*?<\/script>|<[^>]*>/g, ' ');
 const paramsOf = (url: string) => Object.fromEntries(new URL(url).searchParams);
@@ -37,7 +37,7 @@ describe('searchUrl', () => {
       gsrnamespace: '0',
       gsrlimit: '10',
       redirects: '1',
-      prop: 'pageimages|pageprops|description',
+      prop: 'pageimages|pageprops',
       piprop: 'name|thumbnail',
       pithumbsize: '330',
       pilimit: '10',
@@ -62,14 +62,12 @@ describe('parseSearch', () => {
       {
         index: 1,
         title: 'Rendang',
-        description: 'masakan daging khas Minangkabau',
         file: 'Rendang_Padang.jpg',
         thumb: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/33/Rendang_Padang.jpg/330px-Rendang_Padang.jpg',
       },
       {
         index: 2,
         title: 'Rendang ayam',
-        description: '',
         file: 'Rendang_ayam.jpg',
         thumb: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/22/Rendang_ayam.jpg/330px-Rendang_ayam.jpg',
       },
@@ -118,8 +116,8 @@ describe('fileHits', () => {
   it('stands each file for a page without texts, in the order given', () => {
     expect(WIKI_LOOKUP_MAX).toBe(50);
     expect(fileHits(Object.freeze(['Rendang Padang.jpg', 'Nasi Padang.png']))).toStrictEqual([
-      { index: 0, title: '', description: '', file: 'Rendang Padang.jpg', thumb: '' },
-      { index: 1, title: '', description: '', file: 'Nasi Padang.png', thumb: '' },
+      { index: 0, title: '', file: 'Rendang Padang.jpg', thumb: '' },
+      { index: 1, title: '', file: 'Nasi Padang.png', thumb: '' },
     ]);
   });
   it('gives hits that Commons can be asked about and its reply read with', () => {
@@ -215,7 +213,6 @@ describe('parseInfo', () => {
     expect(parseInfo(commons, parseSearch(searchId).slice(0, 1), toText)).toStrictEqual([
       {
         title: 'Rendang',
-        description: 'masakan daging khas Minangkabau',
         thumb: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/33/Rendang_Padang.jpg/330px-Rendang_Padang.jpg',
         download:
           'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Rendang_Padang.jpg/960px-Rendang_Padang.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',

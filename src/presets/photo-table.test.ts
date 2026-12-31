@@ -33,7 +33,7 @@ const entry = (deck: string, card: string): PhotoEntry => ({
   card,
   width: 640,
   height: 480,
-  sha1: SHA1,
+  sha1: 'a1b2c3d4',
   credit: credit(card),
 });
 const table = deepFreeze({
@@ -75,8 +75,9 @@ describe('sanitizePhotoTable', () => {
     ['a file in the folder of another deck', RENDANG, { ...good, deck: 'jaj' }],
     ['no deck', RENDANG, { ...good, deck: undefined }],
     ['no card', RENDANG, { ...good, card: 3 }],
-    ['a short sha1', RENDANG, { ...good, sha1: 'a1b2c3d4' }],
-    ['a sha1 that is not hexadecimal', RENDANG, { ...good, sha1: 'g'.repeat(40) }],
+    ['a short sha1', RENDANG, { ...good, sha1: 'a1b2c3d' }],
+    ['more of the sha1 than its name has', RENDANG, { ...good, sha1: SHA1 }],
+    ['a sha1 that is not hexadecimal', RENDANG, { ...good, sha1: 'g'.repeat(8) }],
     ['a width of 0', RENDANG, { ...good, width: 0 }],
     ['a broken height', RENDANG, { ...good, height: 1.5 }],
     ['a width that is text', RENDANG, { ...good, width: '640' }],

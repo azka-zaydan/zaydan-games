@@ -15,6 +15,7 @@ import { PRESET_DECKS } from '../src/presets/decks';
 import {
   fileFor,
   sanitizePhotoTable,
+  shortHash,
   wantedPhotos,
   type PhotoEntry,
   type PhotoTable,
@@ -114,7 +115,7 @@ const download = createClient(DOWNLOAD_GAP_MS);
 
 const isLagging = (reply: unknown) => isObject(reply) && isObject(reply.error) && reply.error.code === 'maxlag';
 
-const hitFor = ({ source }: Wanted): PageHit => ({ index: 0, title: source, description: '', file: source, thumb: '' });
+const hitFor = ({ source }: Wanted): PageHit => ({ index: 0, title: source, file: source, thumb: '' });
 
 /** Everything Commons lets through, or a refusal that names every file it does not. */
 async function lookUp(wanted: readonly Wanted[]): Promise<Found[]> {
@@ -160,7 +161,7 @@ async function fetchPicture({ deck, card, file, candidate }: Found): Promise<Pic
     .webp({ quality: QUALITY })
     .toBuffer({ resolveWithObject: true });
   const { sha1, credit } = candidate;
-  return { file, bytes, entry: { deck, card, width: info.width, height: info.height, sha1, credit } };
+  return { file, bytes, entry: { deck, card, width: info.width, height: info.height, sha1: shortHash(sha1), credit } };
 }
 
 /** The pictures under `images`, by their names in the table. Anything else there is not ours. */
@@ -216,7 +217,7 @@ async function run(): Promise<void> {
   for (const one of found) {
     const { file, candidate } = one;
     const known = Object.hasOwn(before, file) ? before[file] : undefined;
-    if (known?.sha1 === candidate.sha1 && (await exists(join(options.images, file)))) {
+    if (known?.sha1 === shortHash(candidate.sha1) && (await exists(join(options.images, file)))) {
       next[file] = { ...known, deck: one.deck, card: one.card, credit: candidate.credit };
       continue;
     }

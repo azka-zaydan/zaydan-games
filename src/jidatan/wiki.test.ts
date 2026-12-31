@@ -55,7 +55,7 @@ describe('findPictures', () => {
     const { deps, calls, hosts } = setUp([() => json(searchId), () => json(commons), () => json(searchEn), () => json(commons)]);
     expect(titlesOf(await findPictures('rendang', deps))).toEqual(['Rendang Padang', 'Rendang ayam', 'Nasi Padang']);
     expect(hosts()).toEqual([ID, COMMONS, EN, COMMONS]);
-    for (const { init } of calls) expect(init).toStrictEqual({ credentials: 'omit' });
+    for (const { init } of calls) expect(init).toStrictEqual({ credentials: 'omit', redirect: 'error' });
   });
   it('sends the typed query to both wikis, and the files each one found to Commons', async () => {
     const { deps, calls } = setUp([() => json(searchId), () => json(commons), () => json(searchEn), () => json(commons)]);
@@ -119,6 +119,28 @@ describe('findPictures', () => {
   });
 });
 
+describe('a request that is sent elsewhere', () => {
+  /** As the browser does it: the other address answers, unless the request forbids that. */
+  function redirecting(answer: () => Response): WikiDeps {
+    const { deps } = setUp([]);
+    return {
+      ...deps,
+      fetch: async (_, init) => {
+        if (init?.redirect === 'error') throw new TypeError('Failed to fetch');
+        return answer();
+      },
+    };
+  }
+
+  it('counts as failed', async () => {
+    expect(await findPictures('x', redirecting(() => json(searchId)))).toStrictEqual({ ok: false, reason: 'failed' });
+    expect(await lookUpPictures(['Rendang Padang.jpg'], redirecting(() => json(commons)))).toStrictEqual(new Map());
+    const [candidate] = [...(await lookUpPictures(['Rendang Padang.jpg'], setUp([() => json(commons)]).deps)).values()];
+    const image = () => new Response('abc', { headers: { 'content-type': 'image/jpeg' } });
+    expect(await downloadPicture(candidate, redirecting(image))).toBeNull();
+  });
+});
+
 describe('lookUpPictures', () => {
   it('gives the files that pass the filter, by the name asked with', async () => {
     const { deps, calls, hosts } = setUp([() => json(commons)]);
@@ -132,7 +154,7 @@ describe('lookUpPictures', () => {
     });
     expect(hosts()).toEqual([COMMONS]);
     expect(new URL(calls[0]?.url ?? '').searchParams.get('titles')).toBe('File:Rendang Padang.jpg|File:Lisensi lama.jpg');
-    expect(calls[0]?.init).toStrictEqual({ credentials: 'omit' });
+    expect(calls[0]?.init).toStrictEqual({ credentials: 'omit', redirect: 'error' });
   });
   it('asks for fifty files at a time, in order, and goes on after a request that fails', async () => {
     const { files } = many(120);
@@ -163,7 +185,6 @@ describe('lookUpPictures', () => {
 describe('downloadPicture', () => {
   const candidate: Candidate = {
     title: 'Rendang',
-    description: '',
     thumb: 'https://upload.wikimedia.org/small.jpg',
     download: 'https://upload.wikimedia.org/large.jpg',
     credit: { title: 'Rendang', author: '', license: 'CC0', source: 'https://commons.wikimedia.org/wiki/File:Rendang.jpg' },
@@ -176,7 +197,7 @@ describe('downloadPicture', () => {
     const { deps, calls } = setUp([reply('image/jpeg')]);
     const blob = await downloadPicture(candidate, deps);
     expect(await blob?.text()).toBe('abc');
-    expect(calls).toStrictEqual([{ url: candidate.download, init: { credentials: 'omit' } }]);
+    expect(calls).toStrictEqual([{ url: candidate.download, init: { credentials: 'omit', redirect: 'error' } }]);
   });
   it.each([
     ['a page', reply('text/html')],
