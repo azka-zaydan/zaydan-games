@@ -169,9 +169,15 @@ async function runInstalled(page: Page) {
   });
 }
 
+const NO_DECK = 'belom ada. bikin sendiri, isinya terserah lu.';
+const NO_DECK_INSTALLED =
+  'belom ada. deck yang lu bikin di Safari gak ikut ke sini: bagiin dari sana lewat file, terus masukin di sini.';
+
 test('the installed app never shows it', async ({ page }) => {
   await runInstalled(page);
   await openSetup(page);
+  // Only on iOS does the installed app have a storage of its own.
+  await expect(page.getByText(NO_DECK, { exact: true })).toBeVisible();
   await offerInstall(page);
   await expect(installLink(page)).toHaveCount(0);
   await button(page, 'bikin deck').click();
@@ -209,6 +215,19 @@ test.describe('on an iPhone', () => {
   test.use({
     userAgent:
       'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+  });
+
+  test('the installed app says where the decks made in Safari are', async ({ page }) => {
+    await runInstalled(page);
+    await openSetup(page);
+    await expect(page.getByText(NO_DECK_INSTALLED, { exact: true })).toBeVisible();
+    await expect(page.getByText(NO_DECK, { exact: true })).toHaveCount(0);
+  });
+
+  test('Safari itself says that there is no deck yet', async ({ page }) => {
+    await openSetup(page);
+    await expect(page.getByText(NO_DECK, { exact: true })).toBeVisible();
+    await expect(page.getByText(NO_DECK_INSTALLED, { exact: true })).toHaveCount(0);
   });
 
   test('an iPhone gets the Safari text', async ({ page }) => {

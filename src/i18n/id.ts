@@ -29,6 +29,8 @@ export const id = {
   'setup.decks': 'deck bawaan',
   'setup.decks.own': 'deck lu',
   'setup.own.none': 'belom ada. bikin sendiri, isinya terserah lu.',
+  'setup.own.none.installed':
+    'belom ada. deck yang lu bikin di Safari gak ikut ke sini: bagiin dari sana lewat file, terus masukin di sini.',
   'setup.own.failed': 'perubahan terakhir gagal kesimpen di perangkat ini.',
   'setup.create': 'bikin deck',
   'setup.receive': 'masukin deck',
@@ -50,6 +52,9 @@ export const id = {
   'setup.how.3': 'nunduk kalo bener, dongak kalo nyerah. bisa juga pake tombol.',
   'setup.how.3.dongak': 'dongak kalo bener, nunduk kalo nyerah. bisa juga pake tombol.',
   'setup.how.3.mati': 'jawab pake tombol benar sama lewat, atau keyboard.',
+  'setup.how.1.screen': 'yang nebak belakangin layar, temen-temen ngadep ke layar.',
+  'setup.how.2.screen': 'temen kasih clue atau peragain, yang nebak jawab.',
+  'setup.how.3.screen': 'temen yang megang keyboard: ↓ kalo bener, ↑ kalo lewat.',
 
   'settings.title': 'setelan',
   'settings.seconds': 'waktu per kartu',

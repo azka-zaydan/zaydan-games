@@ -6,6 +6,7 @@
   import { isLastRound } from '../core/deck/round';
   import type { Deck } from '../core/deck/types';
   import type { Settings } from '../core/settings';
+  import { hasCoarsePointer, hasFinePointer } from '../device/platform';
   import { t } from '../i18n';
   import type { InstallOffer } from '../pwa/prompt';
   import { settleGate } from './settle';
@@ -20,6 +21,7 @@
     settings: Settings;
     returning: boolean; // the player comes back from another screen
     offer: InstallOffer | null; // whether installing can be offered, and how
+    iosApp: boolean; // runs from the Home Screen of an iPhone or iPad, where Safari's decks are out of reach
     oninstall: () => void;
     onpick: () => void; // the player changed `picked`
     oncreate: () => void;
@@ -41,6 +43,7 @@
     settings = $bindable(),
     returning,
     offer,
+    iosApp,
     oninstall,
     onpick,
     oncreate,
@@ -80,7 +83,13 @@
     if (settings.sensitivity === 'mati') return 'setup.how.3.mati';
     return settings.tiltMeans === 'nunduk-benar' ? 'setup.how.3' : 'setup.how.3.dongak';
   });
-  const howTo = $derived(['setup.how.1', 'setup.how.2', howToAnswer] as const);
+  // Nobody holds a laptop to the forehead: there the friends look at the screen, and one of them has the keys.
+  const mouseOnly = hasFinePointer() && !hasCoarsePointer();
+  const howTo = $derived(
+    mouseOnly
+      ? (['setup.how.1.screen', 'setup.how.2.screen', 'setup.how.3.screen'] as const)
+      : (['setup.how.1', 'setup.how.2', howToAnswer] as const),
+  );
 
   const ownDecks = $derived(decks.filter((deck) => !isPreset(deck)));
   const presets = $derived(decks.filter(isPreset));
@@ -170,7 +179,7 @@
   <section class="mt-10">
     <h2 id="own-decks" class="mb-2 font-mono text-sm text-muted">{t('setup.decks.own')}</h2>
     {#if ownDecks.length === 0}
-      <p class="leading-relaxed text-pretty text-muted">{t('setup.own.none')}</p>
+      <p class="leading-relaxed text-pretty text-muted">{t(iosApp ? 'setup.own.none.installed' : 'setup.own.none')}</p>
     {:else}
       <ul role="list" aria-labelledby="own-decks">
         {#each ownDecks as deck (deck.id)}

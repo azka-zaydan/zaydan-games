@@ -633,6 +633,7 @@
     bind:settings
     {returning}
     {offer}
+    iosApp={standalone && isIOS()}
     oninstall={install}
     onpick={savePicks}
     oncreate={createDeck}

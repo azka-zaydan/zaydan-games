@@ -172,6 +172,22 @@ test.describe('on a phone', () => {
 });
 
 test.describe('with only a mouse', () => {
+  test('the how-to is about the screen and the keys, whatever the tilt settings are', async ({ page }) => {
+    const steps = page.getByRole('main').locator('ol').getByRole('listitem');
+    const onScreen = [
+      'yang nebak belakangin layar, temen-temen ngadep ke layar.',
+      'temen kasih clue atau peragain, yang nebak jawab.',
+      'temen yang megang keyboard: ↓ kalo bener, ↑ kalo lewat.',
+    ];
+    await page.goto('/jidatan/');
+    await expect(steps).toHaveText(onScreen);
+    await openSettings(page);
+    await page.getByRole('radio', { name: 'dongak = benar' }).check();
+    await expect(steps).toHaveText(onScreen);
+    await page.getByRole('radio', { name: 'mati', exact: true }).check();
+    await expect(steps).toHaveText(onScreen);
+  });
+
   test('getar is not offered', async ({ page }) => {
     await page.goto('/jidatan/');
     // The browser has the call all the same.
