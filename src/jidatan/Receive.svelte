@@ -18,6 +18,7 @@
   import { askForVersion, isReloading } from '../pwa/update';
   import { openDeckFile, storeFilePhotos, type OpenedFile, type PickedFile } from './deck-archive';
   import { after, browserLinks, browserWikiDownloads } from './devices';
+  import NamedLine from './NamedLine.svelte';
   import type { Pictures } from './pictures';
   import { settleGate } from './settle';
   import { readLink, type ReadLink } from './share';
@@ -428,7 +429,7 @@
   {#if step.at === 'done'}
     {@render heading(t('receive.preview.title'))}
     <div id="received" role="status" class="mt-6 mb-8 text-lg">
-      <p class="leading-relaxed text-pretty wrap-anywhere">{t('receive.done', { name: step.name })}</p>
+      <p class="leading-relaxed text-pretty wrap-anywhere"><NamedLine line="receive.done" name={step.name} /></p>
       {#if step.missing > 0}
         <p class="mt-2 leading-relaxed text-pretty">{t('receive.done.missing', { n: step.missing })}</p>
       {/if}

@@ -864,13 +864,14 @@ test.describe('secret cards', () => {
     await writeCards(page, 'Ani', ANI);
     await writeCards(page, 'Budi', BUDI);
     await playNone(page);
-    await expect(page.getByText(NOTE, { exact: true })).toBeVisible();
+    await expect(page.getByText(NOTE, { exact: true }).locator('bdi')).toHaveText(WRITTEN);
     // No card came out, so nothing on this recap may give one away.
     await expectClosed(page, [...ANI, ...BUDI]);
 
     await button(page, 'simpen jadi deck').click();
     const kept = page.getByRole('status').filter({ hasText: `kesimpen jadi deck "${KEPT}".` });
     await expect(kept).toHaveText(`kesimpen jadi deck "${KEPT}".`);
+    await expect(kept.locator('bdi')).toHaveText(KEPT);
     await expect(kept).toBeFocused();
     await expect(page.getByText(NOTE, { exact: true })).toHaveCount(0);
     await expect(button(page, 'simpen jadi deck')).toHaveCount(0);

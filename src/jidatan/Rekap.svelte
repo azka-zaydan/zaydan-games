@@ -8,6 +8,7 @@
   import { t } from '../i18n';
   import CreditLine from './CreditLine.svelte';
   import GiphyMark from './GiphyMark.svelte';
+  import NamedLine from './NamedLine.svelte';
 
   interface Props {
     session: SessionState;
@@ -170,10 +171,10 @@
     <div class="mb-8 flex flex-col gap-3">
       {#if keptName !== null}
         <p bind:this={keptLine} role="status" tabindex="-1" class="leading-relaxed text-pretty wrap-anywhere">
-          {t('rekap.round.kept', { name: keptName })}
+          <NamedLine line="rekap.round.kept" name={keptName} />
         </p>
       {:else if round !== null}
-        <p class="leading-relaxed text-pretty wrap-anywhere">{t('rekap.round', { name: round.name })}</p>
+        <p class="leading-relaxed text-pretty wrap-anywhere"><NamedLine line="rekap.round" name={round.name} /></p>
         <button
           type="button"
           class="btn-line clear-of-bar self-start"

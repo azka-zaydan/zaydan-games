@@ -790,6 +790,28 @@ test.describe('taking a deck in', () => {
 
   const withCors = (contentType: string) => ({ 'access-control-allow-origin': '*', 'content-type': contentType });
 
+  test('a name that turns the direction of the text leaves the sentence around it alone', async ({ page }) => {
+    const name = `\u202e${NAME}`;
+    await openLink(page, await fragmentOf({ name, style: 'jelasin', cards: [{ text: 'cilok' }] }));
+    await button(page, 'simpen deck ini').click();
+    const sentence = line(page, `kesimpen sebagai "${name}".`);
+    await expect(sentence).toBeVisible();
+    // The full stop is the last thing on the line.
+    const [stop, end] = await sentence.evaluate((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const { right } = range.getBoundingClientRect();
+      const texts = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      let last: Node = node;
+      while (texts.nextNode()) if (texts.currentNode.textContent) last = texts.currentNode;
+      const length = last.textContent?.length ?? 0;
+      range.setStart(last, length - 1);
+      range.setEnd(last, length);
+      return [range.getBoundingClientRect().right, right];
+    });
+    expect(stop).toBeCloseTo(end, 0);
+  });
+
   /** Answers for Commons and its images. `asked` gets every address, `download` answers for a picture. */
   async function answerWiki(page: Page, download?: (route: Route, image: Buffer) => Promise<void>): Promise<URL[]> {
     const asked: URL[] = [];
