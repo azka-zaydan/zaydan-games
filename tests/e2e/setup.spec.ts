@@ -2,12 +2,14 @@ import { type BrowserContext, type Locator, type Page, expect } from '@playwrigh
 import { PRESETS } from '../../src/presets';
 import {
   FRAMES,
+  addPlayers,
   answerSwitch,
   button,
   card,
   expectPhase,
   goOn,
   holdStore,
+  makeDeck,
   namedSwitch,
   newCard,
   openNewDeck,
@@ -15,6 +17,7 @@ import {
   openSetup,
   passCountdown,
   pickAndStart,
+  settle,
   stage,
   stored,
   tapReady,
@@ -272,29 +275,85 @@ test('storage that refuses', async ({ page }) => {
   await passCountdown(page);
 });
 
-test('a setting that storage refused is stored with the next change of anything', async ({ page }) => {
-  await openSetup(page);
-  await page.evaluate(() => {
-    const put = IDBObjectStore.prototype.put;
-    IDBObjectStore.prototype.put = function (value, key) {
-      if (key === 'jidatan.settings' && !Reflect.get(window, 'allowed')) {
-        Reflect.set(window, 'refused', true);
-        throw new DOMException('no room', 'QuotaExceededError');
-      }
-      return put.call(this, value, key);
-    };
-  });
-  await openSettings(page);
-  await answerSwitch(page).check();
-  await expect.poll(() => page.evaluate(() => Reflect.get(window, 'refused'))).toBe(true);
-  expect(await stored(page, 'jidatan.settings')).toBeUndefined();
+test.describe('a setting that storage refused', () => {
+  // From now until `allowSettings`, storage takes everything but the settings.
+  async function refuseSettings(page: Page) {
+    await page.evaluate(() => {
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (value, key) {
+        if (key === 'jidatan.settings' && !Reflect.get(window, 'allowed')) {
+          Reflect.set(window, 'refused', true);
+          throw new DOMException('no room', 'QuotaExceededError');
+        }
+        return put.call(this, value, key);
+      };
+    });
+  }
 
-  await page.evaluate(() => Reflect.set(window, 'allowed', true));
-  await deck(page, /Jajan Mulu/).check();
-  await expect.poll(() => stored(page, 'jidatan.settings')).toMatchObject({ jawaban: true });
-  await page.reload();
-  await openSettings(page);
-  await expect(answerSwitch(page)).toBeChecked();
+  async function expectRefused(page: Page) {
+    await expect.poll(() => page.evaluate(() => Reflect.get(window, 'refused'))).toBe(true);
+    expect(await stored(page, 'jidatan.settings')).toBeUndefined();
+  }
+
+  const allowSettings = (page: Page) => page.evaluate(() => void Reflect.set(window, 'allowed', true));
+
+  async function refuseAnswerSwitch(page: Page) {
+    await refuseSettings(page);
+    await openSettings(page);
+    await answerSwitch(page).check();
+    await expectRefused(page);
+  }
+
+  const expectStored = (page: Page, settings: Record<string, unknown>) =>
+    expect.poll(() => stored(page, 'jidatan.settings')).toMatchObject(settings);
+
+  test('is stored with the next pick', async ({ page }) => {
+    await openSetup(page);
+    await refuseAnswerSwitch(page);
+    await allowSettings(page);
+    await deck(page, /Jajan Mulu/).check();
+    await expectStored(page, { jawaban: true });
+    await page.reload();
+    await openSettings(page);
+    await expect(answerSwitch(page)).toBeChecked();
+  });
+
+  test('is stored with the next deck', async ({ page }) => {
+    await openSetup(page);
+    await refuseAnswerSwitch(page);
+    await openNewDeck(page);
+    await allowSettings(page);
+    await newCard(page).fill('satu');
+    await newCard(page).press('Enter');
+    await expectStored(page, { jawaban: true });
+  });
+
+  test('is stored when a deck is deleted', async ({ page }) => {
+    await openSetup(page);
+    await makeDeck(page, ['satu']);
+    await goOn(page, 'selesai');
+    // Not picked, so that deleting it changes no pick.
+    await settle(page);
+    await deck(page, /^deck 1 Jan 2026/).uncheck();
+    await refuseAnswerSwitch(page);
+    await goOn(page, 'ubah deck 1 Jan 2026');
+    await goOn(page, 'hapus deck');
+    await allowSettings(page);
+    await goOn(page, 'hapus');
+    await expectStored(page, { jawaban: true });
+  });
+
+  test('is stored when the players change', async ({ page }) => {
+    await openSetup(page);
+    await refuseSettings(page);
+    await openSettings(page);
+    await namedSwitch(page).check();
+    await expectRefused(page);
+    await goOn(page, 'lanjut');
+    await allowSettings(page);
+    await addPlayers(page, ['Ani']);
+    await expectStored(page, { named: true });
+  });
 });
 
 test('storage that is missing', async ({ page }) => {

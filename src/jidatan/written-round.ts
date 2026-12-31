@@ -49,8 +49,12 @@ export function createWrittenRound(
   let storedId: string | null = null;
   // The stored round that `cards` took the place of without keeping it, for when writing is called off.
   let replaced: Deck | null = null;
-  let calledOff = 0; // how often writing was called off, so that a save still waiting for a copy is dropped
-  let apart = false; // the written cards could not go where the next round overwrites them
+  const calledOff = new WeakSet<Deck>(); // written cards that were given up, maybe before they were stored
+  const apart = new WeakSet<Deck>(); // those that could not go where the next round overwrites them
+  // The latest store, until its cards have their place among the decks. The next one and a keep wait for that.
+  let placing: Promise<unknown> | null = null;
+  let played: Deck | null = null; // the written cards of the latest session
+  let sessions = 0; // how many have started
   let keeping = false; // a keep waits for its copy to be saved
 
   function publish(change: Partial<WrittenRoundState>): void {
@@ -97,57 +101,77 @@ export function createWrittenRound(
     return kept?.id ?? null;
   }
 
+  /**
+   * Puts written cards where the last round is, once that is kept if it has to be. How their save turns out; null when
+   * they were called off before that. Without an earlier store to wait for, the first write happens at once.
+   */
+  async function place(deck: Deck, earlier: Promise<unknown> | null): Promise<{ saved: Promise<boolean> } | null> {
+    if (earlier !== null) await earlier;
+    if (calledOff.has(deck)) return null;
+    let written = deck;
+    const last = lastRound();
+    // A ticked round was picked to be played, so it is kept before the new one overwrites it.
+    if (last !== null && isPicked(last.id)) {
+      const kept = await copy(last);
+      if (calledOff.has(deck)) return null;
+      if (kept === null) {
+        written = { ...deck, id: newId(), name: datedName(deck) };
+        apart.add(deck);
+        if (played === deck) publish({ keepable: false });
+      }
+    } else if (cards === deck) replaced = last;
+    // Not when the session has started by now: there is no writing left to call off.
+    if (cards === deck) storedId = written.id;
+    return { saved: library.put(written) };
+  }
+
+  function forget(): void {
+    cards = null;
+    storedId = null;
+    replaced = null;
+  }
+
   return {
     state: () => state,
     cards: () => cards,
 
     async store(deck) {
-      const calls = calledOff;
       // Starting does not wait for storage, so the cards are there to be played at once.
       cards = deck;
-      apart = false;
-      let written = deck;
-      const last = lastRound();
-      // A ticked round was picked to be played, so it is kept before the new one overwrites it.
-      if (last !== null) {
-        if (!isPicked(last.id)) replaced = last;
-        else {
-          const kept = await copy(last);
-          if (calls !== calledOff) return false;
-          if (kept === null) {
-            written = { ...deck, id: newId(), name: datedName(deck) };
-            apart = true;
-            publish({ keepable: false }); // also when the session has started by now
-          }
-        }
-      }
-      // Not when the session has started by now: there is no writing left to call off.
-      if (cards === deck) storedId = written.id;
-      return library.put(written);
+      const mine = place(deck, placing);
+      placing = mine;
+      const placed = await mine;
+      if (placing === mine) placing = null;
+      return placed === null ? false : placed.saved;
     },
 
     callOff() {
-      calledOff += 1;
+      if (cards !== null) calledOff.add(cards);
       if (storedId !== null) void (replaced === null ? library.remove(storedId) : library.put(replaced));
-      cards = null;
-      storedId = null;
-      replaced = null;
+      forget();
     },
 
     started() {
-      const keepable = cards !== null && !apart;
+      sessions += 1;
+      played = cards;
+      const keepable = played !== null && !apart.has(played);
       // Those cards took the place of a round that was not kept.
       publish({ keepable, keptName: null, keepFailed: state.keepFailed && !keepable });
-      cards = null;
-      storedId = null;
-      replaced = null;
+      forget();
     },
 
     keep,
 
     async keepPlayed() {
+      const session = sessions;
+      const round = played;
+      if (placing !== null) await placing;
+      // Its cards may be in a deck of their own by now, and what is in this place is then another round.
+      if (round === null || lastRound() !== round) return;
       const id = await keep();
-      if (id !== null) publish({ keptName: library.state().decks.find((deck) => deck.id === id)?.name ?? null });
+      // The recap of a later session is about other cards.
+      if (id === null || session !== sessions) return;
+      publish({ keptName: library.state().decks.find((deck) => deck.id === id)?.name ?? null });
     },
   };
 }

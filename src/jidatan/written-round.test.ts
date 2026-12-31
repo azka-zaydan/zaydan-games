@@ -71,7 +71,10 @@ function setUp({ stored = [], picked = [] }: { stored?: readonly Deck[]; picked?
     },
     onChange,
   );
-  return { ...fake, written, onChange, picks: () => picks };
+  const tick = (id: string) => {
+    picks = [...picks, id];
+  };
+  return { ...fake, written, onChange, tick, picks: () => picks };
 }
 
 const ticked = (old: Deck) => setUp({ stored: [old], picked: ['preset:a', LAST_ROUND_ID] });
@@ -469,16 +472,6 @@ describe('a keep that failed', () => {
 
 // Reached only while storage is slow. None of these is wanted; they are here so that a change to one is seen.
 describe('as it is today, while a save is on its way', () => {
-  it('a keep that ends in the next session names its deck there, as if it was that round', async () => {
-    const { written, answer } = setUp({ stored: [OLD] });
-    const done = written.keepPlayed();
-    void written.store(round('baru'));
-    written.started();
-    await answer();
-    await done;
-    expect(written.state()).toEqual({ keepable: true, keptName: KEPT, keepFailed: false });
-  });
-
   it('a keep that fails after the next session has started is said there', async () => {
     const { written, answer } = setUp({ stored: [OLD] });
     void written.keep();
@@ -507,29 +500,176 @@ describe('as it is today, while a save is on its way', () => {
     expect(held()).toContain(OLD_HELD);
     expect(written.state().keepFailed).toBe(false);
   });
+});
 
-  it('a keep in a session whose cards still wait for the copy keeps the round before it', async () => {
-    const { written, answer, held } = ticked(OLD);
-    void written.store(round('baru'));
-    written.started();
-    void written.keepPlayed();
-    expect(held()).toEqual([OLD_HELD, 'own:1:lama', 'own:2:lama']);
+describe('a round that is played while the old one is still being copied', () => {
+  /** In a session with new cards, before the answer about the copy of the ticked round. */
+  function playEarly() {
+    const game = ticked(OLD);
+    const saved = game.written.store(round('baru'));
+    game.written.started();
+    return { ...game, saved };
+  }
+
+  it('is stored, also when the writing after it is called off before its end', async () => {
+    const { written, answer, held, saved } = playEarly();
+    written.callOff();
     await answer();
+    expect(held()).toEqual(['own:1:lama', NEW_HELD]);
     await answer();
-    expect(written.state().keptName).toBe(`${KEPT} (2)`);
-    expect(held()).toEqual(['own:1:lama', 'own:2:lama', NEW_HELD]);
+    expect(await saved).toBe(true);
   });
 
-  it('a second round overwrites a first one that waits for the same copy, and calling it off brings none back', async () => {
-    const { written, answer, held } = ticked(OLD);
-    void written.store(round('baru'));
-    written.started();
-    void written.store(round('lagi'));
-    await answer(); // the first copy
-    expect(held()).toContain(NEW_HELD);
-    await answer(); // the second copy
-    expect(held()).toEqual(['own:1:lama', 'own:2:lama', `${LAST_ROUND_ID}:lagi`]);
+  it('is stored in a deck of its own when the copy fails after that', async () => {
+    const { written, answer, held } = playEarly();
     written.callOff();
-    expect(held()).toEqual(['own:1:lama', 'own:2:lama']);
+    await answer(false);
+    expect(held()).toEqual([OLD_HELD, 'own:2:baru']);
+  });
+
+  it('is not taken away by a writing that is called off once it is stored', async () => {
+    const { written, answer, held } = playEarly();
+    await answer();
+    await answer();
+    written.callOff();
+    expect(held()).toEqual(['own:1:lama', NEW_HELD]);
+  });
+
+  it('is what a keep from its recap keeps, once it is stored', async () => {
+    const { written, answer, held, calls } = playEarly();
+    const done = written.keepPlayed();
+    expect(calls).toEqual(['put own:1:lama']);
+    await answer(); // the copy of the old round
+    await answer(); // the new round
+    await answer(); // its own copy
+    await done;
+    expect(held()).toEqual(['own:1:lama', 'own:2:baru']);
+    expect(written.state()).toEqual({ keepable: true, keptName: KEPT_TWO, keepFailed: false });
+  });
+
+  it('is kept for a tap on its recap, also when the next session has started by then', async () => {
+    const { written, answer, held } = playEarly();
+    const done = written.keepPlayed();
+    written.started();
+    await answer();
+    await answer();
+    await answer();
+    await done;
+    expect(held()).toEqual(['own:1:lama', 'own:2:baru']);
+    expect(written.state().keptName).toBeNull();
+  });
+
+  it('is not kept once more when it went to a deck of its own, and neither is the old one', async () => {
+    const { written, answer, held } = playEarly();
+    const done = written.keepPlayed();
+    await answer(false);
+    await answer();
+    await done;
+    expect(held()).toEqual([OLD_HELD, 'own:2:baru']);
+    expect(written.state()).toEqual({ keepable: false, keptName: null, keepFailed: false });
+  });
+
+  it('has the next round wait for its place, which then overwrites it', async () => {
+    const { written, answer, held, calls } = playEarly();
+    const next = round('lagi');
+    void written.store(next);
+    expect(written.cards()).toBe(next);
+    expect(calls).toEqual(['put own:1:lama']);
+    await answer();
+    expect(calls).toEqual(['put own:1:lama', `put ${NEW_HELD}`, `put ${LAST_ROUND_ID}:lagi`]);
+    expect(held()).toEqual(['own:1:lama', `${LAST_ROUND_ID}:lagi`]);
+  });
+
+  it('comes back when the round after it, which waited for it, is called off', async () => {
+    const { written, answer, held } = playEarly();
+    void written.store(round('lagi'));
+    await answer();
+    written.callOff();
+    expect(held()).toEqual(['own:1:lama', NEW_HELD]);
+  });
+
+  it('is left alone by a round that is called off while it waits', async () => {
+    const { written, answer, held } = playEarly();
+    const next = written.store(round('lagi'));
+    written.callOff();
+    await answer();
+    expect(await next).toBe(false);
+    expect(held()).toEqual(['own:1:lama', NEW_HELD]);
+  });
+
+  it('that ends up in a deck of its own leaves the session after it something to keep', async () => {
+    const { written, answer, held } = playEarly();
+    void written.store(round('lagi'));
+    written.started();
+    await answer(false); // the first try to copy the old round
+    expect(written.state().keepable).toBe(true);
+    await answer(); // the round that was played first
+    await answer(); // the second try
+    expect(held()).toEqual(['own:2:baru', 'own:3:lama', `${LAST_ROUND_ID}:lagi`]);
+    expect(written.state().keepable).toBe(true);
+  });
+
+  it('does not come back later when the round after it was played as well', async () => {
+    const { written, answer, held, tick } = playEarly();
+    void written.store(round('lagi'));
+    written.started();
+    for (let saves = 0; saves < 3; saves++) await answer();
+    tick(LAST_ROUND_ID);
+    void written.store(round('akhir'));
+    await answer();
+    written.callOff();
+    expect(held()).toEqual(['own:1:lama', 'own:2:lagi']);
+  });
+});
+
+describe('what an earlier round leaves behind', () => {
+  it('a round after one in a deck of its own can be kept again', async () => {
+    const game = ticked(OLD);
+    void game.written.store(round('baru'));
+    await game.answer(false);
+    await game.answer();
+    game.written.started();
+    expect(game.written.state().keepable).toBe(false);
+
+    void game.written.store(round('lagi'));
+    await game.answer();
+    await game.answer();
+    game.written.started();
+    expect(game.written.state().keepable).toBe(true);
+  });
+
+  it('a round that was overwritten by one that was played does not come back', async () => {
+    const game = setUp({ stored: [OLD] });
+    await playNew(game, round('baru'));
+    game.tick(LAST_ROUND_ID);
+    void game.written.store(round('lagi'));
+    await game.answer();
+    game.written.callOff();
+    expect(game.held()).toEqual(['own:1:baru']);
+  });
+
+  it('a round that came back once and was then copied does not come back again', async () => {
+    const { written, answer, held, tick } = setUp({ stored: [OLD] });
+    void written.store(round('baru'));
+    await answer();
+    written.callOff();
+    await answer();
+    tick(LAST_ROUND_ID);
+    void written.store(round('lagi'));
+    await answer();
+    written.callOff();
+    expect(held()).toEqual(['own:1:lama']);
+  });
+
+  it('the name of a keep that ends in the next session is not said there', async () => {
+    const game = setUp();
+    await playNew(game, round('baru'));
+    const done = game.written.keepPlayed();
+    void game.written.store(round('lagi'));
+    game.written.started();
+    await game.answer();
+    await done;
+    expect(game.held()).toEqual(['own:1:baru', `${LAST_ROUND_ID}:lagi`]);
+    expect(game.written.state()).toEqual({ keepable: true, keptName: null, keepFailed: false });
   });
 });

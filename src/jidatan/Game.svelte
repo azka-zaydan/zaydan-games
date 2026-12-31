@@ -560,7 +560,7 @@
     cardsEach={settings.cardsEach}
     {pickedDecks}
     ownNames={own.decks.filter((deck) => !isLastRound(deck)).map((deck) => deck.name)}
-    onwritten={writtenRound.store}
+    onwritten={(deck) => hold(writtenRound.store(deck))}
     onstart={start}
     oncancel={cancelWriting}
   />

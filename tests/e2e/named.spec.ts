@@ -993,6 +993,37 @@ test.describe('secret cards', () => {
     await expect(ownRow(page, KEPT)).toContainText('6 kartu');
   });
 
+  test('a round played before the ticked one is copied is stored, whatever is called off after it', async ({ page, context }) => {
+    await playFirstRound(page);
+    await settle(page);
+    await deckBox(page, /^permainan terakhir/).check();
+    const release = await holdStore(context, 'decks');
+    await writeSecondRound(page);
+    await playNone(page);
+    await goOn(page, 'isi kartu baru');
+    await button(page, 'batal').click();
+    await release();
+    await expect.poll(() => storedDeckSizes(page)).toEqual([6, 9]);
+    await button(page, 'balik').click();
+    await expect(ownRow(page, WRITTEN)).toContainText('9 kartu');
+    await expect(ownRow(page, KEPT)).toContainText('6 kartu');
+  });
+
+  test('simpen jadi deck keeps the round just played, also before that is stored', async ({ page, context }) => {
+    await playFirstRound(page);
+    await settle(page);
+    await deckBox(page, /^permainan terakhir/).check();
+    const release = await holdStore(context, 'decks');
+    await writeSecondRound(page);
+    await playNone(page);
+    await button(page, 'simpen jadi deck').click();
+    await release();
+    await expect(page.getByText(`kesimpen jadi deck "${KEPT} (2)".`, { exact: true })).toBeFocused();
+    await goOn(page, 'balik');
+    await expect(ownRows(page)).toHaveCount(2);
+    await expect(ownRow(page, `${KEPT} (2)`)).toContainText('9 kartu');
+  });
+
   test('without writing there are no new cards to write', async ({ page }) => {
     await startNamedSession(page, ['Ani', 'Budi']);
     await button(page, 'udahan').click();
