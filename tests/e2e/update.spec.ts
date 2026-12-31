@@ -616,6 +616,22 @@ test('a received deck is not interrupted, neither on its preview nor while it is
   await expect(deckBox(page, 'kiriman')).toBeChecked();
 });
 
+test('the question about keeping the storage is not interrupted', async ({ page, context }) => {
+  await page.addInitScript(() => {
+    navigator.storage.persist = () => new Promise((resolve) => Reflect.set(window, 'answer', () => resolve(true)));
+  });
+  await visitBeforeDeploy(page, context, '/jidatan/');
+  await makeDeck(page, ['satu']);
+  await button(page, 'selesai').click();
+  await expect(cardCount(page, 1)).toBeVisible();
+  await mark(page);
+  await comeBack(page);
+  await expectHeldUp(page);
+  await page.evaluate(() => Reflect.get(window, 'answer')());
+  await expectUpdated(page);
+  await expect(cardCount(page, 1)).toBeVisible();
+});
+
 test('the question about the sensors is not interrupted', async ({ page, context }) => {
   const allow = await holdSensors(page);
   await visitBeforeDeploy(page, context, '/jidatan/');

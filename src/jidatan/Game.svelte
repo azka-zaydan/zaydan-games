@@ -79,7 +79,9 @@
   let snapshot = $state.raw<Snapshot>(runtime.snapshot());
   const play = $derived(snapshot.play);
 
-  const library = createLibrary(browserDeckStore(), (next) => {
+  const deckStore = browserDeckStore();
+  // The browser may ask the player whether to keep the storage.
+  const library = createLibrary({ ...deckStore, keep: () => hold(deckStore.keep()) }, (next) => {
     own = next;
   });
   let own = $state.raw<LibraryState>(library.state());
