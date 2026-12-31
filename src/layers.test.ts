@@ -72,7 +72,7 @@ function breaches(path: string, source: string): string[] {
       isTestCode(from) ||
       (allowed && !allowed.includes(layerOf(from))) ||
       (layer !== 'data' && from === 'idb') ||
-      (service && !typeOnly && ['data', 'device', 'pwa'].includes(layerOf(from))),
+      (service && !typeOnly && (['data', 'device', 'pwa'].includes(layerOf(from)) || from === 'jidatan/devices')),
   );
 
   const forbidden = [
@@ -110,6 +110,7 @@ describe('the layers', () => {
     ['device/a.ts', `import { a } from '../pwa/a';`, 'imports pwa/a'],
     ['device/a.ts', `indexedDB.open('a');`, 'uses indexedDB'],
     ['jidatan/a.ts', `import { a } from '../device/a';`, 'imports device/a'],
+    ['jidatan/a.ts', `import { after } from './devices';`, 'imports jidatan/devices'],
     ['jidatan/a.ts', 'const now = performance.now();', 'uses performance'],
     ['jidatan/A.svelte', 'window.location.reload();', 'uses window.location'],
     ['jidatan/A.svelte', 'const file = new Blob([bytes]);', 'uses new Blob'],
@@ -122,6 +123,7 @@ describe('the layers', () => {
     ['core/a.ts', `// the history of navigator\nconst url = 'https://a.test'; /* window */`],
     ['core/a.ts', `const query = new URLSearchParams({ q }); new TextEncoder().encode(\`\${query}\`);`],
     ['jidatan/a.ts', `import type { A } from '../device/a';\ndeps.setTimeout(run, 5); type B = { fetch: typeof fetch };`],
+    ['jidatan/A.svelte', `import { after } from './devices';`],
     ['jidatan/A.svelte', 'const now = Date.now(); window.scrollTo(0, 0);'],
     ['device/a.ts', 'location.hash; new Blob([bytes]);'],
   ])('would let %s pass: %s', (path, source) => {
