@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { OWN_PREFIX, newDeck, uniqueName } from '../core/deck/edit';
   import { randomId } from '../core/deck/random';
-  import { LAST_ROUND_ID, isLastRound, keptRound, swapPick } from '../core/deck/round';
+  import { isLastRound, swapPick } from '../core/deck/round';
   import type { CardMedia, Deck } from '../core/deck/types';
   import { uniqueCredits } from '../core/media/credit';
   import { mediaIds } from '../core/media/refs';
@@ -52,6 +52,7 @@
   import Setup from './Setup.svelte';
   import Stage from './Stage.svelte';
   import { settledWithin } from './time-limit';
+  import { createWrittenRound, type WrittenRoundState } from './written-round';
 
   // How long the setup waits for what was stored before it shows the defaults.
   const LOAD_MS = 1000;
@@ -109,20 +110,22 @@
   let playersChanged = false; // the player has added or removed a name
   let naming = $state(false); // on the way from the setup to a session with names
   let entering = $state(false); // past the names, at the secret cards
-  // The secret cards of the session about to start, once everyone has written theirs.
-  let secretDeck: Deck | null = null;
-  // The id `secretDeck` was stored under; null while nothing of it is in storage.
-  let writtenId: string | null = null;
-  // The stored round that `secretDeck` took the place of without keeping it, for when writing is called off.
-  let replaced: Deck | null = null;
-  let calledOff = 0; // how often writing was called off, so that a save still waiting for a copy is dropped
-  // The written cards could not go where the next round overwrites them, so the recap has nothing to keep.
-  let apart = $state(false);
-  let wrote = $state(false); // the session was started with cards its players wrote
-  let keptName = $state<string | null>(null); // what the round was saved as from the recap
-  let keeping = false; // a "simpen" waits for its copy to be saved
-  // The latest "simpen" was not stored. Taking its copy out again succeeds, which clears `own.failed`.
-  let keepFailed = $state(false);
+  const writtenRound = createWrittenRound(
+    {
+      library: { state: library.state, put: putDeck, remove: removeDeck },
+      now: Date.now,
+      newId: () => OWN_PREFIX + randomId(),
+      isPicked: (id) => picked.includes(id),
+      movePick(from, to) {
+        const next = swapPick(picked, from, to);
+        if (next !== picked) pick([...next]);
+      },
+    },
+    (next) => {
+      written = next;
+    },
+  );
+  let written = $state.raw<WrittenRoundState>(writtenRound.state());
 
   let arrived = $state<string | null>(null); // a link to a deck that came with the address and is not opened yet
   let receiving = $state(false); // taking in a deck from a link or a file
@@ -153,7 +156,7 @@
   const atRest = $derived(
     pending === 0 &&
       !own.failed &&
-      !keepFailed &&
+      !written.keepFailed &&
       (screen === 'setup' ? starting === null : screen === 'receive' && awaitsVersion),
   );
   $effect(() => setBusy(!atRest));
@@ -322,8 +325,13 @@
     return work;
   }
 
-  const putDeck = (deck: Deck) => hold(library.put(deck));
-  const removeDeck = (id: string) => hold(library.remove(id));
+  function putDeck(deck: Deck): Promise<boolean> {
+    return hold(library.put(deck));
+  }
+
+  function removeDeck(id: string): Promise<boolean> {
+    return hold(library.remove(id));
+  }
 
   function keepSettings(): void {
     settingsChanged = true;
@@ -452,67 +460,6 @@
     keepSettings();
   }
 
-  /**
-   * Saves the stored last round as a deck of its own, ticked if the round was. That deck once it is stored;
-   * null when there is no round or storage does not take the copy, which is then taken out again.
-   */
-  async function copyLastRound(): Promise<Deck | null> {
-    if (lastRound === null) return null;
-    const taken = own.decks.filter((deck) => !isLastRound(deck)).map((deck) => deck.name);
-    const name = uniqueName(t('round.keptName', { date: dayName(lastRound.createdAt) }), taken);
-    const kept = keptRound(lastRound, OWN_PREFIX + randomId(), name, Date.now());
-    if (!(await putDeck(kept))) {
-      void removeDeck(kept.id);
-      return null;
-    }
-    keepFailed = false; // of an earlier try, on this same round
-    const next = swapPick(picked, LAST_ROUND_ID, kept.id);
-    if (next !== picked) pick([...next]);
-    return kept;
-  }
-
-  /** What "simpen" does: the round moves to its own deck, where no later round reaches it. */
-  async function keepLastRound(): Promise<string | null> {
-    const round = lastRound;
-    if (keeping || round === null) return null;
-    keeping = true;
-    keepFailed = false;
-    const kept = await copyLastRound();
-    keeping = false;
-    keepFailed = kept === null;
-    // A round written in the meantime is in its place by now, and stays.
-    if (kept !== null && own.decks.includes(round)) void removeDeck(LAST_ROUND_ID);
-    return kept?.id ?? null;
-  }
-
-  async function keepFromRecap(): Promise<void> {
-    const id = await hold(keepLastRound());
-    if (id !== null) keptName = own.decks.find((deck) => deck.id === id)?.name ?? null;
-  }
-
-  async function keepSecretDeck(deck: Deck): Promise<boolean> {
-    const calls = calledOff;
-    // "mulai" does not wait for storage, so the cards are there to be played at once.
-    secretDeck = deck;
-    apart = false;
-    let written = deck;
-    // A ticked round was picked to be played, so it is kept before the new one overwrites it.
-    if (lastRound !== null) {
-      if (!picked.includes(lastRound.id)) replaced = lastRound;
-      else {
-        const kept = await copyLastRound();
-        if (calls !== calledOff) return false;
-        if (kept === null) {
-          written = { ...deck, id: OWN_PREFIX + randomId() };
-          apart = true;
-        }
-      }
-    }
-    // Not when the session has started by now: there is no writing left to call off.
-    if (secretDeck === deck) writtenId = written.id;
-    return putDeck(written);
-  }
-
   /** Calls off a start that waits for the answer about the sensors. */
   function callOffStart(): void {
     runtime.close();
@@ -527,11 +474,7 @@
 
   function cancelWriting(): void {
     callOffStart();
-    calledOff += 1;
-    if (writtenId !== null) void (replaced === null ? removeDeck(writtenId) : putDeck(replaced));
-    secretDeck = null;
-    writtenId = null;
-    replaced = null;
+    writtenRound.callOff();
     entering = false;
   }
 
@@ -552,7 +495,8 @@
   // Must reach the runtime inside the tap itself: browsers only unlock sensors, sound and video there.
   function start(): void {
     clipPlayer.startOver();
-    const session = secretDeck === null ? pickedDecks : [...pickedDecks, secretDeck];
+    const cards = writtenRound.cards();
+    const session = cards === null ? pickedDecks : [...pickedDecks, cards];
     const mine = {};
     starting = mine;
     void runtime.start(session, $state.snapshot(settings), players).then((started) => {
@@ -561,12 +505,7 @@
       // Until then the screen stays, also while the browser asks about the sensors. The recap leads back to the setup.
       naming = false;
       entering = false;
-      wrote = secretDeck !== null;
-      if (wrote && !apart) keepFailed = false; // these cards took the place of the round that was not kept
-      keptName = null;
-      secretDeck = null;
-      writtenId = null;
-      replaced = null;
+      writtenRound.started();
     });
     // Not a device call, so it comes after those.
     warmRound(session.flatMap((deck) => deck.cards.map((card) => card.media)));
@@ -602,7 +541,7 @@
     cardsEach={settings.cardsEach}
     {pickedDecks}
     ownNames={own.decks.filter((deck) => !isLastRound(deck)).map((deck) => deck.name)}
-    onwritten={keepSecretDeck}
+    onwritten={writtenRound.store}
     onstart={start}
     oncancel={cancelWriting}
   />
@@ -638,7 +577,7 @@
 {:else if play === null}
   <Setup
     {decks}
-    failed={own.failed || keepFailed}
+    failed={own.failed || written.keepFailed}
     bind:picked
     pickedDecks={pickedDecks.length}
     {pickedCards}
@@ -655,7 +594,7 @@
     onedit={(deck) => {
       editing = { deck, fresh: false };
     }}
-    onkeep={() => hold(keepLastRound())}
+    onkeep={() => hold(writtenRound.keep())}
     onsettings={keepSettings}
     onstart={onceSettled(start)}
     onnext={onceSettled(() => {
@@ -667,10 +606,10 @@
     session={play.session}
     {credits}
     writesCards={settings.cardsEach !== 0}
-    round={wrote && !apart ? lastRound : null}
-    {keptName}
-    failed={own.failed || keepFailed}
-    onkeep={() => void keepFromRecap()}
+    round={written.keepable ? lastRound : null}
+    keptName={written.keptName}
+    failed={own.failed || written.keepFailed}
+    onkeep={() => void hold(writtenRound.keepPlayed())}
     onagain={onceSettled(again)}
     onnewcards={onceSettled(writeAgain)}
     onback={onceSettled(() => runtime.close())}
