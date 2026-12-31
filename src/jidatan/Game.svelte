@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { OWN_PREFIX, newDeck, uniqueName } from '../core/deck/edit';
+  import { pileSize } from '../core/deck/pile';
   import { isLastRound, swapPick } from '../core/deck/round';
   import type { CardMedia, Deck } from '../core/deck/types';
   import { uniqueCredits } from '../core/media/credit';
@@ -86,7 +87,7 @@
   const decks = $derived([...own.decks, ...PRESETS]);
   const lastRound = $derived(own.decks.find(isLastRound) ?? null);
   const pickedDecks = $derived(decks.filter((deck) => picked.includes(deck.id)));
-  const pickedCards = $derived(pickedDecks.reduce((sum, deck) => sum + deck.cards.length, 0));
+  const pickedCards = $derived(pileSize(pickedDecks));
   // The deck the editor was opened on, and whether it was made for that.
   let editing = $state.raw<{ deck: Deck; fresh: boolean } | null>(null);
   const mediaStore = browserMediaStore();

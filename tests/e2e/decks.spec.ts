@@ -100,6 +100,26 @@ test('a new deck is made, saved and played', async ({ page }) => {
   await expect(pickedStatus(page)).toHaveText('1 deck · 3 kartu');
 });
 
+test('a deck with nothing to deal counts as none', async ({ page }) => {
+  await openSetup(page);
+  await makeDeck(page, ['nasi uduk']);
+  await button(page, 'selesai').click();
+  await expect.poll(() => stored(page, 'jidatan.decks')).toHaveLength(1);
+  const picks = await stored(page, 'jidatan.decks');
+  await seedDeck(page, {
+    id: String(Array.isArray(picks) ? picks[0] : ''),
+    name: 'kosong',
+    style: 'jelasin',
+    createdAt: 1,
+    updatedAt: 1,
+    cards: [{ id: '1', text: '\u202e' }],
+  });
+  await reload(page);
+  await expect(deckBox(page, 'kosong')).toBeChecked();
+  await expect(page.getByRole('status').filter({ hasText: 'pilih deck dulu' })).toBeVisible();
+  await expect(button(page, 'mulai')).toBeDisabled();
+});
+
 test('cards stay closed', async ({ page }) => {
   const secret = /rahasia satu/;
   await openSetup(page);

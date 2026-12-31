@@ -18,7 +18,7 @@
     failed: boolean; // a change to an own deck, or the removal of one, is not stored
     picked: string[]; // deck ids
     pickedDecks: number; // how many decks are picked
-    pickedCards: number; // and how many cards they hold together
+    pickedCards: number; // and how many cards they give to play
     settings: Settings;
     returning: boolean; // the player comes back from another screen
     offer: InstallOffer | null; // whether installing can be offered, and how
@@ -99,7 +99,7 @@
   const presetsFirst = untrack(() => ownDecks.length === 0);
 
   const status = $derived.by(() => {
-    if (pickedDecks > 0) return t('setup.total', { decks: pickedDecks, cards: pickedCards });
+    if (pickedCards > 0) return t('setup.total', { decks: pickedDecks, cards: pickedCards });
     return t(settings.named ? 'setup.none.named' : 'setup.none');
   });
 

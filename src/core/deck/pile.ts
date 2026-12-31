@@ -5,6 +5,16 @@ import { checkCardText, isBlank, normalizeText, textKey } from './validate';
 export type PileStyle = PlayStyle | 'campur';
 
 export function buildPile(decks: readonly Deck[], rng: Rng): PileCard[] {
+  return shuffle(gather(decks), rng);
+}
+
+/** How many cards `buildPile` makes of these decks. */
+export function pileSize(decks: readonly Deck[]): number {
+  return gather(decks).length;
+}
+
+/** The cards that can be dealt, those with the same text as one. */
+function gather(decks: readonly Deck[]): PileCard[] {
   const cardsByText = new Map<string, PileCard>();
   const takenKeys = new Set<string>();
   for (const deck of decks) {
@@ -21,7 +31,7 @@ export function buildPile(decks: readonly Deck[], rng: Rng): PileCard[] {
       cardsByText.set(identity, absorb(kept, card));
     }
   }
-  return shuffle([...cardsByText.values()], rng);
+  return [...cardsByText.values()];
 }
 
 export function pileStyle(pile: readonly PileCard[]): PileStyle | null {

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { deepFreeze } from '../test-support';
-import { buildPile, pileStyle } from './pile';
+import { buildPile, pileSize, pileStyle } from './pile';
 import { createRng, shuffle } from './random';
 import type { Card, Deck, PlayStyle } from './types';
 
@@ -21,6 +21,13 @@ it('merges decks, keeps every distinct card once, and is repeatable per seed', (
   expect(buildPile([a, b], createRng(7))).toEqual(pile);
   expect(new Set(pile.map((c) => c.key)).size).toBe(3);
   expect(pile.find((c) => c.text === 'lagi mancing')?.style).toBe('peragain');
+});
+it('says how many cards there are to deal', () => {
+  const blank = deck('a', 'jelasin', [{ id: '1', text: '\u202e' }, { id: '2', text: '\u2066' }]);
+  const full = deck('b', 'jelasin', [{ id: '1', text: 'Monas' }, { id: '2', text: 'monas' }, { id: '3', text: 'Jokowi' }]);
+  expect(pileSize([])).toBe(0);
+  expect(pileSize([blank])).toBe(0);
+  expect(pileSize([blank, full])).toBe(2);
 });
 it('shuffles the cards as listed, deck by deck', () => {
   const a = deck('a', 'jelasin', [{ id: '1', text: 'satu' }, { id: '2', text: 'dua' }]);
