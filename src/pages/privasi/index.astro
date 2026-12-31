@@ -1,0 +1,55 @@
+---
+import { t } from '../../i18n';
+import Base from '../../layouts/Base.astro';
+import { CLOUDFLARE_POLICY, GIF_POLICIES, WIKIMEDIA_POLICY } from '../../lib/policies';
+
+const CODE = 'https://github.com/azka-zaydan/zaydan-games';
+const POLICIES = [...GIF_POLICIES, WIKIMEDIA_POLICY, CLOUDFLARE_POLICY];
+const SECTIONS = [
+  { title: 'privasi.stays.title', texts: ['privasi.stays.made', 'privasi.stays.sensor', 'privasi.stays.delete'] },
+  {
+    title: 'privasi.leaves.title',
+    texts: ['privasi.leaves.host', 'privasi.leaves.gif', 'privasi.leaves.wiki', 'privasi.leaves.share'],
+  },
+  { title: 'privasi.none.title', texts: ['privasi.none.body'] },
+] as const;
+const HEADING = 'mb-3 font-display text-2xl leading-tight font-medium';
+---
+
+<Base title={t('privasi.title')} description={t('privasi.lead')}>
+  <main class="page-gutter mx-auto w-full max-w-[46rem] flex-1 pt-4 pb-16 roomy:pt-10">
+    <a href="/" class="link-quiet">{t('privasi.back')}</a>
+    <h1 class="mt-4 font-display text-5xl leading-none font-medium tracking-tight text-balance roomy:text-6xl">
+      {t('privasi.title')}
+    </h1>
+    <p class="mt-5 max-w-[52ch] leading-relaxed text-pretty text-muted">{t('privasi.lead')}</p>
+    {
+      SECTIONS.map(({ title, texts }) => (
+        <section class="mt-10">
+          <h2 class={HEADING}>{t(title)}</h2>
+          {texts.map((key) => (
+            <div class="border-t border-hairline py-3">
+              <p class="max-w-[60ch] leading-relaxed text-pretty">{t(key)}</p>
+            </div>
+          ))}
+        </section>
+      ))
+    }
+    <section class="mt-10">
+      <h2 class={HEADING}>{t('privasi.policies.title')}</h2>
+      <ul role="list" class="flex flex-wrap gap-x-8 border-t border-hairline pt-3 text-sm leading-relaxed">
+        {
+          POLICIES.map(({ key, href }) => (
+            <li class="py-3">
+              <a href={href} target="_blank" rel="noopener noreferrer" class="link-inline">{t(key)}</a>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+    <p class="mt-10 max-w-[52ch] leading-relaxed text-pretty text-muted">{t('privasi.code')}</p>
+    <p class="mt-1 flex text-sm leading-relaxed">
+      <a href={CODE} target="_blank" rel="noopener noreferrer" class="link-inline">{t('privasi.code.link')}</a>
+    </p>
+  </main>
+</Base>

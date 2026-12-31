@@ -68,7 +68,7 @@ test('the credits page says where the GIFs come from', async ({ page }) => {
 
 test('a page is light also where the system asks for dark', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
-  for (const path of ['/', '/jidatan/', '/kredit/', '/nope/']) {
+  for (const path of ['/', '/jidatan/', '/kredit/', '/privasi/', '/nope/']) {
     await page.goto(path);
     await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'only light');
     const scheme = await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
@@ -86,7 +86,7 @@ test('no horizontal scroll, from a small window to a wide one', async ({ page })
   // The two short ones are what a zoom of 400 % and 300 % leaves of a desktop.
   for (const [width, height] of [[320, 800], [768, 800], [1280, 800], [320, 256], [427, 267]] as const) {
     await page.setViewportSize({ width, height });
-    for (const path of ['/', '/kredit/']) {
+    for (const path of ['/', '/kredit/', '/privasi/']) {
       await page.goto(path);
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -109,7 +109,7 @@ test('manifest is served and names the app', async ({ request }) => {
 });
 
 test('every page tells iOS the name and icon to put on the Home Screen', async ({ page, request }) => {
-  for (const path of ['/', '/jidatan/', '/kredit/']) {
+  for (const path of ['/', '/jidatan/', '/kredit/', '/privasi/']) {
     await page.goto(path);
     await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute(
       'content',

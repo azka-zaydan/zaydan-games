@@ -77,6 +77,18 @@ describe('pictures', () => {
     const wanted = asked.ok ? asked.wanted.map(({ deck, card }) => `${deck}: ${card}`) : [];
     expect(entries.map(([, { deck, card }]) => `${deck}: ${card}`).sort()).toEqual(wanted.sort());
   });
+  it('credits the author that the sources file gives', () => {
+    const named = asked.ok ? asked.wanted.filter(({ author }) => author !== undefined) : [];
+    expect(named).toHaveLength(6);
+    for (const { deck, card, author } of named) {
+      const found = entries.find(([, entry]) => entry.deck === deck && entry.card === card);
+      expect(found?.[1].credit.author, card).toBe(author);
+    }
+  });
+  it('has no author with words of the catalogue in it', () => {
+    const odd = /machine-readable|\btalk\b|User:|\(=/i;
+    expect(entries.map(([, { credit }]) => credit.author).filter((author) => odd.test(author))).toEqual([]);
+  });
   it('has only licences that the search would take as well', () => {
     expect(entries.length).toBeGreaterThan(0);
     expect(entries.map(([, { credit }]) => credit.license).filter((name) => !LICENSE_OK.test(name))).toEqual([]);

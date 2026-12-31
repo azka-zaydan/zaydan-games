@@ -104,6 +104,7 @@ export interface Wanted {
   deck: string; // the slug
   card: string; // the text, as the deck has it
   source: string; // the Commons file name
+  author?: string; // the name to credit, where Commons has more than a name
 }
 
 /** What the sources file asks for, or everything that is wrong with it. */
@@ -126,13 +127,15 @@ export function wantedPhotos(
       const card = deck?.cards.find((one) => textKey(one.text) === textKey(text));
       const key = fileKey(text);
       const twin = taken.get(key);
+      const { file, author } = isObject(source) ? source : { file: source, author: undefined };
       taken.set(key, text);
       if (!deck) errors.push(`${where}: there is no such deck`);
       else if (!card) errors.push(`${where}: the deck has no such card`);
-      else if (typeof source !== 'string' || source.trim() === '') errors.push(`${where}: no file name`);
-      else if (source.startsWith('File:')) errors.push(`${where}: the file name starts with "File:"`);
+      else if (typeof file !== 'string' || file.trim() === '') errors.push(`${where}: no file name`);
+      else if (file.startsWith('File:')) errors.push(`${where}: the file name starts with "File:"`);
+      else if (author !== undefined && (typeof author !== 'string' || author.trim() === '')) errors.push(`${where}: no name of its author`);
       else if (twin !== undefined) errors.push(`${where}: its picture would have the same name as that of "${twin}"`);
-      else wanted.push({ deck: slug, card: card.text, source });
+      else wanted.push({ deck: slug, card: card.text, source: file, ...(author === undefined ? {} : { author }) });
     }
   }
   return errors.length > 0 ? { ok: false, errors } : { ok: true, wanted };

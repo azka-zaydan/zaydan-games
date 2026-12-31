@@ -281,6 +281,11 @@
     </div>
   </div>
 
+  <div class="mt-6 mb-4 flex flex-wrap gap-x-8">
+    <a href="/kredit/" class="link-quiet clear-of-bar" onclick={onceArrived}>{t('setup.credits')}</a>
+    <a href="/privasi/" class="link-quiet clear-of-bar" onclick={onceArrived}>{t('setup.privacy')}</a>
+  </div>
+
   <div class="action-bar">
     <div class="action-row">
       <p role="status" class="font-mono text-sm text-pretty">{status}</p>

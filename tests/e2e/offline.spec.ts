@@ -87,6 +87,16 @@ test('offline: the credits page opens', async ({ page, context }) => {
   expect(failures.filter((f) => !f.includes('-latin-ext-'))).toEqual([]);
 });
 
+test('offline: the privacy page opens', async ({ page, context }) => {
+  await waitForControl(page);
+  await goOffline(page, context);
+  const failures = watchFailures(page);
+  await page.goto('/privasi/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('privasi');
+  await expectStyled(page);
+  expect(failures).toEqual([]);
+});
+
 test('offline: a query string does not break the hub', async ({ page, context }) => {
   await waitForControl(page);
   await goOffline(page, context);
@@ -284,6 +294,7 @@ test('every precached URL is served directly with status 200', async ({ request,
   const urls: string[] = JSON.parse(list!);
   expect(urls).toContain('/');
   expect(urls).toContain('/kredit/');
+  expect(urls).toContain('/privasi/');
   // Too much to fetch up front: each is kept once it was shown.
   expect(urls.filter((url) => url.startsWith('/preset-img/'))).toEqual([]);
   for (const url of urls) {

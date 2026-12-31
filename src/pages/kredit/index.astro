@@ -2,14 +2,8 @@
 import { creditParts, creditPieces } from '../../core/media/credit';
 import { t } from '../../i18n';
 import Base from '../../layouts/Base.astro';
+import { GIF_POLICIES, WIKIMEDIA_POLICY } from '../../lib/policies';
 import { PRESET_CREDITS } from '../../presets';
-
-// The padding makes a link large enough to tap without moving the text.
-const LINK = '-mx-2 px-2 py-3.5 text-cobalt underline decoration-1 underline-offset-4 hover:text-ink';
-const PRIVACY = [
-  { key: 'kredit.gif.klipy', href: 'https://klipy.com/support/privacy-policy' },
-  { key: 'kredit.gif.giphy', href: 'https://support.giphy.com/hc/en-us/articles/360032872931-GIPHY-Privacy-Policy' },
-] as const;
 ---
 
 <Base title={t('kredit.title')}>
@@ -35,7 +29,7 @@ const PRIVACY = [
                     piece.kind === 'text' ? (
                       piece.text
                     ) : (
-                      <a href={piece.href} target="_blank" rel="noopener noreferrer" class={LINK}>{piece.text}</a>
+                      <a href={piece.href} target="_blank" rel="noopener noreferrer" class="link-inline">{piece.text}</a>
                     ),
                   )}
                 </p>
@@ -47,7 +41,11 @@ const PRIVACY = [
     }
     <p class="mt-10 max-w-[52ch] leading-relaxed text-pretty text-muted">{t('kredit.gif')}</p>
     <p class="mt-1 flex flex-wrap gap-x-8 text-sm leading-relaxed">
-      {PRIVACY.map(({ key, href }) => <a href={href} target="_blank" rel="noopener noreferrer" class={LINK}>{t(key)}</a>)}
+      {GIF_POLICIES.map(({ key, href }) => <a href={href} target="_blank" rel="noopener noreferrer" class="link-inline">{t(key)}</a>)}
+    </p>
+    <p class="mt-10 max-w-[52ch] leading-relaxed text-pretty text-muted">{t('kredit.wiki')}</p>
+    <p class="mt-1 flex text-sm leading-relaxed">
+      <a href={WIKIMEDIA_POLICY.href} target="_blank" rel="noopener noreferrer" class="link-inline">{t(WIKIMEDIA_POLICY.key)}</a>
     </p>
   </main>
 </Base>

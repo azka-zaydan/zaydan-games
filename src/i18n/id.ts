@@ -10,6 +10,7 @@ export const id = {
   'hub.continue': 'lanjut main: {game}',
   'hub.back': 'balik ke zaydan.tech',
   'hub.credits': 'kredit foto',
+  'hub.privacy': 'privasi',
 
   'kredit.title': 'kredit foto',
   'kredit.intro': 'foto di deck bawaan diambil dari Wikimedia Commons. ukurannya dikecilin dan formatnya diubah ke WebP. foto yang lu tambahin sendiri gak ada di sini.',
@@ -18,7 +19,37 @@ export const id = {
     'GIF di kartu dateng dari KLIPY dan GIPHY. tiap nyari GIF, dan tiap kartu ber-GIF dimainin, HP lu ngehubungin mereka langsung. game ini gak ada hubungan resmi sama KLIPY atau GIPHY.',
   'kredit.gif.klipy': 'kebijakan privasi KLIPY',
   'kredit.gif.giphy': 'kebijakan privasi GIPHY',
+  'kredit.wiki':
+    'foto yang lu cari sendiri diambil dari Wikipedia dan Wikimedia Commons. kreditnya nempel di kartunya.',
   'kredit.back': 'balik ke games',
+
+  'privasi.title': 'privasi',
+  'privasi.lead': 'game ini gak punya akun, gak punya server buat nyimpen data lu, dan gak masang pelacak.',
+  'privasi.stays.title': 'yang tetep di perangkat lu',
+  'privasi.stays.made':
+    'deck yang lu bikin, isi kartunya, foto yang lu pilih dari galeri, nama pemain, sama setelan. semuanya disimpen di browser ini aja.',
+  'privasi.stays.sensor':
+    'sensor gerak dibaca cuma buat tau posisi HP: di jidat, nunduk, atau dongak. hasilnya gak disimpen dan gak dikirim.',
+  'privasi.stays.delete':
+    'ngapusnya: hapus deck dari layar ubah deck, atau hapus data situs ini dari setelan browser. yang udah diapus gak bisa dibalikin.',
+  'privasi.leaves.title': 'yang keluar dari perangkat lu',
+  'privasi.leaves.host':
+    'buka situs ini: kayak situs mana pun, Cloudflare (tempat situs ini numpang) nerima alamat IP lu tiap halaman dimuat.',
+  'privasi.leaves.gif':
+    'cari GIF: kata yang lu ketik sama alamat IP lu dikirim ke KLIPY atau GIPHY. dua-duanya nyatet permintaan itu menurut kebijakan mereka sendiri.',
+  'privasi.leaves.wiki':
+    'cari foto: kata yang lu cari dikirim ke Wikipedia. kotaknya udah keisi teks kartu, jadi ganti dulu kalo lu gak mau teks itu kekirim. foto yang lu pilih diunduh dari Wikimedia Commons sekali, terus disimpen di perangkat.',
+  'privasi.leaves.share':
+    'bagiin deck: link-nya berisi deck itu sendiri (nama, teks kartu, GIF, nama file foto Wikipedia) dan gak diunggah ke mana-mana. siapa pun yang megang link atau filenya bisa baca isinya, dan link gak ada masa berlakunya. foto galeri cuma ikut kalo lu bagiin lewat file.',
+  'privasi.none.title': 'yang gak ada',
+  'privasi.none.body':
+    'situs ini sendiri gak punya akun, iklan, cookie, analitik, atau pelacak. KLIPY, GIPHY, sama Wikimedia bisa masang cookie mereka sendiri pas GIF atau foto diambil dari mereka.',
+  'privasi.policies.title': 'kebijakan pihak lain',
+  'privasi.policy.wikimedia': 'kebijakan privasi Wikimedia',
+  'privasi.policy.cloudflare': 'kebijakan privasi Cloudflare',
+  'privasi.code': 'kodenya kebuka, jadi semua ini bisa lu cek sendiri.',
+  'privasi.code.link': 'liat kodenya di GitHub',
+  'privasi.back': 'balik ke games',
 
   'game.jidatan.title': 'Jidatan',
   'game.jidatan.blurb': 'taro HP di jidat, temen-temen kasih clue, lu nebak.',
@@ -47,6 +78,8 @@ export const id = {
   'setup.none.named': 'belom ada deck. kartunya bisa dari pemain.',
   'setup.start': 'mulai',
   'setup.next': 'lanjut',
+  'setup.credits': 'kredit foto',
+  'setup.privacy': 'privasi',
   'setup.how.1': 'taro HP di jidat, layar ngadep ke temen.',
   'setup.how.2': 'temen kasih clue atau peragain, lu nebak.',
   'setup.how.3': 'nunduk buat benar, dongak buat lewat. bisa juga pake tombol.',

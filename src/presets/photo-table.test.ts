@@ -153,6 +153,12 @@ describe('wantedPhotos', () => {
       ],
     });
   });
+  it('takes the name to credit from an entry that gives one', () => {
+    expect(wantedPhotos({ jajan: { rendang: { file: 'R.jpg', author: 'Budi' } } }, decks)).toEqual({
+      ok: true,
+      wanted: [{ deck: 'jajan', card: 'rendang', source: 'R.jpg', author: 'Budi' }],
+    });
+  });
   it('accepts a file that asks for nothing', () => {
     expect(wantedPhotos({}, decks)).toEqual({ ok: true, wanted: [] });
   });
@@ -162,6 +168,8 @@ describe('wantedPhotos', () => {
     ['an empty file name', { jajan: { rendang: ' ' } }, /jajan.*rendang/],
     ['a file name with File:', { jajan: { rendang: 'File:R.jpg' } }, /jajan.*rendang/],
     ['a file name that is no text', { jajan: { rendang: 7 } }, /jajan.*rendang/],
+    ['an entry without a file name', { jajan: { rendang: { author: 'Budi' } } }, /jajan.*rendang/],
+    ['an empty author', { jajan: { rendang: { file: 'R.jpg', author: ' ' } } }, /jajan.*rendang/],
     ['a deck that is no list of cards', { jajan: 'R.jpg' }, /jajan/],
     ['something else than an object', [], /./],
   ])('refuses %s', (_, sources, line) => {

@@ -129,7 +129,9 @@ async function lookUp(wanted: readonly Wanted[]): Promise<Found[]> {
       const [candidate] = parseInfo(reply, [hitFor(one)], plainText);
       const problem = problemWith(candidate);
       if (candidate && problem === null) {
-        found.push({ ...one, file: fileFor(one.deck, one.card, candidate.sha1), candidate });
+        const credit = { ...candidate.credit, author: one.author ?? candidate.credit.author };
+        const file = fileFor(one.deck, one.card, candidate.sha1);
+        found.push({ ...one, file, candidate: { ...candidate, credit } });
       } else {
         errors.push(`${one.deck}, "${one.card}", ${one.source}: ${problem}`);
       }
