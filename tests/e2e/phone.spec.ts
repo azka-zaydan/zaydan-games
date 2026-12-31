@@ -1,5 +1,6 @@
 import { type Locator, type Page, expect } from '@playwright/test';
 import sharp from 'sharp';
+import { PRESETS } from '../../src/presets';
 import {
   CREDITED,
   FRAMES,
@@ -105,8 +106,16 @@ const overflowOfParent = (target: Locator) =>
 
 const fontSize = (target: Locator) => target.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
 
-// A picture is hidden until it has loaded. The text then makes room for it and is fitted again a frame later.
+// Of the deck that is played here.
+const PICTURED = new Set(
+  PRESETS.find(({ name }) => name === 'Jajan Mulu')?.cards.flatMap(({ text, media }) => (media ? [text] : [])),
+);
+
+// A picture comes a moment after its card, and is hidden until it has loaded. The text then makes room for it and is
+// fitted again a frame later.
 async function expectCardFits(page: Page) {
+  const pictures = PICTURED.has(await card(page).innerText()) ? 1 : 0;
+  await expect(stage(page).locator('img:visible')).toHaveCount(pictures);
   await expect(stage(page).locator('img.hidden')).toHaveCount(0);
   await expect.poll(() => overflowOfParent(card(page))).toBe(0);
 }
