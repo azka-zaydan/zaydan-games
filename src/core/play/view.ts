@@ -2,14 +2,7 @@ import type { CardMedia, GifProvider } from '../deck/types';
 import { GIF_PROVIDERS, type Clip } from '../media/gif';
 import { isStored } from '../media/refs';
 import { nextTurn } from '../session/deal';
-import {
-  HITUNG_MS,
-  JEDA_UPRIGHT_MS,
-  newCardMs,
-  turnBudgetMs,
-  unguessed,
-  type SessionState,
-} from '../session/machine';
+import { HITUNG_MS, JEDA_UPRIGHT_MS, newCardMs, turnBudgetMs, type SessionState } from '../session/machine';
 import type { TiltMeans } from '../settings';
 
 export type SensorAccess = 'granted' | 'denied' | 'unsupported';
@@ -43,10 +36,9 @@ export function coverStuck({ phase }: SessionState, now: number): boolean {
   return phase.uprightSince !== null && now - phase.uprightSince >= JEDA_UPRIGHT_MS;
 }
 
-// Cards that never got a result.
+// Cards that never came up. The card in play has left the pile, so it is not one of them.
 export function unseenCount(session: SessionState): number {
-  const missed = session.results.filter((result) => result.outcome !== 'benar').length;
-  return unguessed(session).length - missed;
+  return session.pile.length;
 }
 
 /**

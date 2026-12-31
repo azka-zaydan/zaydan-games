@@ -4,6 +4,7 @@ import {
   FRAMES,
   KILAS,
   SETTLE,
+  boxOf,
   button,
   card,
   cardTime,
@@ -37,7 +38,7 @@ test('a session with the buttons', async ({ page }) => {
   await expect(page.getByText(/^1 deck/)).toBeVisible();
   await button(page, 'mulai').click();
 
-  await expect(page.getByText('taro di jidat')).toBeVisible();
+  await expect(page.getByText('belakangin layarnya')).toBeVisible();
   await tapReady(page);
   await expect(page.getByText('3', { exact: true })).toBeVisible();
   const a = await passCountdown(page);
@@ -70,7 +71,7 @@ test('a session with the buttons', async ({ page }) => {
   await expect(page.getByText(/kartu belom keluar$/)).toBeVisible();
 
   await goOn(page, 'yang belom ketebak aja');
-  await expect(page.getByText('taro di jidat')).toBeVisible();
+  await expect(page.getByText('belakangin layarnya')).toBeVisible();
   await goOn(page, 'udahan');
   await goOn(page, 'balik');
   await expect(page.getByRole('checkbox', { name: /Jajan Mulu/ })).toBeChecked();
@@ -220,7 +221,9 @@ test.describe('on a phone held upright', () => {
 test('permission denied', async ({ page }) => {
   await denySensors(page);
   await startSession(page);
-  await expect(page.getByText(/^izin sensor ditolak/)).toBeVisible();
+  // A laptop is told about its keys, not about a sensor that nobody misses there.
+  await expect(page.getByText('↓ atau spasi: benar · ↑: lewat · esc: udahan', { exact: true })).toBeVisible();
+  await expect(page.getByText(/sensor/)).toHaveCount(0);
   await stage(page).click();
   await passCountdown(page);
   await button(page, 'benar').click();
@@ -238,7 +241,7 @@ test('the page is hidden in the middle of a card', async ({ page }) => {
   await stage(page).click();
   const a = await passCountdown(page);
   await setVisibility('hidden');
-  await expect(page.getByText('taro di jidat')).toBeVisible();
+  await expect(page.getByText('belakangin layarnya')).toBeVisible();
   await expect(page.getByText(a, { exact: true })).toHaveCount(0);
   await setVisibility('visible');
   await tapReady(page);
@@ -272,7 +275,7 @@ test('a turn whose time ran out goes to someone else', async ({ page }) => {
   await page.clock.runFor(30_000 + KILAS);
   await expectPhase(page, 'siap');
   await expect(handover).toBeVisible();
-  await expect(heading(page, 'taro di jidat')).toBeVisible();
+  await expect(heading(page, 'belakangin layarnya')).toBeVisible();
 
   await tapReady(page);
   await passCountdown(page);
@@ -283,7 +286,7 @@ test('without a time per turn nobody is told to hand over', async ({ page }) => 
   await startSessionWithAnswers(page);
   for (let round = 0; round < 3; round++) {
     await expectPhase(page, 'siap');
-    await expect(page.getByText('taro di jidat')).toBeVisible();
+    await expect(page.getByText('belakangin layarnya')).toBeVisible();
     await expect(page.getByText('ganti orang', { exact: true })).toHaveCount(0);
     await tapReady(page);
     await passCountdown(page);
@@ -362,6 +365,8 @@ test('a held key presses the focused tap layer once', async ({ page }) => {
   await expectPhase(page, 'jawaban');
   // Backwards, since the browser goes on from where the button was that is gone now.
   await page.keyboard.press('Shift+Tab');
+  await expect(button(page, 'udahan')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
   await expect(page.getByRole('button', { name: /^klik layar/ })).toBeFocused();
 
   await page.keyboard.down('Enter');
@@ -382,6 +387,70 @@ test('a held key presses the focused tap layer once', async ({ page }) => {
   await expectPhase(page, 'hitung');
 });
 
+test('the bar of the browser has the colour of the stage while that is up', async ({ page }) => {
+  const [PAPER, INK, LIME] = ['rgb(244, 244, 240)', 'rgb(21, 22, 26)', 'rgb(232, 255, 89)'];
+  const expectBar = (colour: string) =>
+    expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', colour);
+  await openSetup(page);
+  await expectBar('#f4f4f0');
+  for (const leave of ['udahan', 'Escape']) {
+    if (leave === 'udahan') await pickAndStart(page);
+    else await goOn(page, 'main lagi');
+    await tapReady(page);
+    await passCountdown(page);
+    await expectBar(PAPER);
+    await button(page, 'benar').click();
+    await expectBar(LIME);
+    await page.clock.runFor(KILAS);
+    await expectPhase(page, 'jeda');
+    await expectBar(INK);
+    if (leave === 'udahan') await button(page, 'udahan').click();
+    else await page.keyboard.press('Escape');
+    await expectTotals(page, 1, 0, 0);
+    await expectBar('#f4f4f0');
+  }
+});
+
+test('the play screen is the main part of the page', async ({ page }) => {
+  await startSession(page);
+  await expect(page.getByRole('main')).toHaveCount(1);
+  await expect(page.getByRole('main')).toHaveAttribute('data-phase', 'siap');
+});
+
+test('udahan keeps its corner on the answer', async ({ page }) => {
+  await startSessionWithAnswers(page);
+  await tapReady(page);
+  await passCountdown(page);
+  const corner = await boxOf(button(page, 'udahan'));
+  await button(page, 'benar').click();
+  await page.clock.runFor(KILAS);
+  await expectPhase(page, 'jawaban');
+  await expect(button(page, 'udahan')).toHaveCount(1);
+  expect(await boxOf(button(page, 'udahan'))).toEqual(corner);
+});
+
+for (const [width, height, padding] of [[844, 390, '12px 16px'], [1440, 900, '18px 27px']] as const) {
+  test(`the edge of the stage grows with the screen, ${width} by ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await startSession(page);
+    await expect(stage(page)).toHaveCSS('padding', padding);
+  });
+}
+
+test('the card keeps half of the stage at double text size', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await startSession(page);
+  await page.evaluate(() => void (document.documentElement.style.fontSize = '200%'));
+  await tapReady(page);
+  await passCountdown(page);
+  expect((await boxOf(card(page).locator('..'))).height).toBeGreaterThanOrEqual(390 / 2);
+  for (const name of ['udahan', 'lewat', 'benar']) {
+    const { y, height } = await boxOf(button(page, name));
+    expect(height, name).toBeGreaterThanOrEqual(44);
+    expect(y + height, name).toBeLessThanOrEqual(390);
+  }
+});
+
 test('mulai stays off without a deck', async ({ page }) => {
   await openSetup(page);
   await expect(button(page, 'mulai')).toBeDisabled();
@@ -395,7 +464,7 @@ test('no sensor here', async ({ page }) => {
   await expect(page.getByText('sensor gak kebaca, pake tombol aja')).toHaveCount(0);
   await page.clock.runFor(1600);
   await expect(page.getByText('↓ atau spasi: benar · ↑: lewat · esc: udahan')).toBeVisible();
-  await expect(page.getByText('atau klik layar, atau pencet enter')).toBeVisible();
+  await expect(page.getByText('klik layar atau pencet enter buat mulai', { exact: true })).toBeVisible();
   // Nobody misses a sensor on a laptop.
   await expect(page.getByText('sensor gak kebaca, pake tombol aja')).toHaveCount(0);
 });

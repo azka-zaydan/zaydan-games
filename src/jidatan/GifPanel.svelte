@@ -156,7 +156,7 @@
 {#if provider === 'giphy'}
   <GiphyMark on="light" class="my-3 w-40" />
 {:else}
-  <p class="my-3 font-mono text-sm text-muted">{t('gif.klipy.mark')}</p>
+  <p lang="en" class="my-3 font-mono text-sm text-muted">{t('gif.klipy.mark')}</p>
 {/if}
 {#if results !== null && results.clips.length > 0}
   <ul role="list" class="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">

@@ -149,8 +149,8 @@ test.describe('on a phone', () => {
   test.use({ hasTouch: true, isMobile: true });
 
   test('the how-to follows the tilt settings', async ({ page }) => {
-    const nunduk = page.getByText('nunduk kalo bener, dongak kalo nyerah. bisa juga pake tombol.');
-    const dongak = page.getByText('dongak kalo bener, nunduk kalo nyerah. bisa juga pake tombol.');
+    const nunduk = page.getByText('nunduk buat benar, dongak buat lewat. bisa juga pake tombol.');
+    const dongak = page.getByText('dongak buat benar, nunduk buat lewat. bisa juga pake tombol.');
     await page.goto('/jidatan/');
     await expect(nunduk).toBeVisible();
     await expect(dongak).toHaveCount(0);

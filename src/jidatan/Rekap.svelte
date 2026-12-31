@@ -70,26 +70,27 @@
   </span>
 {/snippet}
 
-<main class="page-gutter game-column flex flex-1 flex-col pt-6 roomy:pt-16">
+<main class="page-gutter game-column flex flex-1 flex-col pt-6 roomy:pt-16 squat:pt-4">
   <h1
     bind:this={title}
     tabindex="-1"
-    class="font-display text-5xl leading-none font-medium tracking-tight roomy:text-6xl"
+    class="font-display text-5xl leading-none font-medium tracking-tight roomy:text-6xl squat:text-3xl"
   >
     {t('rekap.title')}
   </h1>
 
-  <dl class="mt-6 grid grid-cols-3 gap-4 roomy:mt-8">
+  <!-- On a phone held sideways each number is on one line with its word, so that the first card fits under them. -->
+  <dl class="mt-6 grid grid-cols-3 gap-4 roomy:mt-8 squat:mt-3">
     {#each totals as { outcome, count } (outcome)}
-      <div data-total={outcome} class="flex flex-col-reverse justify-end gap-2 border-t border-ink pt-3">
+      <div data-total={outcome} class="flex flex-col-reverse justify-end gap-2 border-t border-ink pt-3 squat:flex-row-reverse squat:items-baseline squat:pt-2">
         <dt class="font-mono text-sm text-muted">{t(`rekap.${outcome}`)}</dt>
-        <dd class="font-display text-6xl leading-none font-medium tracking-tight lining-nums roomy:text-8xl">{count}</dd>
+        <dd class="font-display text-6xl leading-none font-medium tracking-tight lining-nums roomy:text-8xl squat:text-3xl">{count}</dd>
       </div>
     {/each}
   </dl>
 
   {#if players.length > 0}
-    <section class="mt-10">
+    <section class="mt-10 squat:mt-4">
       <h2 id="scores" class="mb-2 font-mono text-sm text-muted">{t('rekap.scores')}</h2>
       <ol role="list" aria-labelledby="scores">
         {#each scores as { player, tally: score } (player)}
@@ -114,22 +115,28 @@
     </section>
   {/if}
 
-  <div class="mt-10 mb-8">
+  <div class="mt-10 mb-8 squat:mt-4">
     {#if session.results.length === 0}
       <p class="text-lg text-muted">{t('rekap.none')}</p>
     {:else}
       <ol role="list">
         {#each session.results as { card, outcome, player }, index (index)}
-          <li class="flex items-baseline justify-between gap-6 border-t border-hairline py-3">
-            <span class="min-w-0 font-display text-xl leading-snug font-medium wrap-anywhere">{card.text}</span>
-            {#if player === null}
-              {@render outcomeWord(outcome)}
-            {:else}
-              <span class="flex max-w-2/5 shrink-0 flex-col items-end gap-x-4 sm:max-w-1/2 sm:flex-row sm:items-baseline">
-                <span class="text-right font-mono text-sm wrap-anywhere text-muted">{player}</span>
-                {@render outcomeWord(outcome)}
+          <!-- A name is under the card on a phone, and between the card and its outcome where there is room for it. -->
+          <li
+            class={[
+              'grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-6 border-t border-hairline py-3',
+              player !== null && 'sm:grid-cols-[minmax(0,1fr)_auto_auto]',
+            ]}
+          >
+            <span class="col-start-1 row-start-1 font-display text-xl leading-snug font-medium wrap-anywhere">{card.text}</span>
+            {#if player !== null}
+              <span
+                class="col-start-1 row-start-2 font-mono text-sm wrap-anywhere text-muted sm:col-start-2 sm:row-start-1 sm:-mr-2"
+              >
+                {player}
               </span>
             {/if}
+            {@render outcomeWord(outcome)}
           </li>
         {/each}
       </ol>
@@ -186,10 +193,10 @@
       <button
         type="button"
         class={[
-          'btn-main px-4 text-sm',
+          'btn-main sm:order-last sm:ml-auto',
           // Alone on its row on a phone, unless there are new cards to write: then two rows hold all four buttons.
-          // That is also why the outlined ones are narrower there.
-          offersNewCards ? 'max-sm:grow' : 'max-sm:basis-full',
+          // That is also why all but "balik" are narrower there.
+          offersNewCards ? 'max-sm:grow max-sm:px-4 max-sm:text-sm' : 'max-sm:basis-full',
         ]}
         onclick={() => onagain('all')}
       >
@@ -201,7 +208,7 @@
       {#if hasUnguessed}
         <button type="button" class="btn-line max-sm:px-3" onclick={() => onagain('unguessed')}>{t('rekap.unguessed')}</button>
       {/if}
-      <button type="button" class="btn-quiet" onclick={onback}>{t('rekap.back')}</button>
+      <button type="button" class="btn-quiet sm:order-first sm:ml-0" onclick={onback}>{t('rekap.back')}</button>
     </div>
   </div>
 </main>

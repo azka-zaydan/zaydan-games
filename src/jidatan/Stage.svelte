@@ -3,7 +3,7 @@
   import { pileStyle } from '../core/deck/pile';
   import type { PlayState } from '../core/play/controller';
   import { keyAction, type PlayAction } from '../core/play/keys';
-  import { isFlipped, stageRotation, toggleFlip, type Flip } from '../core/play/stage';
+  import { isFlipped, stageLayout, stageRotation, toggleFlip, type Flip } from '../core/play/stage';
   import {
     answerHint,
     answerLine,
@@ -39,11 +39,11 @@
 
   let { play, visual, video, clipPlayer, access, now, startedAt, flip = $bindable(), onact }: Props = $props();
 
-  const finePointer = hasFinePointer();
   const coarsePointer = hasCoarsePointer();
-  const mouseOnly = finePointer && !coarsePointer;
+  const mouseOnly = hasFinePointer() && !coarsePointer;
   const deniedNote = isIOS() ? 'play.note.denied.ios' : 'play.note.denied';
 
+  let stage: HTMLElement;
   let portrait = $state(false);
 
   const session = $derived(play.session);
@@ -56,6 +56,7 @@
       flipped: isFlipped(flip, play.tilt.side),
     }),
   );
+  const stacked = $derived(stageLayout({ portrait, rotation }) === 'stacked');
   const tone = $derived.by(() => {
     if (phase.name === 'jeda') return 'ink';
     if (phase.name !== 'kilas') return 'paper';
@@ -64,11 +65,8 @@
 
   const sinceStartMs = $derived(now - startedAt);
   const sensorLive = $derived(session.sense.sensor);
-  const note = $derived.by(() => {
-    const found = sensorNote(access, sensorLive, sinceStartMs);
-    // Nobody expects a laptop to have the sensor.
-    return found === 'silent' && mouseOnly ? null : found;
-  });
+  // Nobody expects a laptop to have the sensor, so there the keys are named instead.
+  const note = $derived(mouseOnly ? null : sensorNote(access, sensorLive, sinceStartMs));
   const hint = $derived(
     answerHint({
       access,
@@ -76,7 +74,7 @@
       sinceStartMs,
       tiltOff: play.thresholds === null,
       tiltMeans: play.tiltMeans,
-      finePointer,
+      finePointer: mouseOnly,
     }),
   );
   const isFirstCard = $derived(session.results.length === 0 && session.current === null);
@@ -123,6 +121,8 @@
     if (player !== null) return t('play.siap.turn', { name: player });
     return session.handover ? t('play.siap.handover') : null;
   });
+  // Nobody holds a laptop to the forehead: whoever guesses turns away from it.
+  const facesAway = $derived(mouseOnly && !sensorLive);
   // The line about the turn and the long note about denied sensors leave little room between the others.
   const siapGap = $derived(turnText !== null && note === 'denied' ? 'mt-[2cqh]' : 'mt-[4cqh]');
   const coverLine = $derived.by(() => {
@@ -185,6 +185,18 @@
     return () => root.classList.remove('in-play');
   });
 
+  // The browser draws its own bar right next to the stage.
+  $effect(() => {
+    void tone;
+    const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (bar === null) return;
+    const before = bar.content;
+    bar.content = getComputedStyle(stage).backgroundColor;
+    return () => {
+      bar.content = before;
+    };
+  });
+
   // The video is unlocked first: browsers only allow it inside the tap or key press itself.
   function act(action: PlayAction, source: 'button' | 'key'): void {
     clipPlayer.unlock();
@@ -224,11 +236,16 @@
   const MEDIUM = 'text-[clamp(1rem,min(7cqh,4.5cqw),2rem)]';
   const TITLE = 'font-display text-[min(32cqh,14cqw)] leading-none font-semibold';
   const TITLE_UNDER_TURN = 'font-display text-[min(12cqh,10cqw)] leading-none font-semibold';
+  // The title of a laptop is longer, and stays on one line.
+  const TITLE_AWAY = 'font-display text-[min(32cqh,9cqw)] leading-none font-semibold';
+  const TITLE_AWAY_UNDER_TURN = 'font-display text-[min(12cqh,9cqw)] leading-none font-semibold';
   // Descenders reach below a line this tight; the padding keeps them inside the measured box.
   const FITTED = 'w-full pb-[0.1em] text-center font-display leading-[1.05] font-semibold text-balance';
   // The line under a GIF, which has `--source` for its height: with the same text size, the room for it is as high.
-  const SOURCE = `col-start-1 row-start-1 self-end font-mono leading-[1.5] text-muted ${SMALL}`;
-  const PILL = `min-h-13 cursor-pointer rounded-full border px-[max(1.25rem,3cqw)] py-[1.5cqh] font-mono whitespace-nowrap ${MEDIUM}`;
+  const SOURCE = 'shrink-0 font-mono leading-[1.5] text-muted';
+  // Large text makes the words of the buttons larger. The room around them has to stay with the card.
+  const CORNER = 'min-h-[max(44px,min(2.75rem,12cqh))]';
+  const PILL = `min-h-[max(44px,min(3.25rem,20cqh))] cursor-pointer rounded-full border px-[max(1.25rem,3cqw)] py-[1.5cqh] font-mono whitespace-nowrap ${MEDIUM}`;
 </script>
 
 <svelte:window {onkeydown} />
@@ -237,7 +254,8 @@
   <button
     type="button"
     class={[
-      'relative min-h-11 cursor-pointer rounded-full border px-5 font-mono',
+      'relative cursor-pointer rounded-full border px-5 font-mono',
+      CORNER,
       tone === 'ink' ? 'border-current' : 'border-muted',
       SMALL,
     ]}
@@ -259,7 +277,15 @@
   ></button>
 {/snippet}
 
-<div class="stage" data-phase={phase.name} data-rotation={rotation} data-tone={tone} style:--source={fromGiphy ? '2.25em' : '1.5em'}>
+<main
+  bind:this={stage}
+  class="stage"
+  data-phase={phase.name}
+  data-rotation={rotation}
+  data-tone={tone}
+  style:--source={fromGiphy ? '2.25em' : '1.5em'}
+  style:--ratio={gif === null ? 1 : gif.clip.width / gif.clip.height}
+>
   {#if phase.name === 'siap' || phase.name === 'jeda' || phase.name === 'jawaban'}
     {@render tapAnywhere()}
   {/if}
@@ -267,8 +293,8 @@
     <div data-timer class="absolute top-0 left-0 h-1.5 bg-cobalt" style:width="{timeLeft * 100}%"></div>
   {/if}
 
-  <div class="pointer-events-none relative grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] gap-y-2">
-    <div class="col-start-1 row-start-1 flex min-h-11 items-center justify-between gap-4 *:[button]:pointer-events-auto">
+  <div class="pointer-events-none relative grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] gap-y-[8px]">
+    <div class={['col-start-1 row-start-1 flex items-center justify-between gap-4 *:[button]:pointer-events-auto', CORNER]}>
       <p class={['font-mono', SMALL]}>
         {#if phase.name === 'siap' && rule !== null}
           {t(`play.rule.${rule}`)}
@@ -278,18 +304,20 @@
           {t(`play.jawaban.${lastOutcome}`)}
         {/if}
       </p>
-      {#if phase.name !== 'kilas' && phase.name !== 'jawaban'}
+      {#if phase.name !== 'kilas' && (phase.name !== 'jawaban' || hasMore)}
         {@render udahan()}
       {/if}
     </div>
 
-    <!-- The video lies over the left column of the card's row, and outside the live region. While it is not shown it is
-      still displayed, since it might not be allowed to play otherwise. -->
+    <!-- The video lies over the room for a picture in the card's row, and outside the live region. While it is not shown
+      it is still displayed, since it might not be allowed to play otherwise. It is as large as its shape allows. -->
     <div
       {@attach borrowVideo}
       class={[
         'pointer-events-none absolute top-0 left-0 col-start-1 col-end-2 row-start-2 row-end-3',
-        'h-[calc(100%-var(--source))] w-[calc(50%-1.5cqw)] *:size-full *:object-contain',
+        'grid place-items-center [container-type:size]',
+        '*:aspect-(--ratio) *:w-[min(100cqw,100cqh*var(--ratio))] *:object-contain',
+        stacked ? 'h-[calc(50%-1cqh-var(--source))] w-full' : 'h-[calc(100%-var(--source))] w-[calc(50%-1.5cqw)]',
         SMALL,
         !clipRuns && 'opacity-0',
       ]}
@@ -311,7 +339,11 @@
             <p {@attach fitText(turnText)} class={FITTED}>{turnText}</p>
           </div>
         {/if}
-        <h1 class={turnText === null ? TITLE : TITLE_UNDER_TURN}>{t('play.siap.title')}</h1>
+        {#if facesAway}
+          <h1 class={turnText === null ? TITLE_AWAY : TITLE_AWAY_UNDER_TURN}>{t('play.siap.title.screen')}</h1>
+        {:else}
+          <h1 class={turnText === null ? TITLE : TITLE_UNDER_TURN}>{t('play.siap.title')}</h1>
+        {/if}
         <!-- A note says how to answer as well, and a short stage has no room for both. -->
         {#if note !== null}
           <p class={[siapGap, 'max-w-[64ch] text-balance text-muted', SMALL]}>
@@ -339,47 +371,58 @@
           changes size with that, which makes it fit again. -->
         <div
           class={[
-            'grid min-h-0 w-full flex-1 grid-rows-[minmax(0,1fr)]',
-            beside ? 'grid-cols-2 gap-x-[3cqw]' : 'grid-cols-[minmax(0,1fr)]',
+            'grid min-h-0 w-full flex-1',
+            beside && stacked ? 'grid-rows-2 gap-y-[2cqh]' : 'grid-rows-[minmax(0,1fr)]',
+            beside && !stacked ? 'grid-cols-2 gap-x-[3cqw]' : 'grid-cols-[minmax(0,1fr)]',
           ]}
         >
-          {#if shownPicture !== null}
-            <!-- One that is hidden loads all the same, as long as it is not lazy. -->
-            <img
-              {@attach forgetLoaded}
-              src={shownPicture}
-              alt=""
-              decoding="async"
-              draggable="false"
-              class={[
-                'col-start-1 row-start-1 size-full min-h-0 min-w-0 object-contain',
-                gif !== null && ['pb-(--source)', SMALL],
-                !pictureLoaded && 'hidden',
-              ]}
-              onload={onImage}
-              onerror={onImage}
-            />
-          {/if}
-          {#if gif !== null && beside}
-            <!-- Not read out after every card: the recap names the provider. -->
-            {#if fromGiphy}
-              <!-- Where the name has no room beside the mark it goes under it, and both reach up into the room of the
-                clip: a column that narrow is far higher than the clip in it. -->
-              <div
-                aria-hidden="true"
-                class={['flex min-h-(--source) min-w-0 flex-wrap items-center gap-x-[1em] gap-y-[0.5em] pt-[0.5em] text-left', SOURCE]}
-              >
-                <GiphyMark on={tone === 'paper' || tone === 'lime' ? 'light' : 'dark'} class="w-[max(8em,100px)]" />
-                {#if gif.clip.by !== ''}
-                  <p class="min-w-0 grow basis-[10ch] truncate"><PosterName by={gif.clip.by} /></p>
-                {/if}
-              </div>
-            {:else}
-              <p aria-hidden="true" class={['h-(--source)', SOURCE]}>{t(`gif.provider.${gif.clip.provider}`)}</p>
+          <!-- The room for a picture, empty on a card without one. -->
+          <div class={['picture relative col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col items-center', SMALL]}>
+            {#if shownPicture !== null}
+              <!-- One that is hidden loads all the same, as long as it is not lazy. -->
+              <img
+                {@attach forgetLoaded}
+                src={shownPicture}
+                alt=""
+                decoding="async"
+                draggable="false"
+                class={[
+                  'object-contain',
+                  gif === null
+                    ? 'size-full min-h-0 min-w-0'
+                    : 'absolute inset-x-0 top-(--clip-top) mx-auto aspect-(--ratio) w-(--clip-width)',
+                  !pictureLoaded && 'hidden',
+                ]}
+                onload={onImage}
+                onerror={onImage}
+              />
             {/if}
-          {/if}
+            {#if gif !== null && beside}
+              <!-- Reaches down to the bottom edge of the GIF, which the line hangs on. -->
+              <div class="h-[calc(var(--clip-top)+var(--clip-height))] shrink-0"></div>
+              <!-- Not read out after every card: the recap names the provider. -->
+              {#if fromGiphy}
+                <!-- The mark keeps its size; a name that has no room beside it is cut off, so that the line stays one row. -->
+                <div
+                  aria-hidden="true"
+                  class={['flex h-(--source) w-full items-center justify-center gap-[1em] pt-[0.5em]', SOURCE]}
+                >
+                  <GiphyMark on={tone === 'paper' || tone === 'lime' ? 'light' : 'dark'} class="w-[max(8em,100px)]" />
+                  {#if gif.clip.by !== ''}
+                    <p class="min-w-0 truncate"><PosterName by={gif.clip.by} /></p>
+                  {/if}
+                </div>
+              {:else}
+                <p aria-hidden="true" class={['h-(--source)', SOURCE]}>{t(`gif.provider.${gif.clip.provider}`)}</p>
+              {/if}
+            {/if}
+          </div>
           <div
-            class={['row-start-1 flex min-h-0 min-w-0 flex-col items-center justify-center', beside && 'col-start-2']}
+            class={[
+              'flex min-h-0 min-w-0 flex-col items-center justify-center',
+              beside && stacked ? 'row-start-2' : 'row-start-1',
+              beside && !stacked ? 'col-start-2' : 'col-start-1',
+            ]}
           >
             <p data-card {@attach fitText(cardText)} class={FITTED}>{cardText}</p>
           </div>
@@ -391,7 +434,7 @@
       {#if phase.name === 'siap' && rotation !== 'none'}
         <button
           type="button"
-          class={['relative min-h-11 cursor-pointer rounded-full border border-muted px-5 font-mono', SMALL]}
+          class={['relative cursor-pointer rounded-full border border-muted px-5 font-mono', CORNER, SMALL]}
           onmousedown={keepFocus}
           onclick={turnOver}
         >
@@ -418,16 +461,13 @@
           </button>
         </div>
       {:else if phase.name === 'jawaban'}
-        {#if hasMore}
-          {@render udahan()}
-        {/if}
         <p id="tap" class={['ml-auto min-w-0 text-right font-mono wrap-anywhere text-cobalt', SMALL]}>
           {t(answerLine(hasMore, mouseOnly, next), { name: next ?? '' })}
         </p>
       {/if}
     </div>
   </div>
-</div>
+</main>
 
 <style>
   .stage {
@@ -438,7 +478,8 @@
     position: fixed;
     inset: 0;
     container-type: size;
-    padding: max(0.75rem, var(--t)) max(1rem, var(--r)) max(0.75rem, var(--b)) max(1rem, var(--l));
+    padding: max(0.75rem, 2vmin, var(--t)) max(1rem, 3vmin, var(--r)) max(0.75rem, 2vmin, var(--b))
+      max(1rem, 3vmin, var(--l));
     overflow: hidden;
     background: var(--color-paper);
     color: var(--color-ink);
@@ -447,6 +488,14 @@
     -webkit-user-select: none;
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  /* The lengths are worked out where they are used, so in what is inside: `cqw` and `cqh` are of this box there. */
+  .picture {
+    --clip-width: min(100cqw, (100cqh - var(--source)) * var(--ratio));
+    --clip-height: calc(var(--clip-width) / var(--ratio));
+    --clip-top: calc((100cqh - var(--source) - var(--clip-height)) / 2);
+    container-type: size;
   }
 
   /* A landscape stage on a screen that is upright: the insets turn with it. */

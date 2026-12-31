@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Side } from '../tilt/engine';
-import { isFlipped, stageRotation, toggleFlip, type Flip } from './stage';
+import { isFlipped, stageLayout, stageRotation, toggleFlip, type Flip } from './stage';
 
 const sides: (Side | null)[] = [null, 'right-up', 'left-up'];
 const flags = [false, true];
@@ -27,6 +27,21 @@ describe('stageRotation', () => {
         expect(stageRotation({ portrait, rotatable, side, flipped })).toBe('none');
       }
     }
+  });
+});
+
+describe('stageLayout', () => {
+  it('puts the picture over the text in an upright window that cannot be turned', () => {
+    const rotation = stageRotation({ portrait: true, rotatable: false, side: null, flipped: false });
+    expect(stageLayout({ portrait: true, rotation })).toBe('stacked');
+  });
+
+  it.each([
+    [false, 'none'],
+    [true, 'right-up'],
+    [true, 'left-up'],
+  ] as const)('puts it beside the text when portrait is %s and the stage is turned %s', (portrait, rotation) => {
+    expect(stageLayout({ portrait, rotation })).toBe('beside');
   });
 });
 

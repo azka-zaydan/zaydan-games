@@ -120,7 +120,19 @@ describe('unseenCount', () => {
     expect(unseenCount(siap())).toBe(3);
   });
 
-  it('counts the card in play but not the ones that got a result', () => {
+  it('leaves out the card that was on the screen when the session ended', () => {
+    const ended = run(kartu(), udahan(5000));
+    expect(ended.phase.name).toBe('rekap');
+    expect(unseenCount(ended)).toBe(2);
+  });
+
+  it('leaves out a card that was put away and never came back', () => {
+    const away = run(kartu(), { type: 'hidden', now: 5000 }, udahan(6000));
+    expect(away.phase.name).toBe('rekap');
+    expect(unseenCount(away)).toBe(2);
+  });
+
+  it('leaves out the ones that got a result, whichever it was', () => {
     const third = run(
       kartu(),
       { type: 'benar', now: 5000, source: 'button' },
@@ -134,7 +146,7 @@ describe('unseenCount', () => {
     );
     expect(third.phase.name).toBe('kartu');
     expect(third.results.map((result) => result.outcome)).toEqual(['benar', 'lewat']);
-    expect(unseenCount(run(third, { type: 'udahan', now: 17_000 }))).toBe(1);
+    expect(unseenCount(run(third, { type: 'udahan', now: 17_000 }))).toBe(0);
   });
 
   it('is zero when every card got a result', () => {

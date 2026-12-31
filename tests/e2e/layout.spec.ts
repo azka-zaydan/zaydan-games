@@ -1,5 +1,7 @@
 import { type Locator, type Page, expect } from '@playwright/test';
 import {
+  CREDITED,
+  KILAS,
   SETTLE,
   addPlayers,
   boxOf,
@@ -11,9 +13,13 @@ import {
   makeDeck,
   openPlayers,
   openSetup,
+  passCountdown,
   playerField,
   settle,
   stage,
+  startNamedSession,
+  startSession,
+  tapReady,
   test,
 } from './play-support';
 
@@ -64,6 +70,48 @@ test('the counts of own and built-in decks line up on a wide screen', async ({ p
   const preset = await boxOf(presets(page).getByText('jelasin', { exact: true }).first());
   expect(own.x + own.width).toBeCloseTo(preset.x + preset.width, 0);
 });
+
+test('the recap shows its first card on a phone held sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await startSession(page);
+  await tapReady(page);
+  const text = await passCountdown(page);
+  await button(page, 'benar').click();
+  await page.clock.runFor(KILAS);
+  await button(page, 'udahan').click();
+  await expectTotals(page, 1, 0, 0);
+  const first = await boxOf(page.getByRole('listitem').filter({ hasText: text, hasNotText: CREDITED }));
+  expect(first.y).toBeGreaterThanOrEqual(0);
+  expect(first.y + first.height).toBeLessThanOrEqual((await boxOf(bar(page))).y);
+});
+
+for (const [width, height] of [[390, 844], [820, 1180]] as const) {
+  test(`the recap puts a name ${width < 640 ? 'under' : 'beside'} its card, ${width} by ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const NAME = 'Maximilianus Wijayaa';
+    await startNamedSession(page, [NAME, 'Budi']);
+    await tapReady(page);
+    const text = await passCountdown(page);
+    await button(page, 'benar').click();
+    await page.clock.runFor(KILAS);
+    await button(page, 'udahan').click();
+    await expectTotals(page, 1, 0, 0);
+    const row = page.getByRole('listitem').filter({ hasText: text, hasNotText: CREDITED });
+    const [words, name, outcome] = await Promise.all(
+      [text, NAME, 'ketebak'].map((part) => boxOf(row.getByText(part, { exact: true }))),
+    );
+    expect(name.height).toBeLessThan(30); // on one line
+    expect(outcome.x).toBeGreaterThan(name.x + name.width);
+    if (width < 640) {
+      expect(name.x).toBeCloseTo(words.x, 0);
+      expect(name.y).toBeGreaterThanOrEqual(words.y + words.height);
+      expect(outcome.y).toBeLessThan(words.y + words.height);
+    } else {
+      expect(name.x).toBeGreaterThanOrEqual(words.x + words.width);
+      expect(name.y).toBeLessThan(words.y + words.height);
+    }
+  });
+}
 
 test.describe('on a wide screen', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
@@ -128,6 +176,19 @@ test.describe('on a wide screen', () => {
     await page.clock.runFor(SETTLE);
     await button(page, 'udahan').click();
     await expectEdge('rekap');
+  });
+
+  test('the main button of the recap is large and on the right', async ({ page }) => {
+    await startSession(page);
+    await button(page, 'udahan').click();
+    await expectTotals(page, 0, 0, 0);
+    const [again, back] = [await boxOf(button(page, 'main lagi')), await boxOf(button(page, 'balik'))];
+    expect(again.x).toBeGreaterThan(back.x + back.width);
+    expect(again.height).toBeGreaterThanOrEqual(48);
+    await expect(button(page, 'main lagi')).toHaveCSS('font-size', '16px');
+    const row = await boxOf(page.locator('.action-row'));
+    expect(back.x).toBeCloseTo(row.x, 0);
+    expect(again.x + again.width).toBeCloseTo(row.x + row.width, 0);
   });
 
   test('the button of a short screen follows its text', async ({ page }) => {

@@ -136,7 +136,7 @@ test('the setup tells how to play with a phone', async ({ page }) => {
   await expect(page.getByRole('main').locator('ol').getByRole('listitem')).toHaveText([
     'taro HP di jidat, layar ngadep ke temen.',
     'temen kasih clue atau peragain, lu nebak.',
-    'nunduk kalo bener, dongak kalo nyerah. bisa juga pake tombol.',
+    'nunduk buat benar, dongak buat lewat. bisa juga pake tombol.',
   ]);
 });
 

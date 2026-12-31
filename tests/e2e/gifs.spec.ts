@@ -284,6 +284,13 @@ test('the search starts out empty on both tabs, so that its placeholder shows', 
   expect([...klipy.searches, ...giphy.searches]).toEqual([]);
 });
 
+test('what the providers want said in English is marked as English', async ({ page }) => {
+  await openSearch(page);
+  await expect(page.getByText('Powered by KLIPY', { exact: true })).toHaveAttribute('lang', 'en');
+  await tab(page, 'GIPHY').click();
+  await expect(mark(page)).toHaveAttribute('lang', 'en');
+});
+
 test('nothing is asked before the form is sent, and then once', async ({ page, klipy }) => {
   await openSearch(page);
   await expect(
@@ -1078,7 +1085,10 @@ test.describe('during a round', () => {
     await expect.poll(async () => (await stateOf(video(page))).currentTime).not.toBe(currentTime);
   }
 
-  /** `picture` is left of the text with `credit`, the name of the provider, under it, all inside the stage. */
+  /**
+   * `picture` is in the middle of the room left of the text, as large as fits there, and `credit`, the name of the
+   * provider, hangs on its bottom edge, all inside the stage.
+   */
   async function expectBeside(page: Page, picture: Locator, credit = source(page)) {
     await expect(credit).toBeVisible();
     const [whole, left, text, name] = await Promise.all([stage(page), picture, card(page), credit].map(boxOf));
@@ -1086,18 +1096,20 @@ test.describe('during a round', () => {
     expect(left.x).toBeGreaterThanOrEqual(whole.x);
     expect(left.x + left.width).toBeLessThanOrEqual(middle);
     const row = await boxOf(card(page).locator('xpath=../..'));
-    expect(left.x).toBeCloseTo(row.x, 0);
-    expect(left.y).toBeCloseTo(row.y, 0);
-    expect(left.width).toBeGreaterThan(whole.width / 3);
-    expect(left.height).toBeGreaterThan(whole.height / 3);
+    expect(Math.abs(left.x + left.width / 2 - (row.x + row.width / 4))).toBeLessThan(whole.width / 50);
+    expect(left.y).toBeGreaterThanOrEqual(row.y - 0.5);
+    const down = (name.y + name.height - left.y) / row.height;
+    expect(Math.max(left.width / (row.width / 2), down)).toBeGreaterThan(0.9);
+    // None of the GIFs here is far from square.
+    expect(left.width / left.height).toBeCloseTo(1, 0);
     expect(text.x).toBeGreaterThanOrEqual(middle);
     expect(text.x + text.width).toBeLessThanOrEqual(whole.x + whole.width);
     expect(name.x).toBeGreaterThanOrEqual(whole.x);
     expect(name.x + name.width).toBeLessThanOrEqual(middle);
     expect(name.y + name.height).toBeLessThanOrEqual(whole.y + whole.height);
-    // An image has its room for the line inside its own box.
-    const padding = await picture.evaluate((node) => parseFloat(getComputedStyle(node).paddingBottom));
-    expect(left.y + left.height - padding).toBeLessThanOrEqual(name.y + 1);
+    const gap = name.y - (left.y + left.height);
+    expect(gap).toBeGreaterThanOrEqual(-1);
+    expect(gap).toBeLessThanOrEqual(16);
   }
 
   /** The text has all the room, and nothing is beside it. */
@@ -1261,6 +1273,30 @@ test.describe('during a round', () => {
       });
     });
   }
+
+  for (const [width, height] of [[1440, 900], [1180, 820], [844, 390]] as const) {
+    test(`the provider is named right under the clip, ${width} by ${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await openDeck(page, { kucing: ORANGE });
+      await playFirst(page);
+      await expectPlaying(page, ORANGE);
+      const [clip, name] = [await boxOf(video(page)), await boxOf(source(page))];
+      expect(clip.width / clip.height).toBeCloseTo(320 / 310, 1);
+      expect(Math.abs(name.y - (clip.y + clip.height))).toBeLessThanOrEqual(8);
+    });
+  }
+
+  test('in an upright window without touch the clip is over the text', async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await openDeck(page, { kucing: ORANGE });
+    await playFirst(page);
+    await expectPlaying(page, ORANGE);
+    const [clip, name, text] = [await boxOf(video(page)), await boxOf(source(page)), await boxOf(card(page))];
+    expect(Math.abs(name.y - (clip.y + clip.height))).toBeLessThanOrEqual(8);
+    expect(text.y).toBeGreaterThanOrEqual(name.y + name.height);
+    expect(clip.height).toBeGreaterThan(1180 / 3);
+    expect(text.width).toBeGreaterThan(820 / 2);
+  });
 
   /** The share of the room the text takes, on every frame from now on. Call before the page is opened. */
   async function watchShares(page: Page): Promise<() => Promise<number[]>> {

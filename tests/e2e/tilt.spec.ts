@@ -128,7 +128,7 @@ test('a nod and a tilt back', async ({ page, phone }) => {
   const a = await waitForCard(page);
   expect(await phasesShown(page)).toEqual(['siap', 'hitung', 'kartu']);
   const early = await shown(page);
-  const hint = 'nunduk kalo bener, dongak kalo nyerah';
+  const hint = 'nunduk: benar · dongak: lewat';
   expect(early.some(({ phase, text }) => phase === 'siap' && text.includes(hint))).toBe(true);
 
   await phone.hold(ON_FOREHEAD, 400);

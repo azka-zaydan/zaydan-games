@@ -15,4 +15,4 @@
   } as const;
 </script>
 
-<img {...FILES[on]} alt={t('gif.giphy.mark')} class={['h-auto max-w-none shrink-0', size]} />
+<img {...FILES[on]} lang="en" alt={t('gif.giphy.mark')} class={['h-auto max-w-none shrink-0', size]} />
