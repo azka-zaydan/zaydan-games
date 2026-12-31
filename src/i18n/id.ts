@@ -80,7 +80,7 @@ export const id = {
   'settings.sound': 'suara',
   'settings.vibrate': 'getar',
   'settings.gifMotion': 'GIF gerak',
-  'settings.gifMotion.note': 'hp lu diatur buat ngurangin gerakan, jadi GIF tampil diam',
+  'settings.gifMotion.note': 'HP lu diatur buat ngurangin gerakan, jadi GIF tampil diam.',
   'settings.summary.turn': 'giliran {n} detik',
   'settings.summary.noJeda': 'tanpa jeda',
   'settings.summary.jawaban': 'liat jawaban',
@@ -287,8 +287,11 @@ export const id = {
     'deck disimpen di HP ini. kalo mainnya dari browser, Safari bisa ngapus datanya abis seminggu gak dibuka. kalo dari ikon di Home Screen, aman.',
   'nudge.ios.separate':
     'Safari sama aplikasi di Home Screen nyimpennya misah. deck yang udah dibikin di Safari gak ikut pindah.',
-  'nudge.ios.how':
-    'caranya: pencet tombol Share (kalo gak keliatan, ada di menu halaman di sebelah kolom alamat), pilih Add to Home Screen, biarin "Open as Web App" nyala, terus pencet Add.',
+  'nudge.ios.how': 'caranya:',
+  'nudge.ios.how.1': 'pencet tombol Share. kalo gak keliatan, ada di menu halaman di sebelah kolom alamat.',
+  'nudge.ios.how.2': 'pilih Add to Home Screen.',
+  'nudge.ios.how.3': 'biarin "Open as Web App" nyala.',
+  'nudge.ios.how.4': 'terus pencet Add.',
   'nudge.other':
     'deck disimpen di perangkat ini. browser bisa ngapus data situs kalo penyimpanan lagi sempit. kalo dipasang, lebih awet.',
   'nudge.install': 'pasang',

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { isPreset } from '../core/deck/edit';
   import { previewCards } from '../core/deck/preview';
   import { createRng, randomSeed } from '../core/deck/random';
@@ -84,6 +84,8 @@
 
   const ownDecks = $derived(decks.filter((deck) => !isPreset(deck)));
   const presets = $derived(decks.filter(isPreset));
+  // Without own decks there is something to pick first. Settled once, so that no list moves away from under a finger.
+  const presetsFirst = untrack(() => ownDecks.length === 0);
 
   const status = $derived.by(() => {
     if (pickedDecks > 0) return t('setup.total', { decks: pickedDecks, cards: pickedCards });
@@ -121,6 +123,10 @@
     const cards = shown.join('\u00a0· '); // the space that does not break keeps a dot off the start of a line
     return shown.length < deck.cards.length ? t('setup.sample.more', { cards }) : cards;
   }
+
+  // The last column is for the button of an own deck. A built-in one leaves it empty, so that their counts line up;
+  // on a narrow screen the counts are under the name, and it has the whole width.
+  const DECK_ROW = 'items-center gap-x-4 border-t border-hairline sm:grid sm:grid-cols-[minmax(0,1fr)_3.5rem]';
 </script>
 
 {#snippet deckLabel(deck: Deck)}
@@ -160,96 +166,108 @@
   </label>
 {/snippet}
 
-<main class="page-gutter mx-auto flex w-full max-w-[46rem] flex-1 flex-col pt-4 roomy:pt-10">
-  <a href="/" class="link-quiet self-start" onclick={leave}>
-    {t('jidatan.back')}
-  </a>
-  <h1
-    bind:this={title}
-    tabindex="-1"
-    class="mt-4 font-display text-[min(3.75rem,23vw)] leading-none font-medium tracking-tight roomy:text-8xl"
-  >
-    {t('game.jidatan.title')}
-  </h1>
-  <p class="mt-5 max-w-[36ch] text-lg leading-relaxed text-pretty text-muted">{t('game.jidatan.blurb')}</p>
-  <ol class="mt-5 list-decimal space-y-1 pl-7 leading-relaxed marker:font-mono marker:text-sm marker:text-muted">
-    {#each howTo as key (key)}
-      <li class="pl-1 text-pretty">{t(key)}</li>
-    {/each}
-  </ol>
+{#snippet ownSection()}
+  <section class="mt-10">
+    <h2 id="own-decks" class="mb-2 font-mono text-sm text-muted">{t('setup.decks.own')}</h2>
+    {#if ownDecks.length === 0}
+      <p class="leading-relaxed text-pretty text-muted">{t('setup.own.none')}</p>
+    {:else}
+      <ul role="list" aria-labelledby="own-decks">
+        {#each ownDecks as deck (deck.id)}
+          <li class={['grid grid-cols-[minmax(0,1fr)_auto]', DECK_ROW]}>
+            {@render deckLabel(deck)}
+            <!-- The last round is never edited: the next one overwrites it. -->
+            {#if isLastRound(deck)}
+              <button
+                type="button"
+                aria-label={t('setup.round.keep.label', { name: deck.name })}
+                class="btn-quiet clear-of-bar justify-end"
+                onclick={() => keep(deck)}
+              >
+                {t('setup.round.keep')}
+              </button>
+            {:else}
+              <button
+                type="button"
+                id="deck-{deck.id}-edit"
+                aria-label={t('setup.edit.label', { name: deck.name })}
+                class="btn-quiet clear-of-bar justify-end"
+                onclick={() => edit(deck)}
+              >
+                {t('setup.edit')}
+              </button>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if failed}
+      <p role="alert" class="mt-3 text-sm leading-relaxed text-pretty">{t('setup.own.failed')}</p>
+    {/if}
+    <div class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
+      <button bind:this={createButton} type="button" class="btn-line clear-of-bar" onclick={oncreate}>
+        {t('setup.create')}
+      </button>
+      <button type="button" class="btn-quiet clear-of-bar" onclick={onreceive}>
+        {t('setup.receive')}
+      </button>
+      {#if offer !== null}
+        <button bind:this={installLink} type="button" class="btn-quiet clear-of-bar" onclick={oninstall}>
+          {t('setup.install')}
+        </button>
+      {/if}
+    </div>
+  </section>
+{/snippet}
 
-  <h2 id="own-decks" class="mt-10 mb-2 font-mono text-sm text-muted">{t('setup.decks.own')}</h2>
-  {#if ownDecks.length === 0}
-    <p class="leading-relaxed text-pretty text-muted">{t('setup.own.none')}</p>
-  {:else}
-    <ul role="list" aria-labelledby="own-decks">
-      {#each ownDecks as deck (deck.id)}
-        <li class="flex items-center gap-4 border-t border-hairline">
+{#snippet presetSection()}
+  <section class="mt-10">
+    <h2 id="decks" class="mb-2 font-mono text-sm text-muted">{t('setup.decks')}</h2>
+    <ul role="list" aria-labelledby="decks">
+      {#each presets as deck (deck.id)}
+        <li class={DECK_ROW}>
           {@render deckLabel(deck)}
-          <!-- The last round is never edited: the next one overwrites it. -->
-          {#if isLastRound(deck)}
-            <button
-              type="button"
-              aria-label={t('setup.round.keep.label', { name: deck.name })}
-              class="btn-quiet clear-of-bar justify-end"
-              onclick={() => keep(deck)}
-            >
-              {t('setup.round.keep')}
-            </button>
-          {:else}
-            <button
-              type="button"
-              id="deck-{deck.id}-edit"
-              aria-label={t('setup.edit.label', { name: deck.name })}
-              class="btn-quiet clear-of-bar justify-end"
-              onclick={() => edit(deck)}
-            >
-              {t('setup.edit')}
-            </button>
-          {/if}
         </li>
       {/each}
     </ul>
-  {/if}
-  {#if failed}
-    <p role="alert" class="mt-3 text-sm leading-relaxed text-pretty">{t('setup.own.failed')}</p>
-  {/if}
-  <button
-    bind:this={createButton}
-    type="button"
-    class="btn-line clear-of-bar mt-4 self-start"
-    onclick={oncreate}
-  >
-    {t('setup.create')}
-  </button>
-  <button
-    type="button"
-    class="btn-quiet clear-of-bar mt-2 self-start"
-    onclick={onreceive}
-  >
-    {t('setup.receive')}
-  </button>
-  {#if offer !== null}
-    <button
-      bind:this={installLink}
-      type="button"
-      class="btn-quiet clear-of-bar mt-2 self-start"
-      onclick={oninstall}
-    >
-      {t('setup.install')}
-    </button>
-  {/if}
+  </section>
+{/snippet}
 
-  <h2 id="decks" class="mt-10 mb-2 font-mono text-sm text-muted">{t('setup.decks')}</h2>
-  <ul role="list" aria-labelledby="decks" class="mb-8">
-    {#each presets as deck (deck.id)}
-      <li class="border-t border-hairline">
-        {@render deckLabel(deck)}
-      </li>
-    {/each}
-  </ul>
+<main class="page-gutter mx-auto flex w-full max-w-[46rem] flex-1 flex-col pt-4 lg:max-w-6xl roomy:pt-10">
+  <!-- On a wide screen the decks are beside everything else. The bar stays out of the grid, or it could not stick. -->
+  <div class="lg:grid lg:grid-cols-[2fr_3fr] lg:grid-rows-[auto_1fr] lg:gap-x-16">
+    <div class="flex flex-col">
+      <a href="/" class="link-quiet self-start" onclick={leave}>
+        {t('jidatan.back')}
+      </a>
+      <h1
+        bind:this={title}
+        tabindex="-1"
+        class="mt-4 font-display text-[min(3.75rem,23vw)] leading-none font-medium tracking-tight roomy:text-8xl"
+      >
+        {t('game.jidatan.title')}
+      </h1>
+      <ol class="mt-5 list-decimal space-y-1 pl-7 leading-relaxed marker:font-mono marker:text-sm marker:text-muted">
+        {#each howTo as key (key)}
+          <li class="pl-1 text-pretty">{t(key)}</li>
+        {/each}
+      </ol>
+    </div>
 
-  <SettingsPanel bind:settings onchange={onsettings} />
+    <div class="mb-8 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+      {#if presetsFirst}
+        {@render presetSection()}
+        {@render ownSection()}
+      {:else}
+        {@render ownSection()}
+        {@render presetSection()}
+      {/if}
+    </div>
+
+    <div class="lg:col-start-1 lg:row-start-2 lg:mt-10">
+      <SettingsPanel bind:settings onchange={onsettings} />
+    </div>
+  </div>
 
   <div class="action-bar">
     <div class="action-row">

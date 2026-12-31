@@ -405,6 +405,8 @@ test('a name that was put back does not keep the editor open', async ({ page }) 
 });
 
 test('a double tap on selesai does not start a session', async ({ page }) => {
+  // On a wide screen the two buttons are apart.
+  await page.setViewportSize({ width: 390, height: 844 });
   await openSetup(page);
   await makeDeck(page, ['satu']);
   const place = await centreOf(button(page, 'selesai'));

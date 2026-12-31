@@ -100,7 +100,7 @@
     'mt-4 font-display text-5xl leading-none font-medium tracking-tight text-balance wrap-anywhere roomy:text-6xl';
 </script>
 
-<main class="page-gutter mx-auto flex w-full max-w-[46rem] flex-1 flex-col pt-4 roomy:pt-10">
+<main class="page-gutter game-column flex flex-1 flex-col pt-4 roomy:pt-10">
   <button type="button" class="btn-quiet self-start" onclick={oncancel}>
     {t('entry.cancel')}
   </button>
@@ -113,7 +113,7 @@
     {#if failed}
       <p role="alert" class="mt-5 mb-8 text-sm leading-relaxed text-pretty">{t('editor.failed')}</p>
     {/if}
-    <div class="action-bar">
+    <div class="action-bar roomy:mt-12">
       <div class="action-row">
         {#if ahead.playable}
           <p class="font-mono text-sm text-pretty">{t('entry.done.count', { n: ahead.cards })}</p>
@@ -124,7 +124,7 @@
   {:else if !holding}
     <h1 {@attach arrive} tabindex="-1" class={TITLE}>{t('entry.pass', { name: player })}</h1>
     <p class="mt-5 mb-8 text-lg leading-relaxed text-pretty text-muted">{t('entry.pass.help')}</p>
-    <div class="action-bar">
+    <div class="action-bar roomy:mt-12">
       <div class="action-row">
         <button type="button" class="btn-main min-w-0 wrap-anywhere" onclick={take}>
           {t('entry.ready', { name: player })}

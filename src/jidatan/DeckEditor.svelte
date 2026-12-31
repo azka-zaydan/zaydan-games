@@ -301,7 +301,7 @@
   <p {id} role="alert" class="mt-2 text-sm leading-relaxed text-pretty">{text}</p>
 {/snippet}
 
-<main class="page-gutter mx-auto flex w-full max-w-[46rem] flex-1 flex-col pt-4 roomy:pt-10">
+<main class="page-gutter game-column flex flex-1 flex-col pt-4 roomy:pt-10">
   <!-- The name is on the screen in its field. -->
   <h1 bind:this={title} tabindex="-1" class="sr-only">{deck.name}</h1>
   <button

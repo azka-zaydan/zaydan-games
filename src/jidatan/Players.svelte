@@ -84,7 +84,7 @@
   }
 </script>
 
-<main class="page-gutter mx-auto flex w-full max-w-[46rem] flex-1 flex-col pt-4 roomy:pt-10">
+<main class="page-gutter game-column flex flex-1 flex-col pt-4 roomy:pt-10">
   <button type="button" class="btn-quiet self-start" onclick={onback}>
     {t('players.back')}
   </button>

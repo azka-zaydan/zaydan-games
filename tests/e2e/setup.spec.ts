@@ -1,4 +1,4 @@
-import { type BrowserContext, type Page, expect } from '@playwright/test';
+import { type BrowserContext, type Locator, type Page, expect } from '@playwright/test';
 import { PRESETS } from '../../src/presets';
 import {
   FRAMES,
@@ -29,7 +29,6 @@ const summary = (page: Page) => page.locator('summary');
 const deck = (page: Page, name: RegExp) => page.getByRole('checkbox', { name });
 const tickedDecks = (page: Page) =>
   page.getByRole('list', { name: 'deck bawaan' }).getByRole('checkbox', { checked: true });
-const continueLink = (page: Page) => page.getByRole('link', { name: 'lanjut main: Jidatan', exact: true });
 
 function store(page: Page, entries: Record<string, unknown>): Promise<void> {
   return page.evaluate(
@@ -146,30 +145,95 @@ test('tilt off says so', async ({ page }) => {
   await expect(page.getByText(/nunduk/)).toHaveCount(0);
 });
 
-test('the how-to follows the tilt settings', async ({ page }) => {
-  const nunduk = page.getByText('nunduk kalo bener, dongak kalo nyerah. bisa juga pake tombol.');
-  const dongak = page.getByText('dongak kalo bener, nunduk kalo nyerah. bisa juga pake tombol.');
-  await page.goto('/jidatan/');
-  await expect(nunduk).toBeVisible();
-  await expect(dongak).toHaveCount(0);
-  await openSettings(page);
-  await page.getByRole('radio', { name: 'dongak = benar' }).check();
-  await expect(dongak).toBeVisible();
-  await expect(nunduk).toHaveCount(0);
-  await page.getByRole('radio', { name: 'mati', exact: true }).check();
-  await expect(page.getByText('jawab pake tombol benar sama lewat, atau keyboard.')).toBeVisible();
-  await expect(dongak).toHaveCount(0);
-  await expect(nunduk).toHaveCount(0);
+test.describe('on a phone', () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test('the how-to follows the tilt settings', async ({ page }) => {
+    const nunduk = page.getByText('nunduk kalo bener, dongak kalo nyerah. bisa juga pake tombol.');
+    const dongak = page.getByText('dongak kalo bener, nunduk kalo nyerah. bisa juga pake tombol.');
+    await page.goto('/jidatan/');
+    await expect(nunduk).toBeVisible();
+    await expect(dongak).toHaveCount(0);
+    await openSettings(page);
+    await page.getByRole('radio', { name: 'dongak = benar' }).check();
+    await expect(dongak).toBeVisible();
+    await expect(nunduk).toHaveCount(0);
+    await page.getByRole('radio', { name: 'mati', exact: true }).check();
+    await expect(page.getByText('jawab pake tombol benar sama lewat, atau keyboard.')).toBeVisible();
+    await expect(dongak).toHaveCount(0);
+    await expect(nunduk).toHaveCount(0);
+  });
+
+  test('getar is offered', async ({ page }) => {
+    await page.goto('/jidatan/');
+    await openSettings(page);
+    await expect(page.getByRole('checkbox', { name: 'getar', exact: true })).toBeChecked();
+  });
 });
 
-test('the hub remembers the last game', async ({ page }) => {
+test.describe('with only a mouse', () => {
+  test('getar is not offered', async ({ page }) => {
+    await page.goto('/jidatan/');
+    // The browser has the call all the same.
+    expect(await page.evaluate(() => typeof navigator.vibrate)).toBe('function');
+    await openSettings(page);
+    await expect(page.getByRole('checkbox', { name: 'suara', exact: true })).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'getar', exact: true })).toHaveCount(0);
+  });
+});
+
+test('a switch is not a group of its own', async ({ page }) => {
+  await page.goto('/jidatan/');
+  await openSettings(page);
+  await expect(page.locator('details').getByRole('group')).toHaveCount(4); // the choices
+  await expect(answerSwitch(page)).toHaveAccessibleDescription(
+    'abis ketebak atau waktu abis, kartunya ditampilin dulu. lanjutnya tap layar.',
+  );
+});
+
+// What each line on the screen starts with.
+const lineStarts = (target: Locator) =>
+  target.evaluate((node) => {
+    const starts: string[] = [];
+    let top = -Infinity;
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      const range = document.createRange();
+      for (let i = 0; i < (text.textContent ?? '').length; i++) {
+        range.setStart(text, i);
+        range.setEnd(text, i + 1);
+        const box = range.getBoundingClientRect();
+        if (box.width === 0 || box.top < top + 5) continue;
+        top = box.top;
+        starts.push(range.toString());
+      }
+    }
+    return starts;
+  });
+
+test('a line of the settings in short never starts with a dot', async ({ page }) => {
+  await page.goto('/jidatan/');
+  await openSettings(page);
+  await answerSwitch(page).check();
+  await turnTime(page, '60 detik').check();
+  await page.getByRole('checkbox', { name: 'suara' }).uncheck();
+  await expect(summary(page)).toContainText('60 detik · giliran 60 detik · liat jawaban · tilt normal · suara mati');
+  for (const width of [320, 340, 360, 375, 390, 412]) {
+    await page.setViewportSize({ width, height: 800 });
+    const starts = await lineStarts(summary(page));
+    expect(starts.length).toBeGreaterThan(2); // the title, and a text of two lines at least
+    expect(starts, `at ${width}`).not.toContain('·');
+  }
+});
+
+test('the hub leads to its only game once, also after a session', async ({ page }) => {
   await page.goto('/jidatan/');
   await pickAndStart(page);
   await expect.poll(() => stored(page, 'hub.lastGame')).toBe('jidatan');
   await page.goto('/');
-  await expect(continueLink(page)).toHaveAttribute('href', '/jidatan/');
-  await continueLink(page).click();
-  await expect(page).toHaveURL(/\/jidatan\/$/);
+  await expect(page.locator('a[href="/jidatan/"]')).toHaveCount(1);
+  await expect(page.locator('astro-island')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /^lanjut main/ })).toHaveCount(0);
 });
 
 test('the hub has nothing to continue before the first session', async ({ page }) => {

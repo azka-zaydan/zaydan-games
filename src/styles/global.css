@@ -19,6 +19,11 @@
 }
 
 @layer base {
+  /* There is only the light look, so a dark system setting changes nothing. */
+  :root {
+    color-scheme: light;
+  }
+
   :focus-visible {
     outline: 2px solid var(--color-cobalt);
     outline-offset: 3px;
@@ -92,6 +97,15 @@ html.in-play {
 /* Keeps a focused control clear of the bar at the bottom, also when large text gives that a second row. */
 @utility clear-of-bar {
   @apply scroll-mb-40;
+}
+
+/* The column of a game screen: centred, and on a wide screen at the left edge of the frame that the hub has. */
+@utility game-column {
+  @apply mx-auto w-full max-w-[46rem];
+
+  @media (width >= 64rem) {
+    margin-inline: max(0px, (100% - var(--container-6xl)) / 2) auto;
+  }
 }
 
 /* Page gutter that also clears the notch when a phone is held sideways. */

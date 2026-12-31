@@ -6,8 +6,13 @@ const IOS =
   'deck disimpen di HP ini. kalo mainnya dari browser, Safari bisa ngapus datanya abis seminggu gak dibuka. kalo dari ikon di Home Screen, aman.';
 const IOS_SEPARATE =
   'Safari sama aplikasi di Home Screen nyimpennya misah. deck yang udah dibikin di Safari gak ikut pindah.';
-const IOS_HOW =
-  'caranya: pencet tombol Share (kalo gak keliatan, ada di menu halaman di sebelah kolom alamat), pilih Add to Home Screen, biarin "Open as Web App" nyala, terus pencet Add.';
+const IOS_HOW = 'caranya:';
+const IOS_STEPS = [
+  'pencet tombol Share. kalo gak keliatan, ada di menu halaman di sebelah kolom alamat.',
+  'pilih Add to Home Screen.',
+  'biarin "Open as Web App" nyala.',
+  'terus pencet Add.',
+];
 
 const message = (page: Page) => page.getByRole('heading', { level: 1, name: 'pasang dulu, biar deck lu awet', exact: true });
 
@@ -152,7 +157,8 @@ test("the setup's link shows the browser's offer and goes away with it", async (
   await expect(message(page)).toHaveCount(0);
 });
 
-test('the installed app never shows it', async ({ page }) => {
+// Call before the page is opened.
+async function runInstalled(page: Page) {
   await page.addInitScript(() => {
     const real = window.matchMedia.bind(window);
     window.matchMedia = (query) => {
@@ -161,6 +167,10 @@ test('the installed app never shows it', async ({ page }) => {
       return list;
     };
   });
+}
+
+test('the installed app never shows it', async ({ page }) => {
+  await runInstalled(page);
   await openSetup(page);
   await offerInstall(page);
   await expect(installLink(page)).toHaveCount(0);
@@ -207,6 +217,7 @@ test.describe('on an iPhone', () => {
     await expect(page.getByText(IOS, { exact: true })).toBeVisible();
     await expect(page.getByText(IOS_SEPARATE, { exact: true })).toBeVisible();
     await expect(page.getByText(IOS_HOW, { exact: true })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('listitem')).toHaveText(IOS_STEPS);
     await expect(page.getByText(OTHER)).toHaveCount(0);
     await expect(button(page, 'pasang')).toHaveCount(0);
   });
@@ -216,6 +227,7 @@ test.describe('on an iPhone', () => {
     await installLink(page).click();
     await expect(message(page)).toBeFocused();
     await expect(page.locator('main p')).toHaveText([IOS, IOS_SEPARATE, IOS_HOW]);
+    await expect(page.getByRole('main').getByRole('listitem')).toHaveText(IOS_STEPS);
     await goOn(page, 'lanjut di sini aja');
     await expect(installLink(page)).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Jidatan', exact: true })).toBeFocused();

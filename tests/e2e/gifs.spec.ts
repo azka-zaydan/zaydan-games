@@ -1371,7 +1371,7 @@ test.describe('during a round', () => {
   });
 
   const motion = (page: Page) => page.getByRole('checkbox', { name: 'GIF gerak', exact: true });
-  const NOTE = 'hp lu diatur buat ngurangin gerakan, jadi GIF tampil diam';
+  const NOTE = 'HP lu diatur buat ngurangin gerakan, jadi GIF tampil diam.';
 
   async function expectStill(page: Page, asked: Request[]) {
     const first = await playFirst(page);
@@ -1406,6 +1406,8 @@ test.describe('during a round', () => {
       await openSettings(page);
       await expect(page.getByText(NOTE, { exact: true })).toBeVisible();
       await expect(motion(page)).toHaveAccessibleDescription(NOTE);
+      await expect(motion(page)).toBeDisabled();
+      await expect(motion(page)).not.toBeChecked();
       await expectStill(page, asked);
     });
   });

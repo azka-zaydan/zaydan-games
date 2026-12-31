@@ -7,14 +7,15 @@ import { GAMES, gamePath } from '../lib/games';
 
 <Base title={t('site.name')}>
   <main
-    class="page-gutter mx-auto grid w-full max-w-6xl flex-1 content-start gap-10 pt-12 pb-16 md:pt-20 lg:grid-cols-[2fr_3fr] lg:gap-16 lg:pt-28"
+    class="page-gutter mx-auto grid w-full max-w-6xl flex-1 content-start gap-10 pt-12 pb-16 lg:grid-cols-[2fr_3fr] lg:gap-16 roomy:pt-20 roomy:lg:pt-28 squat:grid-cols-[2fr_3fr] squat:pt-6"
   >
     <header>
-      <h1 class="font-display text-5xl leading-none font-medium tracking-tight md:text-6xl">
+      <h1 class="font-display text-5xl leading-none font-medium tracking-tight roomy:text-6xl">
         {t('hub.heading')}
       </h1>
       <p class="mt-5 max-w-[28ch] text-lg leading-relaxed text-pretty text-muted">{t('hub.lead')}</p>
-      <div class="mt-3"><ContinueLink client:idle /></div>
+      {/* With a single game this would lead where the card beside it does. */}
+      {GAMES.length > 1 && <div class="mt-3"><ContinueLink client:idle /></div>}
     </header>
 
     <ul role="list" class="grid content-start gap-5">
@@ -23,9 +24,9 @@ import { GAMES, gamePath } from '../lib/games';
           <li>
             <a
               href={gamePath(g)}
-              class="group flex min-h-60 flex-col rounded-[10px] border border-hairline bg-card p-5 transition-colors hover:border-ink motion-reduce:transition-none md:min-h-80 md:p-8"
+              class="group flex min-h-60 flex-col rounded-[10px] border border-hairline bg-card p-5 transition-colors hover:border-ink motion-reduce:transition-none roomy:min-h-80 roomy:p-8"
             >
-              <h2 class="my-auto py-6 font-display text-6xl leading-none font-medium tracking-tight transition-colors group-hover:text-cobalt motion-reduce:transition-none md:text-9xl">
+              <h2 class="my-auto py-6 font-display text-6xl leading-none font-medium tracking-tight transition-colors group-hover:text-cobalt motion-reduce:transition-none roomy:text-9xl">
                 {t(g.titleKey)}
               </h2>
               <div class="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-3 border-t border-hairline pt-4">

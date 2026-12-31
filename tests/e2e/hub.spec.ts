@@ -66,6 +66,16 @@ test('the credits page says where the GIFs come from', async ({ page }) => {
   }
 });
 
+test('a page is light also where the system asks for dark', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  for (const path of ['/', '/jidatan/', '/kredit/', '/nope/']) {
+    await page.goto(path);
+    await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'light');
+    const scheme = await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+    expect(scheme, path).toBe('light');
+  }
+});
+
 test('unknown path shows the 404 page with status 404', async ({ page }) => {
   const res = await page.goto('/nope/');
   expect(res?.status()).toBe(404);

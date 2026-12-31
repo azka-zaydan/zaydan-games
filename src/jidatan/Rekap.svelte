@@ -70,7 +70,7 @@
   </span>
 {/snippet}
 
-<main class="page-gutter mx-auto flex w-full max-w-[46rem] flex-1 flex-col pt-6 roomy:pt-16">
+<main class="page-gutter game-column flex flex-1 flex-col pt-6 roomy:pt-16">
   <h1
     bind:this={title}
     tabindex="-1"

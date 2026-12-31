@@ -11,6 +11,8 @@
 
   const { oncontinue }: Props = $props();
 
+  const IOS_STEPS = ['nudge.ios.how.1', 'nudge.ios.how.2', 'nudge.ios.how.3', 'nudge.ios.how.4'] as const;
+
   const ios = isIOS();
   // Read once: the button stays in place while the browser's own question is open.
   const installable = canPromptInstall();
@@ -38,7 +40,7 @@
   }
 </script>
 
-<main class="page-gutter mx-auto flex w-full max-w-[46rem] flex-1 flex-col pt-6 roomy:pt-16">
+<main class="page-gutter game-column flex flex-1 flex-col pt-6 roomy:pt-16">
   <h1
     bind:this={title}
     tabindex="-1"
@@ -51,12 +53,17 @@
       <p>{t('nudge.ios')}</p>
       <p>{t('nudge.ios.separate')}</p>
       <p>{t('nudge.ios.how')}</p>
+      <ol class="list-decimal space-y-1 pl-7 marker:font-mono marker:text-sm marker:text-muted">
+        {#each IOS_STEPS as key (key)}
+          <li class="pl-1">{t(key)}</li>
+        {/each}
+      </ol>
     {:else}
       <p>{t('nudge.other')}</p>
     {/if}
   </div>
 
-  <div class="action-bar">
+  <div class="action-bar roomy:mt-12">
     <div class="action-row">
       <button type="button" class={installable ? 'btn-quiet' : 'btn-main'} onclick={goOn}>
         {t('nudge.continue')}

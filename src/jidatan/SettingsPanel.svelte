@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { SecondsPerCard, Settings, TiltMeans, TiltSetting, TurnSeconds } from '../core/settings';
   import { canVibrate } from '../device/haptics';
-  import { isAndroid, prefersReducedMotion } from '../device/platform';
+  import { hasCoarsePointer, isAndroid, prefersReducedMotion } from '../device/platform';
   import { t } from '../i18n';
   import { settingsSummary } from './summary';
 
@@ -25,10 +25,13 @@
     onchange();
   }
 
-  const INPUT = 'clear-of-bar size-5 shrink-0 cursor-pointer accent-cobalt';
+  const lessMotion = prefersReducedMotion();
+  const summary = $derived(settingsSummary(settings));
+
+  const INPUT = 'clear-of-bar size-5 shrink-0 cursor-pointer accent-cobalt disabled:cursor-default';
   // Blue means chosen, so hovering only underlines.
   const ROW =
-    'flex min-h-11 cursor-pointer items-center gap-3 decoration-1 underline-offset-4 hover:underline has-checked:text-cobalt';
+    'flex min-h-11 cursor-pointer items-center gap-3 decoration-1 underline-offset-4 has-checked:text-cobalt has-enabled:hover:underline has-disabled:cursor-default has-disabled:text-muted';
 </script>
 
 {#snippet helpLines(id: string, lines: readonly string[])}
@@ -53,26 +56,23 @@
   </label>
 {/snippet}
 
-<!-- The label is the legend as well, so the name is on the screen once. -->
-{#snippet toggle(key: SwitchKey, help: readonly string[] = [])}
+<!-- One that is `overruled` shows as off whatever was chosen, since the device decides. -->
+{#snippet toggle(key: SwitchKey, help: readonly string[] = [], overruled = false)}
   <div class="border-t border-hairline py-2">
-    <fieldset class="min-w-0">
-      <legend class="w-full">
-        <label class={ROW}>
-          <input
-            type="checkbox"
-            checked={settings[key]}
-            aria-describedby={help.length === 0 ? undefined : `${key}-help`}
-            onchange={(event) => set(key, event.currentTarget.checked)}
-            class={INPUT}
-          />
-          {t(`settings.${key}`)}
-        </label>
-      </legend>
-      {#if help.length > 0}
-        <div class="pb-2 pl-8">{@render helpLines(`${key}-help`, help)}</div>
-      {/if}
-    </fieldset>
+    <label class={ROW}>
+      <input
+        type="checkbox"
+        checked={settings[key] && !overruled}
+        disabled={overruled}
+        aria-describedby={help.length === 0 ? undefined : `${key}-help`}
+        onchange={(event) => set(key, event.currentTarget.checked)}
+        class={INPUT}
+      />
+      {t(`settings.${key}`)}
+    </label>
+    {#if help.length > 0}
+      <div class="pb-2 pl-8">{@render helpLines(`${key}-help`, help)}</div>
+    {/if}
   </div>
 {/snippet}
 
@@ -82,7 +82,12 @@
   >
     <span class="flex flex-1 flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
       <span class="font-display text-2xl leading-tight font-medium">{t('settings.title')}</span>
-      <span class="font-mono text-sm text-muted">{settingsSummary(settings)}</span>
+      <!-- Each part stays in one piece with the dot after it, so no line starts with a dot. -->
+      <span class="font-mono text-sm text-muted">
+        {#each summary as part, index (part)}
+          <span class="inline-block">{part}{index < summary.length - 1 ? '\u00a0·' : ''}</span>{' '}
+        {/each}
+      </span>
     </span>
     <!-- An arrow that points down, and up once the panel is open. -->
     <span
@@ -156,8 +161,9 @@
     {@render toggle('fullscreen')}
   {/if}
   {@render toggle('sound')}
-  {#if canVibrate()}
+  <!-- A browser on a laptop has the call, but nothing that shakes. -->
+  {#if canVibrate() && hasCoarsePointer()}
     {@render toggle('vibrate')}
   {/if}
-  {@render toggle('gifMotion', prefersReducedMotion() ? [t('settings.gifMotion.note')] : [])}
+  {@render toggle('gifMotion', lessMotion ? [t('settings.gifMotion.note')] : [], lessMotion)}
 </details>

@@ -393,7 +393,7 @@
   </h1>
 {/snippet}
 
-<main class="page-gutter mx-auto flex w-full max-w-[46rem] flex-1 flex-col pt-4 pb-8 roomy:pt-10">
+<main class="page-gutter game-column flex flex-1 flex-col pt-4 pb-8 roomy:pt-10">
   {#if saved !== null}
     {@render heading(t('receive.preview.title'))}
     <div id="received" role="status" class="mt-6 text-lg">
