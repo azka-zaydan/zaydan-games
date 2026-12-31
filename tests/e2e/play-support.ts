@@ -283,17 +283,21 @@ export async function holdStore(context: BrowserContext, name: string): Promise<
   return () => holder.evaluate(() => void Reflect.set(window, 'released', true));
 }
 
-// From now until the next load or `allowDeckSaves`, storage refuses the decks whose name starts with `prefix`.
-export async function refuseDeckSaves(page: Page, prefix = '') {
-  await page.evaluate((start) => {
+// From now until the next load or `allowDeckSaves`, storage refuses the decks whose name starts with `prefix`, or only
+// the first `times` of them.
+export async function refuseDeckSaves(page: Page, prefix = '', times = Infinity) {
+  await page.evaluate(([start, most]) => {
+    let left = most;
     const put = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (value, key) {
-      if (this.name === 'decks' && !Reflect.get(window, 'allowed') && String(Reflect.get(value, 'name')).startsWith(start)) {
+      const refuses = this.name === 'decks' && left > 0 && !Reflect.get(window, 'allowed');
+      if (refuses && String(Reflect.get(value, 'name')).startsWith(start)) {
+        left -= 1;
         throw new DOMException('no room', 'QuotaExceededError');
       }
       return put.call(this, value, key);
     };
-  }, prefix);
+  }, [prefix, times] as const);
 }
 
 /** From now until the next load, a deck takes a second and a half to be stored; a reload before that loses it. */

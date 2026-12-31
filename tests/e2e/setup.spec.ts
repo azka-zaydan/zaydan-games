@@ -272,6 +272,31 @@ test('storage that refuses', async ({ page }) => {
   await passCountdown(page);
 });
 
+test('a setting that storage refused is stored with the next change of anything', async ({ page }) => {
+  await openSetup(page);
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (key === 'jidatan.settings' && !Reflect.get(window, 'allowed')) {
+        Reflect.set(window, 'refused', true);
+        throw new DOMException('no room', 'QuotaExceededError');
+      }
+      return put.call(this, value, key);
+    };
+  });
+  await openSettings(page);
+  await answerSwitch(page).check();
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, 'refused'))).toBe(true);
+  expect(await stored(page, 'jidatan.settings')).toBeUndefined();
+
+  await page.evaluate(() => Reflect.set(window, 'allowed', true));
+  await deck(page, /Jajan Mulu/).check();
+  await expect.poll(() => stored(page, 'jidatan.settings')).toMatchObject({ jawaban: true });
+  await page.reload();
+  await openSettings(page);
+  await expect(answerSwitch(page)).toBeChecked();
+});
+
 test('storage that is missing', async ({ page }) => {
   await page.addInitScript(() => Reflect.deleteProperty(window, 'indexedDB'));
   await openSetup(page);

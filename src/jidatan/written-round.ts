@@ -60,17 +60,21 @@ export function createWrittenRound(
 
   const lastRound = () => library.state().decks.find(isLastRound) ?? null;
 
+  /** What a round is called in a deck of its own: the day it was written, and no name that another deck has. */
+  function datedName(round: Deck): string {
+    const others = library.state().decks.filter((deck) => !isLastRound(deck));
+    return uniqueName(
+      t('round.keptName', { date: dayName(round.createdAt) }),
+      others.map((deck) => deck.name),
+    );
+  }
+
   /**
    * Saves a round as a deck of its own, ticked if the round was. That deck once it is stored; null when storage does
    * not take the copy, which is then taken out again.
    */
   async function copy(round: Deck): Promise<Deck | null> {
-    const others = library.state().decks.filter((deck) => !isLastRound(deck));
-    const name = uniqueName(
-      t('round.keptName', { date: dayName(round.createdAt) }),
-      others.map((deck) => deck.name),
-    );
-    const kept = keptRound(round, newId(), name, now());
+    const kept = keptRound(round, newId(), datedName(round), now());
     if (!(await library.put(kept))) {
       void library.remove(kept.id);
       return null;
@@ -111,7 +115,7 @@ export function createWrittenRound(
           const kept = await copy(last);
           if (calls !== calledOff) return false;
           if (kept === null) {
-            written = { ...deck, id: newId() };
+            written = { ...deck, id: newId(), name: datedName(deck) };
             apart = true;
             publish({ keepable: false }); // also when the session has started by now
           }

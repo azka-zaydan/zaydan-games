@@ -64,6 +64,7 @@
   let settings = $state<Settings>({ ...DEFAULT_SETTINGS });
   let picked = $state<string[]>([]);
   let settingsChanged = false; // the player has changed a setting
+  let settingsRefused = false; // storage did not take the settings when they were last saved
   // What was picked the last time; null until it is in and once the player has picked since.
   let storedPicks: string[] | null = null;
   let picksChanged = false; // the player has picked or unpicked a deck
@@ -135,8 +136,8 @@
   // Which way led to the message about installing: only the first own deck goes on to the editor.
   let nudging = $state<'deck' | 'link' | null>(null);
   let offer = $state<InstallOffer | null>(null); // what the setup's install link does
-  // Counts as seen until the stored answer is in, so that nobody waits for it.
-  let nudgeSeen = true;
+  let nudgeSeen = false; // now or on an earlier visit
+  let nudgeKnown = false; // the stored answer is in; until then it counts as seen, so that nobody waits for it
 
   const screen = $derived.by(() => {
     if (play === null) {
@@ -251,7 +252,8 @@
     });
     ownLoad = decksLoad;
     const nudgeLoad = loadNudgeSeen().then((seen) => {
-      nudgeSeen = seen;
+      nudgeKnown = true;
+      if (seen) nudgeSeen = true; // it can have been shown before the answer came
     });
     const playersLoad = loadPlayers().then((stored) => {
       if (!playersChanged) players = stored;
@@ -326,22 +328,35 @@
   }
 
   function putDeck(deck: Deck): Promise<boolean> {
+    retrySettings();
     return hold(library.put(deck));
   }
 
   function removeDeck(id: string): Promise<boolean> {
+    retrySettings();
     return hold(library.remove(id));
   }
 
   function keepSettings(): void {
     settingsChanged = true;
-    void hold(saveSettings($state.snapshot(settings)));
+    void storeSettings();
+  }
+
+  async function storeSettings(): Promise<void> {
+    settingsRefused = false;
+    if (!(await hold(saveSettings($state.snapshot(settings))))) settingsRefused = true;
+  }
+
+  /** Comes with every other change that is saved, so that a setting does not wait for the next one. */
+  function retrySettings(): void {
+    if (settingsRefused) void storeSettings();
   }
 
   function savePicks(): void {
     picksChanged = true;
     storedPicks = null;
     void hold(saveDeckIds($state.snapshot(picked)));
+    retrySettings();
   }
 
   function pick(ids: string[]): void {
@@ -354,7 +369,7 @@
   }
 
   function createDeck(): void {
-    if (nudgeSeen || standalone) {
+    if (nudgeSeen || !nudgeKnown || standalone) {
       openNewDeck();
       return;
     }
@@ -453,6 +468,7 @@
     playersChanged = true;
     players = next;
     void hold(savePlayers(next));
+    retrySettings();
   }
 
   function changeCardsEach(cardsEach: CardsEach): void {

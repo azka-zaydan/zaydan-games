@@ -8,6 +8,7 @@ const NOW = Date.UTC(2026, 0, 5, 12);
 const DAY_ONE = Date.UTC(2026, 0, 1, 12);
 const DAY_TWO = Date.UTC(2026, 0, 2, 12);
 const KEPT = `main ${dayName(DAY_ONE)}`; // what the round of the first day is kept as
+const KEPT_TWO = `main ${dayName(DAY_TWO)}`; // and that of the second
 
 /** A round as the players hand it over. The text of its one card tells it from the others. */
 const round = (text: string, createdAt = DAY_TWO): Deck => ({
@@ -168,6 +169,21 @@ describe('storing a round', () => {
     expect(picks()).toEqual(['preset:a', LAST_ROUND_ID]);
     await answer();
     expect(await saved).toBe(true);
+  });
+
+  it('is named by its day in a deck of its own, so that only one is called the last round', async () => {
+    const { written, answer, names, find } = ticked(OLD);
+    void written.store(round('baru'));
+    await answer(false);
+    await answer();
+    expect(names()).toEqual(['permainan terakhir', KEPT_TWO]);
+    written.started();
+
+    // The old round is still ticked, and cannot be copied for the next one either.
+    void written.store(round('lagi'));
+    await answer(false);
+    expect(find('own:4')?.cards[0].text).toBe('lagi');
+    expect(names()).toEqual(['permainan terakhir', KEPT_TWO, `${KEPT_TWO} (2)`]);
   });
 
   it('overwrites a stored round that has not been loaded yet, unseen', () => {

@@ -288,4 +288,18 @@ test.describe('on an iPhone', () => {
     await expectEditor(page);
     await expect.poll(() => stored(page, 'hub.installNudge')).toBe(true);
   });
+
+  test('the steps count as seen when the stored answer comes after them', async ({ page, context }) => {
+    await page.goto('/jidatan/');
+    await expect(installLink(page)).toBeVisible();
+    const release = await holdStore(context, 'kv');
+    await page.reload();
+    await installLink(page).click();
+    await goOn(page, 'lanjut di sini aja');
+    await release();
+    // Stored after the answer was read, so that is in by now.
+    await expect.poll(() => stored(page, 'hub.installNudge')).toBe(true);
+    await button(page, 'bikin deck').click();
+    await expectEditor(page);
+  });
 });

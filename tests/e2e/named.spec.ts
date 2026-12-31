@@ -961,7 +961,7 @@ test.describe('secret cards', () => {
     await playFirstRound(page);
     await settle(page);
     await deckBox(page, /^permainan terakhir/).check();
-    await refuseDeckSaves(page, 'main ');
+    await refuseDeckSaves(page, 'main ', 1); // the copy
     await writeSecondRound(page);
     await expect(heading(page)).toHaveText('semua udah nulis');
     await playNone(page);
@@ -973,6 +973,8 @@ test.describe('secret cards', () => {
     await expect(ownRows(page).filter({ hasText: '6 kartu' })).toContainText(WRITTEN);
     await expect(ownRows(page).filter({ hasText: '6 kartu' }).getByRole('button')).toHaveText('simpen');
     await expect(ownRows(page).filter({ hasText: '9 kartu' }).getByRole('button')).toHaveText('ubah');
+    await expect(ownRows(page).filter({ hasText: '9 kartu' })).toContainText(KEPT);
+    await expect(ownRow(page, WRITTEN)).toHaveCount(1);
   });
 
   test('batal while the ticked round is still being copied loses nothing', async ({ page, context }) => {
