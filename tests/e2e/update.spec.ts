@@ -1,4 +1,5 @@
 import { type BrowserContext, type Page, expect } from '@playwright/test';
+import photos from '../../src/presets/photos.json' with { type: 'json' };
 import {
   addPlayers,
   allowDeckSaves,
@@ -25,6 +26,7 @@ import {
 
 const WORKER = '**/sw.js';
 const PAGES = /^https?:\/\/[^/]+(\/|\/jidatan\/)$/; // as the worker and the browser ask for them
+const POLICY = /<meta http-equiv="content-security-policy"[^>]*>/;
 const BUILD = /(<meta name="build" content=")[^"]*/;
 const cacheNames = (page: Page) => page.evaluate(() => caches.keys());
 
@@ -33,7 +35,7 @@ async function waitForControl(page: Page) {
 }
 
 // The first visit gets a worker of an earlier version, as if the site was deployed again since.
-async function visitBeforeDeploy(page: Page, context: BrowserContext, path = '/') {
+async function visitBeforeDeploy(page: Page, context: BrowserContext, path = '/', policy = true) {
   await context.route(WORKER, async (route) => {
     const response = await route.fetch();
     const source = await response.text();
@@ -44,7 +46,8 @@ async function visitBeforeDeploy(page: Page, context: BrowserContext, path = '/'
   // The pages of that version, which its worker keeps.
   await context.route(PAGES, async (route) => {
     const response = await route.fetch();
-    await route.fulfill({ response, body: (await response.text()).replace(BUILD, '$1earlier') });
+    const html = (await response.text()).replace(BUILD, '$1earlier');
+    await route.fulfill({ response, body: policy ? html : html.replace(POLICY, '') });
   });
   await page.goto(path);
   await waitForControl(page);
@@ -133,6 +136,32 @@ test('old caches go', async ({ page, context, errors }) => {
   expect(names).not.toContain('hub-old');
   expect(names).toContain('preset-img-v1');
   expect(names.filter((name) => name.startsWith('hub-'))).toHaveLength(1);
+});
+
+test('a version from before the pages had a policy gives way, and takes the pictures that were replaced with it', async ({
+  page,
+  context,
+}) => {
+  const [current] = Object.keys(photos).map((file) => `/preset-img/${file}`);
+  const policies = page.locator('meta[http-equiv="content-security-policy"]');
+  const pictures = () =>
+    page.evaluate(async () =>
+      (await (await caches.open('preset-img-v1')).keys()).map(({ url }) => new URL(url).pathname).sort(),
+    );
+  await visitBeforeDeploy(page, context, '/', false);
+  await expect(policies).toHaveCount(0);
+  await page.evaluate(async (paths) => {
+    const cache = await caches.open('preset-img-v1');
+    // A picture is kept with what its answer depends on.
+    for (const path of paths) await cache.put(path, new Response('kept', { headers: { Vary: 'Accept' } }));
+  }, [current, '/preset-img/jajan-mulu/bakso-00000000.webp']);
+  expect(await pictures()).toHaveLength(2);
+
+  await mark(page);
+  await comeBack(page);
+  await expectUpdated(page);
+  await expect(policies).toHaveCount(1);
+  expect(await pictures()).toEqual([current]);
 });
 
 test('a first visit is not loaded again when its worker takes control', async ({ page }) => {

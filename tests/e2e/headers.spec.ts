@@ -13,6 +13,15 @@ test('the hub is served with the security headers', async ({ request }) => {
   expect(headers['permissions-policy']).not.toContain('gyroscope');
 });
 
+test('files with a hash in their name are kept for good', async ({ request }) => {
+  const asset = (await (await request.get('/')).text()).match(/\/_astro\/[^"]+/)?.[0];
+  for (const path of [asset ?? '', '/preset-img/jajan-mulu/bakso-c2615043.webp']) {
+    const res = await request.get(path);
+    expect(res.status()).toBe(200);
+    expect(res.headers()['cache-control'], path).toBe('public, max-age=31536000, immutable');
+  }
+});
+
 const KLIPY = ['https://static.klipy.com', 'https://static1.klipy.com', 'https://static2.klipy.com'];
 const GIPHY = ['media', 'media0', 'media1', 'media2', 'media3', 'media4', 'i'].map((name) => `https://${name}.giphy.com`);
 const WIKI_IMAGES = ['https://upload.wikimedia.org', 'https://thumb.wikimedia.org'];

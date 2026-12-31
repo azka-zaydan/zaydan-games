@@ -1,12 +1,15 @@
 const VERSION = '__VERSION__';
 const URLS = __URLS__;
+const PICTURES = __PRESET_IMAGES__;
 
 const PRECACHE_PREFIX = 'hub-';
 const PRECACHE = PRECACHE_PREFIX + VERSION;
 const IMAGE_CACHE = 'preset-img-v1';
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(PRECACHE).then((cache) => cache.addAll(URLS)));
+  // Past the browser's own cache, which can still have a page of the version before.
+  const requests = URLS.map((url) => new Request(url, { cache: 'reload' }));
+  event.waitUntil(caches.open(PRECACHE).then((cache) => cache.addAll(requests)));
 });
 
 self.addEventListener('activate', (event) => {
@@ -39,7 +42,20 @@ async function activate() {
   const names = await caches.keys();
   const stale = names.filter((name) => name.startsWith(PRECACHE_PREFIX) && name !== PRECACHE);
   await Promise.all(stale.map((name) => caches.delete(name)));
+  await dropOldPictures();
   await self.clients.claim();
+}
+
+// A replaced picture has another name, so nothing asks for the old one any more.
+async function dropOldPictures() {
+  try {
+    const cache = await caches.open(IMAGE_CACHE);
+    const kept = new Set(PICTURES);
+    const old = (await cache.keys()).filter(({ url }) => !kept.has(new URL(url).pathname));
+    await Promise.all(old.map((request) => cache.delete(request, { ignoreVary: true })));
+  } catch {
+    // They only take up room, and the next version tries again.
+  }
 }
 
 // A Vary header from the host must not turn a precached file into a miss while offline.

@@ -39,11 +39,12 @@ export default function serviceWorker(): AstroIntegration {
     hooks: {
       'astro:build:done': async ({ dir, logger }) => {
         const root = fileURLToPath(dir);
-        const { version, urls } = buildPrecache(await hashFiles(root));
         const template = await readFile(new URL('./sw-template.js', import.meta.url), 'utf8');
+        const { version, urls, pictures } = buildPrecache(await hashFiles(root), template);
         const worker = template
           .replace('__VERSION__', () => version)
-          .replace('__URLS__', () => JSON.stringify(urls));
+          .replace('__URLS__', () => JSON.stringify(urls))
+          .replace('__PRESET_IMAGES__', () => JSON.stringify(pictures));
         await writeFile(join(root, 'sw.js'), worker);
         await stampPages(root, version);
         logger.info(`sw.js version ${version}, ${urls.length} urls`);

@@ -297,6 +297,8 @@ test('every precached URL is served directly with status 200', async ({ request,
   expect(urls).toContain('/privasi/');
   // Too much to fetch up front: each is kept once it was shown.
   expect(urls.filter((url) => url.startsWith('/preset-img/'))).toEqual([]);
+  // The system asks for the large icons when the site is installed; the licenses are only read online.
+  expect(urls.filter((url) => url.endsWith('-512.png') || url === '/licenses.txt')).toEqual([]);
   // Only a chat app asks for these.
   expect(urls.filter((url) => url.startsWith('/og/'))).toEqual([]);
   for (const url of urls) {
