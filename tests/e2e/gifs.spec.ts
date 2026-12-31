@@ -63,6 +63,13 @@ const withCors = (contentType: string) => ({ 'access-control-allow-origin': '*',
 const reply = (route: Route, body: unknown) =>
   route.fulfill({ status: 200, headers: withCors('application/json'), body: JSON.stringify(body) });
 
+// The requests are counted and read, but never compared whole: a test that fails prints what it compared, and an address
+// can hold a key.
+const paramsOf = ({ searchParams }: URL) => ({
+  ...Object.fromEntries(searchParams),
+  ...(searchParams.has('api_key') ? { api_key: 'given' } : {}),
+});
+
 const file = (name: string) => readFile(new URL(`./fixtures/${name}`, import.meta.url));
 
 /** The recorded page of results, and as the second and last one the same GIFs under other IDs and titles. */
@@ -281,7 +288,7 @@ test('the search starts out empty on both tabs, so that its placeholder shows', 
   }
   await button(page, 'cari foto').click();
   await expect(photoQuery(page)).toHaveValue('kucing');
-  expect([...klipy.searches, ...giphy.searches]).toEqual([]);
+  expect(klipy.searches.length + giphy.searches.length).toBe(0);
 });
 
 test('what the providers want said in English is marked as English', async ({ page }) => {
@@ -300,12 +307,12 @@ test('nothing is asked before the form is sent, and then once', async ({ page, k
     ),
   ).toBeVisible();
   await query(page).fill('kucing oren');
-  expect(klipy.searches).toEqual([]);
+  expect(klipy.searches.length).toBe(0);
 
   await button(page, 'cari').click();
   await expectPicks(page, NAMES);
   await expect(button(page, 'cari')).toBeFocused();
-  expect(klipy.searches.map(({ searchParams }) => Object.fromEntries(searchParams))).toEqual([
+  expect(klipy.searches.map(paramsOf)).toEqual([
     { q: 'kucing oren', page: '1', per_page: '12', content_filter: 'off', locale: 'id_ID' },
   ]);
   await expectDrawn(picks(page).first().locator('img'));
@@ -320,7 +327,7 @@ test('a blank query is not sent', async ({ page, klipy }) => {
   await button(page, 'cari').click();
   await expect(query(page)).toBeFocused();
   await expect(page.getByText(NONE)).toHaveCount(0);
-  expect(klipy.searches).toEqual([]);
+  expect(klipy.searches.length).toBe(0);
 });
 
 test('a picked GIF is stored as its number and nothing else', async ({ page, klipy }) => {
@@ -331,7 +338,7 @@ test('a picked GIF is stored as its number and nothing else', async ({ page, kli
   await expectDrawn(draftForm(page).locator('img'));
   await expect(inside(draftForm(page), 'hapus GIF')).toBeVisible();
   await expect(inside(draftForm(page), 'hapus foto')).toHaveCount(0);
-  expect(klipy.lookups).toEqual([]);
+  expect(klipy.lookups.length).toBe(0);
 
   await button(page, 'selesai').click();
   await expect(button(page, `ubah ${TODAY}`)).toBeVisible();
@@ -348,7 +355,7 @@ test('a picked GIF is stored as its number and nothing else', async ({ page, kli
   await button(page, 'intip').click();
   await expectDrawn(row(page, 'kucing').locator('img'));
   await expect(badge(row(page, 'kucing'))).toHaveCount(0);
-  expect(klipy.lookups.map(({ searchParams }) => Object.fromEntries(searchParams))).toEqual([{ ids: FIRST.id }]);
+  expect(klipy.lookups.map(paramsOf)).toEqual([{ ids: FIRST.id }]);
 });
 
 test('the same query is not asked for again', async ({ page, klipy }) => {
@@ -362,7 +369,7 @@ test('the same query is not asked for again', async ({ page, klipy }) => {
   await query(page).fill('kucing');
   await button(page, 'cari').click();
   await expectPicks(page, NAMES);
-  expect(klipy.searches).toHaveLength(1);
+  expect(klipy.searches.length).toBe(1);
 });
 
 test.describe('lagi', () => {
@@ -436,7 +443,7 @@ test('is not asked for while offline', async ({ page, context, klipy }) => {
   await context.setOffline(true);
   await button(page, 'cari').click();
   await expect(page.getByRole('alert')).toHaveText(OFFLINE);
-  expect(klipy.searches).toEqual([]);
+  expect(klipy.searches.length).toBe(0);
 });
 
 test('a GIF whose image does not load is left out', async ({ page }) => {
@@ -491,7 +498,7 @@ test('a GIF that is gone shows as a square, and can still be taken off', async (
   await openAgain(page);
   await peekUntilAnswered(page, '/gifs/items');
   await expect(badge(row(page, 'kucing'))).toBeVisible();
-  expect(klipy.lookups).toHaveLength(1);
+  expect(klipy.lookups.length).toBe(1);
   await expect(page.locator('img')).toHaveCount(0);
   expect(await boxOf(badge(row(page, 'kucing')))).toMatchObject({ width: 44, height: 44 });
 
@@ -518,7 +525,7 @@ test('the GIFs of all cards are looked up in one request', async ({ page, klipy 
     await expect(cardCount(page, i + 1)).toBeVisible();
   }
   await expect(page.getByText('kesimpen di perangkat ini')).toBeVisible();
-  expect(klipy.lookups).toEqual([]);
+  expect(klipy.lookups.length).toBe(0);
 
   await comeBack(page);
   await expectDrawn(row(page, 'kucing').locator('img'));
@@ -603,15 +610,15 @@ test.describe('the tabs', () => {
     await tab(page, 'GIPHY').click();
     await expect(tab(page, 'GIPHY')).toBeFocused();
     await expect(page.getByText('kata yang lu cari dikirim ke GIPHY.')).toBeVisible();
-    expect(giphy.searches).toEqual([]);
+    expect(giphy.searches.length).toBe(0);
     await query(page).fill('kucing');
     await button(page, 'cari').click();
     await expectPicks(page, GIPHY_NAMES);
     await expectDrawn(picks(page).first().locator('img'));
-    expect(giphy.searches.map(({ searchParams }) => Object.fromEntries(searchParams))).toEqual([
-      { api_key: expect.any(String), q: 'kucing', limit: '12', offset: '0', lang: 'id' },
+    expect(giphy.searches.map(paramsOf)).toEqual([
+      { api_key: 'given', q: 'kucing', limit: '12', offset: '0', lang: 'id' },
     ]);
-    expect(klipy.searches).toEqual([]);
+    expect(klipy.searches.length).toBe(0);
   });
 
   test('the mark of GIPHY is on its tab only, unchanged and large enough, and KLIPY is named on its own', async ({ page }) => {
@@ -648,7 +655,7 @@ test.describe('the tabs', () => {
       expect.objectContaining({ cards: [{ id: expect.any(String), text: 'kucing', media: GIPHY_FIRST }] }),
     ]);
     expect(await readAll(page, STORES.media)).toEqual([]);
-    expect(giphy.lookups).toEqual([]);
+    expect(giphy.lookups.length).toBe(0);
   });
 
   test('each keeps what it had, and switching sends nothing', async ({ page, klipy, giphy }) => {
@@ -663,8 +670,8 @@ test.describe('the tabs', () => {
       await expectPicks(page, GIPHY_NAMES);
       await expect(query(page)).toHaveValue('anjing');
     }
-    expect(klipy.searches).toHaveLength(1);
-    expect(giphy.searches).toHaveLength(1);
+    expect(klipy.searches.length).toBe(1);
+    expect(giphy.searches.length).toBe(1);
   });
 
   test('an answer that comes after a switch waits on its own tab', async ({ page, klipy }) => {
@@ -1222,8 +1229,8 @@ test.describe('during a round', () => {
         await expect(page.getByText('GIF dari KLIPY dan GIPHY', { exact: true })).toBeVisible();
         await expectDrawn(mark(page));
         expect(klipy.lookups.map(({ searchParams }) => searchParams.get('ids'))).toEqual([ORANGE.media.id]);
-        expect(giphy.lookups.map(({ searchParams }) => Object.fromEntries(searchParams))).toEqual([
-          { api_key: expect.any(String), ids: CAT_NO.media.id },
+        expect(giphy.lookups.map(paramsOf)).toEqual([
+          { api_key: 'given', ids: CAT_NO.media.id },
         ]);
       });
 
@@ -1336,7 +1343,7 @@ test.describe('during a round', () => {
   test('one lookup serves every session', async ({ page, klipy }) => {
     const cards = { kucing: ORANGE, oren: BLEH, garong: HAPPY };
     await openDeck(page, cards);
-    expect(klipy.lookups).toEqual([]);
+    expect(klipy.lookups.length).toBe(0);
     let text = await playFirst(page);
     for (let n = 0; n < 3; n++) {
       if (n > 0) text = await nextCard(page);
@@ -1378,7 +1385,7 @@ test.describe('during a round', () => {
     }
     expect(await page.evaluate(() => Reflect.get(window, 'sources'))).toEqual([]);
     // By fetch or by the video.
-    expect(asked).toHaveLength(before);
+    expect(asked.length).toBe(before);
   });
 
   test('a round after one where the browser refused to play tries the clips again', async ({ page }) => {
@@ -1417,7 +1424,7 @@ test.describe('during a round', () => {
     const second = await nextCard(page);
     await expect(image(page)).toHaveAttribute('src', gifOf(TWO, second).still);
     await expectBeside(page, image(page));
-    expect(asked).toEqual([]);
+    expect(asked.length).toBe(0);
   }
 
   test('GIFs hold still when the setting says so', async ({ page }) => {
@@ -1453,7 +1460,7 @@ test.describe('during a round', () => {
     klipy.items = 'nothing';
     await openDeck(page, TWO);
     await playFirst(page);
-    expect(klipy.lookups).toHaveLength(1);
+    expect(klipy.lookups.length).toBe(1);
     await expectTextOnly(page);
     await nextCard(page);
     await expectTextOnly(page);
@@ -1515,7 +1522,7 @@ test.describe('during a round', () => {
     }
     await answer(page);
     await expectTotals(page, 8, 0, 0);
-    expect(klipy.lookups).toHaveLength(1);
+    expect(klipy.lookups.length).toBe(1);
     await expectLogged(errors, '500');
   });
 
@@ -1535,7 +1542,7 @@ test.describe('during a round', () => {
       await openDeck(page, TWENTY);
       await playFirst(page);
       await expectTextOnly(page);
-      expect(klipy.lookups).toHaveLength(1);
+      expect(klipy.lookups.length).toBe(1);
       await expectLogged(errors, '500');
       klipy.items = 'any';
     }
@@ -1547,7 +1554,7 @@ test.describe('during a round', () => {
         await nextCard(page);
         await expectTextOnly(page);
       }
-      expect(klipy.lookups).toHaveLength(1);
+      expect(klipy.lookups.length).toBe(1);
       await page.clock.runFor(10_000);
       const text = await nextCard(page);
       await expectPlaying(page, { ...ORANGE, media: gifOf(TWENTY, text).media });
@@ -1557,7 +1564,7 @@ test.describe('during a round', () => {
       }
       await answer(page);
       await expectTotals(page, 20, 0, 0);
-      expect(klipy.lookups).toHaveLength(2);
+      expect(klipy.lookups.length).toBe(2);
       expect(askedFor(klipy.lookups[1])).toHaveLength(13); // 20 without the 7 that came up before
       expect(askedFor(klipy.lookups[1])).toContain(gifOf(TWENTY, text).media.id);
     });
@@ -1568,7 +1575,7 @@ test.describe('during a round', () => {
         await button(page, 'udahan').click();
         await expectTotals(page, 0, 0, 0);
         await page.clock.runFor(30_000);
-        expect(klipy.lookups).toHaveLength(1);
+        expect(klipy.lookups.length).toBe(1);
         const videos = watchVideos(page);
         await goOn(page, again);
         await expectPhase(page, 'siap');
@@ -1579,7 +1586,7 @@ test.describe('during a round', () => {
         await tapReady(page);
         await passCountdown(page);
         await expectPlaying(page, ORANGE);
-        expect(klipy.lookups).toHaveLength(2);
+        expect(klipy.lookups.length).toBe(2);
       });
     }
   });
@@ -1709,8 +1716,8 @@ test.describe('during a round', () => {
     await expect(page.locator('img')).toHaveCount(0);
     await answer(page);
     await expectTotals(page, 2, 0, 0);
-    expect(klipy.lookups).toEqual([]);
-    expect(asked).toEqual([]);
+    expect(klipy.lookups.length).toBe(0);
+    expect(asked.length).toBe(0);
   });
 
   test('a clip that comes after its card has gone changes nothing on the next one', async ({ page }) => {
