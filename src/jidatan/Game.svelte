@@ -590,6 +590,10 @@
     onlink={(text) => {
       unanswered = text;
     }}
+    onkept={(text) => {
+      // A saving that takes long can end when another link is open.
+      if (unanswered === text) unanswered = null;
+    }}
     onsave={saveReceived}
     onrest={(rest) => {
       awaitsVersion = rest;

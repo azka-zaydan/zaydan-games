@@ -189,7 +189,7 @@ export const id = {
     'isinya teks kartu, GIF, sama foto dari Wikipedia. gak ada yang diunggah: deck-nya ada di dalem link itu sendiri.',
   'share.link.preparing': 'nyiapin link',
   'share.link.left': '{n} kartu fotonya gak ikut di link. kalo mau fotonya ikut, kirim sebagai file.',
-  'share.merged': '{n} kartu yang teksnya sama digabung jadi satu.',
+  'share.merged': '{n} kartu dobel gak ikut: teksnya sama kayak kartu lain.',
   'share.link.long':
     'linknya panjang ({n} karakter). di sebagian aplikasi chat bisa kepotong; kalo gak kebuka di sana, kirim sebagai file.',
   'share.link.tooLong': 'deck ini kepanjangan buat jadi link. kirim sebagai file aja.',
@@ -214,7 +214,8 @@ export const id = {
   'share.file.download': 'unduh file',
   'share.file.downloaded': 'filenya ada di folder unduhan. dari WhatsApp, kirim sebagai dokumen.',
   'share.file.tooBig': 'deck ini kegedean buat jadi satu file (maksimal 128 MB). kurangin kartu yang ada fotonya.',
-  'share.file.failed': 'gagal bikin file.',
+  'share.file.failed':
+    'gagal bikin file. coba sekali lagi; kalo tetep gagal, kirim lewat link (foto dari galeri gak ikut).',
   'share.close': 'tutup',
   'share.close.label': 'tutup bagiin',
 
@@ -225,16 +226,18 @@ export const id = {
   'receive.file.pick': 'pilih file deck',
   'receive.file.note': 'filenya berakhiran .zip. jangan dibuka dulu di aplikasi File: langsung pilih dari sini.',
   'receive.checking': 'ngecek',
-  'receive.error.none': 'gak nemu link deck di situ.',
+  'receive.error.none': 'gak nemu link deck di situ. salin lagi linknya dari chat, terus tempel di sini.',
   'receive.error.version': 'link ini dari versi game yang lebih baru. gamenya lagi ngambil versi itu, tunggu bentar.',
   'receive.error.version.none':
     'link ini dari versi game yang lebih baru, tapi versi itu belom nyampe ke sini. tutup semua tab game ini, terus buka lagi linknya.',
-  'receive.error.tooLong': 'linknya kepanjangan, kayaknya bukan link deck.',
+  'receive.error.tooLong':
+    'linknya kepanjangan, kayaknya bukan link deck. minta link yang bener, atau minta file-nya.',
   'receive.error.broken': 'linknya rusak atau kepotong. minta dikirim ulang, atau minta file-nya.',
   'receive.error.unsupported': 'browser ini belom bisa buka link deck. minta file-nya aja.',
   'receive.error.offline':
     'lagi gak ada sambungan. foto Wikipedia di deck ini cuma bisa diunduh pas online, jadi belom disimpen. nyalain internet dulu, terus simpen lagi.',
-  'receive.error.tooBig': 'filenya kegedean (maksimal 128 MB).',
+  'receive.error.tooBig':
+    'filenya kegedean (maksimal 128 MB), kayaknya bukan file deck. pilih file lain, atau minta dikirim ulang.',
   'receive.error.notDeck': 'ini bukan file deck, atau filenya udah diubah. minta file aslinya.',
   'receive.error.unreadable': 'filenya gak kebaca. simpen dulu ke HP, terus pilih lagi.',
   'receive.error.photo': 'ada foto di file ini yang rusak. gak ada yang disimpen. minta dikirim ulang.',

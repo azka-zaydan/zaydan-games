@@ -41,7 +41,8 @@ interface Content<P> {
 
 /**
  * Never rejects. Reads one picture at a time. A picture that is not `image/jpeg` or cannot be loaded stays behind and
- * counts in `left`. `merged` counts the cards whose text another one has too.
+ * counts in `left`. `merged` counts the cards that stay behind because another one has their
+ * text.
  */
 export async function writeDeckFile<P>(
   deck: Deck,

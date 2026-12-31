@@ -103,8 +103,9 @@ function fit(name: string, suffix: string): string {
   if (textLength(name) <= room) return name + suffix;
   const points = [...name].slice(0, room);
   const space = points.lastIndexOf(' ');
-  // One long word is cut inside, with room left for the "…".
-  const base = points.slice(0, space > 0 ? space : room - 1).join('').trimEnd();
+  // Inside a word when little would be left before it, with room for the "…".
+  const cut = points.slice(0, space >= room / 2 ? space : room - 1).join('');
+  const base = cut.replace(/[\s…]+$/, ''); // the name can have been shortened before
   return `${base}…${suffix}`;
 }
 

@@ -31,13 +31,26 @@
     pictures: Pictures;
     onopened: () => void; // `arrived` is being read here, and a later link may take its place
     onlink: (text: string | null) => void; // what `unanswered` is from now on
+    onkept: (link: string) => void; // the deck of this link is stored, perhaps after this screen was left
     onsave: (deck: Deck) => Promise<boolean>;
     onrest: (atRest: boolean) => void; // whether a reload is what the player waits for, so that it loses nothing
     onrelease: (mediaIds: readonly string[]) => void; // pictures were stored for a deck that is not kept
     onclose: (savedId: string | null) => void;
   }
 
-  const { arrived, unanswered, taken, pictures, onopened, onlink, onsave, onrest, onrelease, onclose }: Props = $props();
+  const {
+    arrived,
+    unanswered,
+    taken,
+    pictures,
+    onopened,
+    onlink,
+    onkept,
+    onsave,
+    onrest,
+    onrelease,
+    onclose,
+  }: Props = $props();
 
   type Refusal = Extract<ReadLink, { ok: false }>['reason'];
   const REFUSALS: Record<Refusal, MessageKey> = {
@@ -54,7 +67,7 @@
 
   type Way = 'link' | 'file';
   type Sent =
-    | { way: 'link'; deck: SharedDeck; url: string }
+    | { way: 'link'; deck: SharedDeck; url: string; text: string } // text: what it was read from
     | { way: 'file'; deck: FileDeck; file: PickedFile; entries: readonly ZipEntry[] };
 
   type Step =
@@ -174,7 +187,7 @@
       if (!read.ok && read.reason === 'version') waitForVersion(text);
       return;
     }
-    lookAt({ way: 'link', deck: read.shared, url: pageAddress() + linkFragment(link.data) });
+    lookAt({ way: 'link', deck: read.shared, url: pageAddress() + linkFragment(link.data), text });
     void focusOn(() => title);
   }
 
@@ -271,8 +284,8 @@
     const deck =
       from.way === 'link' ? receivedDeck(from.deck, made, stored) : unpackedDeck(from.deck, made, stored);
     const kept = await onsave(deck);
-    if (kept) onlink(null);
-    else onrelease([...stored.values()]);
+    if (!kept) onrelease([...stored.values()]);
+    else if (from.way === 'link') onkept(from.text);
     if (gone) return;
     if (kept) {
       tapped.turn();
@@ -472,23 +485,24 @@
       {/if}
     </div>
     <div class="action-bar">
-      {#if progress !== null}
-        <!-- The line takes the place of the button that started this, and the button to give up is above it at the
-             right, where nothing is before or after: a double tap on either does no more than one tap. -->
-        <div class="flex flex-col gap-4">
-          {#if step.at === 'saving' && step.stop !== null}
-            <button type="button" class="btn-quiet self-end" onclick={giveUp}>{t('receive.stop')}</button>
-          {/if}
-          <p role="status" class="flex min-h-12 items-center font-mono text-sm">
-            {t(looksAt.way === 'link' ? 'receive.saving.wiki' : 'receive.saving.photos', progress)}
-          </p>
+      <!-- While pictures are stored, the line takes the place of the two buttons, however many rows they need, and the
+           button to give up is above that place: a double tap on any of them does no more than one tap. -->
+      {#if step.at === 'saving' && step.stop !== null}
+        <div class="mb-2 flex justify-end">
+          <button type="button" class="btn-quiet" onclick={giveUp}>{t('receive.stop')}</button>
         </div>
-      {:else}
-        <div class="action-row">
+      {/if}
+      <div class="grid *:[grid-area:1/1]">
+        <div class={['action-row', progress !== null && 'invisible']}>
           <button type="button" class="btn-quiet" onclick={dismiss}>{t('receive.cancel')}</button>
           <button type="button" class="btn-main" onclick={save}>{t('receive.save')}</button>
         </div>
-      {/if}
+        {#if progress !== null}
+          <p role="status" class="self-center font-mono text-sm">
+            {t(looksAt.way === 'link' ? 'receive.saving.wiki' : 'receive.saving.photos', progress)}
+          </p>
+        {/if}
+      </div>
     </div>
   {:else}
     <button type="button" class="btn-quiet clear-of-bar self-start" onclick={leave}>

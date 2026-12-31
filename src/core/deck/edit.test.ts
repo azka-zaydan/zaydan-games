@@ -287,6 +287,19 @@ describe('uniqueName at the name limit', () => {
     const name = 'Nongkrong Malem Minggu Bareng Anak Kosan';
     expect(uniqueName(name, [name])).toBe('Nongkrong Malem Minggu Bareng Anak… (2)');
   });
+  it('does not end a name that was shortened before in a second "…"', () => {
+    const name = 'Nongkrong Malem Minggu Bareng Anak… (2)';
+    expect(uniqueName(name, [name])).toBe('Nongkrong Malem Minggu Bareng Anak… (3)');
+    expect(uniqueName(`${'a'.repeat(35)}… (2)`, [`${'a'.repeat(35)}… (2)`])).toBe(`${'a'.repeat(35)}… (3)`);
+    expect(uniqueName(`${'a'.repeat(34)}… (2)b`, [`${'a'.repeat(34)}… (2)b`])).toBe(`${'a'.repeat(34)}… (2)`);
+  });
+  it('cuts inside a word when little would be left before it', () => {
+    const name = `di ${'a'.repeat(37)}`;
+    expect(uniqueName(name, [name])).toBe(`di ${'a'.repeat(32)}… (2)`);
+    const half = (before: number) => `${'b'.repeat(before)} ${'a'.repeat(DECK_NAME_MAX - 1 - before)}`;
+    expect(uniqueName(half(18), [half(18)])).toBe(`${'b'.repeat(18)}… (2)`);
+    expect(uniqueName(half(17), [half(17)])).toBe(`${'b'.repeat(17)} ${'a'.repeat(17)}… (2)`);
+  });
   it('trims a space left at the end of the shortened base', () => {
     const name = `${'a'.repeat(35)} bcde`;
     expect(uniqueName(name, [name])).toBe(`${'a'.repeat(35)}… (2)`);

@@ -335,12 +335,12 @@ test('a refusal to copy that comes late leaves the focus where the player went',
   await expect(button(page, 'siapin file')).toBeFocused();
 });
 
-test('says how many cards with the same text went in as one, by link and by file', async ({ page }) => {
-  const merged = (part: Locator) => part.getByText('2 kartu yang teksnya sama digabung jadi satu.', { exact: true });
+test('says how many cards stay behind because another one has their text, by link and by file', async ({ page }) => {
+  const merged = (part: Locator) => part.getByText('1 kartu dobel gak ikut: teksnya sama kayak kartu lain.', { exact: true });
   await openPanel(page);
   await button(page, 'siapin file').click();
   await expect(filePart(page).getByRole('status')).toHaveText(/^filenya siap/);
-  await expect(panel(page)).not.toContainText('digabung');
+  await expect(panel(page)).not.toContainText('dobel');
 
   // Two players can write the same card in secret, and the round can be kept as a deck.
   await expect.poll(async () => (await decksOf(page))[0]?.cards.length).toBe(2);
@@ -636,7 +636,9 @@ test.describe('as a file', () => {
     });
     await openPanel(page);
     await button(page, 'siapin file').click();
-    await expect(filePart(page).getByRole('alert')).toHaveText('gagal bikin file.');
+    await expect(filePart(page).getByRole('alert')).toHaveText(
+      'gagal bikin file. coba sekali lagi; kalo tetep gagal, kirim lewat link (foto dari galeri gak ikut).',
+    );
     await expect(filePart(page).getByRole('button')).toHaveText(['siapin file']);
     await expect(filePart(page).getByRole('heading')).toBeFocused();
     await expect(status(page)).toHaveText('');
@@ -728,6 +730,7 @@ test.describe('taking a deck in', () => {
     'link ini dari versi game yang lebih baru, tapi versi itu belom nyampe ke sini. tutup semua tab game ini, terus buka lagi linknya.';
   const OFFLINE =
     'lagi gak ada sambungan. foto Wikipedia di deck ini cuma bisa diunduh pas online, jadi belom disimpen. nyalain internet dulu, terus simpen lagi.';
+  const NO_LINK = 'gak nemu link deck di situ. salin lagi linknya dari chat, terus tempel di sini.';
   const NOT_SAVED =
     'gagal nyimpen di perangkat ini. gak ada yang disimpen. coba tutup tab lain, atau cek ruang penyimpanan lu.';
   const PLAIN: SharedDeck = { name: NAME, style: 'peragain', cards: CARDS.map((text) => ({ text })) };
@@ -882,10 +885,13 @@ test.describe('taking a deck in', () => {
     expect(reason.y).toBeGreaterThanOrEqual(field.y + field.height);
     expect(reason.y).toBeLessThan((await boxOf(button(page, 'pilih file deck'))).y);
     for (const [text, reason] of [
-      ['halo', 'gak nemu link deck di situ.'],
+      ['halo', NO_LINK],
       ['#d=2abc0', NEWER],
       ['#d=hello', BROKEN],
-      [linkFragment('A'.repeat(16_001)), 'linknya kepanjangan, kayaknya bukan link deck.'],
+      [
+        linkFragment('A'.repeat(16_001)),
+        'linknya kepanjangan, kayaknya bukan link deck. minta link yang bener, atau minta file-nya.',
+      ],
     ] as const) {
       await box(page).fill(text);
       await button(page, 'buka').click();
@@ -951,7 +957,7 @@ test.describe('taking a deck in', () => {
     await box(page).fill('halo');
     await button(page, 'buka').click();
     await page.clock.runFor(10_000);
-    await expect(page.getByRole('alert')).toHaveText('gak nemu link deck di situ.');
+    await expect(page.getByRole('alert')).toHaveText(NO_LINK);
   });
 
   test('what is no link at all is not taken for one of a later version', async ({ page }) => {
@@ -1483,6 +1489,44 @@ test.describe('taking a deck in', () => {
     await expect(preview(page)).toHaveCount(0);
   });
 
+  test('a deck whose saving ends late does not take away the link that was opened after it', async ({ page, context }) => {
+    const allow = await holdSensors(page);
+    await openSetup(page);
+    await deckBox(page, /Jajan Mulu/).check();
+    await goOn(page, 'mulai');
+    await paste(page, await fragmentOf(PLAIN));
+    await expect(preview(page)).toBeFocused();
+    const release = await holdStore(context, STORES.decks);
+    await button(page, 'simpen deck ini').click();
+    await allow();
+    await expectPhase(page, 'siap');
+    await goOn(page, 'udahan');
+    await goOn(page, 'balik');
+    await expect(preview(page)).toBeFocused();
+    await page.clock.runFor(SETTLE);
+    await button(page, 'gak jadi').click();
+    await button(page, 'balik').click();
+
+    // The browser asks once more, and the other link is opened before the first deck is stored.
+    await page.evaluate(() => {
+      const answer = new Promise((resolve) => Reflect.set(window, 'allow', () => resolve('granted')));
+      for (const name of ['DeviceOrientationEvent', 'DeviceMotionEvent']) {
+        Reflect.set(Reflect.get(window, name), 'requestPermission', () => answer);
+      }
+    });
+    await goOn(page, 'mulai');
+    await paste(page, await fragmentOf({ ...PLAIN, name: 'yang baru' }));
+    await expect(line(page, 'yang baru')).toBeVisible();
+    await release();
+    await expect.poll(async () => (await decksOf(page)).map(({ name }) => name)).toEqual([NAME]);
+    await allow();
+    await expectPhase(page, 'siap');
+    await goOn(page, 'udahan');
+    await goOn(page, 'balik');
+    await expect(preview(page)).toBeFocused();
+    await expect(line(page, 'yang baru')).toBeVisible();
+  });
+
   /** That the button is the one filled button there is, in the bar that ends the screen. */
   async function expectMain(page: Page, name: string) {
     const COBALT = 'rgb(36, 56, 255)';
@@ -1509,7 +1553,7 @@ test.describe('taking a deck in', () => {
     await expectMain(page, 'balik ke deck');
   });
 
-  for (const width of [195, 320, 390]) {
+  for (const width of [160, 195, 320, 390]) {
     test(`batal is not under a finger that taps twice at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 660 });
       await answerWiki(page, () => new Promise(() => {}));
@@ -1873,7 +1917,9 @@ test.describe('taking a deck in', () => {
       await writeFile(huge, '');
       await truncate(huge, 128 * 1024 * 1024 + 1);
       await input(page).setInputFiles(huge);
-      await expect(alert(page)).toHaveText('filenya kegedean (maksimal 128 MB).');
+      await expect(alert(page)).toHaveText(
+        'filenya kegedean (maksimal 128 MB), kayaknya bukan file deck. pilih file lain, atau minta dikirim ulang.',
+      );
       await writeFile(huge, ''); // the results are kept, and need not be that large
 
       await page.evaluate(() => {

@@ -104,10 +104,10 @@ describe('writeDeckFile', () => {
     });
   });
 
-  it('says how many cards had the same text, since each text goes in once', async () => {
+  it('says how many cards stay behind because each text goes in once', async () => {
     const cards = ['cilok', 'Monas', 'monas'].map((text, i) => ({ id: `${i}`, text, author: `pemain ${i}` }));
     const written = await writeDeckFile(deckOf(cards), setUp());
-    expect(written).toMatchObject({ ok: true, merged: 2 });
+    expect(written).toMatchObject({ ok: true, merged: 1 });
     expect(open(written).packed.cards).toEqual([{ text: 'cilok' }, { text: 'Monas' }]);
   });
 

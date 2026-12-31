@@ -103,7 +103,7 @@ describe('packDeck', () => {
       ]),
     );
     expect(left).toBe(1);
-    expect(merged).toBe(3);
+    expect(merged).toBe(2);
     expect(photos).toStrictEqual([{ mediaId: 'b', name: 'p/000.jpg' }]);
     expect(packed.cards).toStrictEqual([{ text: 'Monas', media: { kind: 'photo', file: 'p/000.jpg' } }]);
   });

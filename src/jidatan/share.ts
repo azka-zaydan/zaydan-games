@@ -21,7 +21,7 @@ export interface LinkDeps {
 }
 
 export type MadeLink =
-  // merged: cards whose text another one has too; long: the whole url has LINK_LONG characters or more
+  // merged: cards that stay behind because another one has their text; long: the whole url has LINK_LONG characters or more
   | { ok: true; url: string; left: number; merged: number; long: boolean }
   | { ok: false; reason: 'too-long' | 'failed' };
 
