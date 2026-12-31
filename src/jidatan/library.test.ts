@@ -58,11 +58,11 @@ function fakeStore() {
       await settle();
     },
     async stored(...decks: Deck[]) {
-      loaded({ decks, complete: true });
+      loaded({ decks, complete: true, spared: [] });
       await settle();
     },
-    async storedInPart(...decks: Deck[]) {
-      loaded({ decks, complete: false });
+    async storedInPart(spared: string[], ...decks: Deck[]) {
+      loaded({ decks, complete: true, spared });
       await settle();
     },
     settle,
@@ -361,17 +361,26 @@ describe('createLibrary', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
-  it('says whether the load brought everything that is stored', async () => {
+  it('says which pictures the load could not place', async () => {
     const whole = setUp();
     const loading = whole.library.load();
     await whole.stored(deck('a'));
-    expect(await loading).toBe(true);
+    expect(await loading).toEqual([]);
 
     const part = setUp();
     const loadingPart = part.library.load();
-    await part.storedInPart(deck('a'));
-    expect(await loadingPart).toBe(false);
+    await part.storedInPart(['m'], deck('a'));
+    expect(await loadingPart).toEqual(['m']);
     expect(part.ids()).toEqual(['a']);
+  });
+
+  it('knows of no pictures when storage failed', async () => {
+    const { store } = fakeStore();
+    const library = createLibrary(
+      { ...store, load: () => Promise.resolve({ decks: [], complete: false, spared: [] }) },
+      () => {},
+    );
+    await expect(library.load()).resolves.toBeNull();
   });
 
   it('survives a load that rejects', async () => {
@@ -381,7 +390,7 @@ describe('createLibrary', () => {
       onChange,
     );
 
-    await expect(library.load()).resolves.toBe(false);
+    await expect(library.load()).resolves.toBeNull();
     expect(library.state()).toEqual({ decks: [], failed: false });
     expect(onChange).not.toHaveBeenCalled();
   });

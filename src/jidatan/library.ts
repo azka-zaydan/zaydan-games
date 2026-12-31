@@ -5,7 +5,8 @@ import type { Deck } from '../core/deck/types';
 
 export interface StoredDecks {
   decks: Deck[];
-  complete: boolean; // nothing that is stored is missing from `decks`
+  complete: boolean; // storage answered
+  spared: string[]; // what can be the id of a picture on a deck or card that is stored but not in `decks`
 }
 
 export interface DeckStore {
@@ -22,8 +23,8 @@ export interface LibraryState {
 
 export interface Library {
   state(): LibraryState;
-  /** Adds the stored decks. Resolves whether that was all of them: false when storage failed or something could not be read. */
-  load(): Promise<boolean>;
+  /** Adds the stored decks. Resolves the `spared` of the store, or null when storage failed. */
+  load(): Promise<string[] | null>;
   put(deck: Deck): Promise<boolean>; // add or replace by id
   remove(id: string): Promise<boolean>;
 }
@@ -75,11 +76,12 @@ export function createLibrary(store: DeckStore, onChange: (state: LibraryState) 
     state: () => state,
 
     async load() {
-      const { decks, complete } = await store.load().catch((): StoredDecks => ({ decks: [], complete: false }));
+      const failed: StoredDecks = { decks: [], complete: false, spared: [] };
+      const { decks, complete, spared } = await store.load().catch(() => failed);
       const held = new Set(state.decks.map((deck) => deck.id));
       const added = decks.filter((deck) => !held.has(deck.id) && !removed.has(deck.id));
       if (added.length > 0) publish({ decks: [...state.decks, ...added].sort(newestFirst) });
-      return complete;
+      return complete ? spared : null;
     },
 
     async put(deck) {

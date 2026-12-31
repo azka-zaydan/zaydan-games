@@ -40,8 +40,8 @@ export interface Pictures {
   readonly gifs: Gifs | null;
   /** Removes those of `ids` that none of `decks` points at, and revokes their URLs. */
   release(ids: readonly string[], decks: readonly Deck[]): Promise<void>;
-  /** Removes stored pictures that none of `decks` points at and that are older than SWEEP_AGE_MS. */
-  sweep(decks: readonly Deck[], now: number): Promise<void>;
+  /** Removes stored pictures that none of `decks` points at, that are not in `spared` and that are older than SWEEP_AGE_MS. */
+  sweep(decks: readonly Deck[], spared: readonly string[], now: number): Promise<void>;
   /** Revokes every URL made so far. */
   close(): void;
 }
@@ -164,10 +164,11 @@ export function createPictures(
 
     release: (ids, decks) => discard(unreferenced(ids, decks)),
 
-    async sweep(decks, now) {
+    async sweep(decks, spared, now) {
+      const kept = new Set(spared);
       const listed = await quietly(() => store.list(), []);
       const old = listed.filter(({ createdAt }) => now - createdAt > SWEEP_AGE_MS).map(({ id }) => id);
-      await discard(unreferenced(old, decks));
+      await discard(unreferenced(old, decks).filter((id) => !kept.has(id)));
     },
 
     close() {

@@ -409,11 +409,17 @@ describe('sweep', () => {
     ]);
     await pictures.url(photo('old'));
     await pictures.url(photo('used'));
-    await pictures.sweep([deckWith('used')], now);
+    await pictures.sweep([deckWith('used')], [], now);
     expect(SWEEP_AGE_MS).toBe(24 * HOUR);
     expect(removals).toEqual([['old']]);
     expect(ids()).toEqual(['young', 'a-day', 'ahead', 'used']);
     expect(revoked).toEqual(['blob:1']);
+  });
+
+  it('keeps what may belong to a deck that could not be read', async () => {
+    const { pictures, ids } = setUp([record('old'), record('spared')]);
+    await pictures.sweep([], ['spared'], now);
+    expect(ids()).toEqual(['spared']);
   });
 
   it.each<[string, Partial<MediaStore>]>([
@@ -424,7 +430,7 @@ describe('sweep', () => {
   ])('does not throw when %s', async (_, failing) => {
     const { pictures, store, ids } = setUp([record('a')]);
     Object.assign(store, failing);
-    await expect(pictures.sweep([], now)).resolves.toBeUndefined();
+    await expect(pictures.sweep([], [], now)).resolves.toBeUndefined();
     expect(ids()).toEqual(['a']);
   });
 });

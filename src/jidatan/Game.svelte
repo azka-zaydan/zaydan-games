@@ -247,10 +247,10 @@
       storedPicks = ids;
       applyStoredPicks();
     });
-    const decksLoad = library.load().then((complete) => {
+    const decksLoad = library.load().then((spared) => {
       applyStoredPicks();
-      // A deck or card that is stored but not here may still use its picture.
-      if (complete) void pictures.sweep(library.state().decks, Date.now());
+      // Without an answer from storage, any picture may still be in use.
+      if (spared) void pictures.sweep(library.state().decks, spared, Date.now());
     });
     ownLoad = decksLoad;
     const nudgeLoad = loadNudgeSeen().then((seen) => {

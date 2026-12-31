@@ -5,7 +5,8 @@ import { attempt, STORES } from './db';
 
 interface Loaded {
   decks: Deck[]; // newest made first
-  complete: boolean; // storage answered, and all its decks, cards and pictures on cards are in `decks`
+  complete: boolean; // storage answered: what it holds is in `decks`, or its pictures are among `spared`
+  spared: string[]; // every text in the records that did not come through whole, one of which can be the id of a picture
 }
 
 /** Whether cleaning a record cost it neither a card nor the picture of one. */
@@ -16,21 +17,27 @@ function isWhole(record: unknown, deck: Deck): boolean {
   return cards.length === deck.cards.length && pictured.length === deck.cards.filter((card) => card.media).length;
 }
 
+/** Every text in `value`, however deep. A record that is damaged can have an id in an unexpected place. */
+function textsIn(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  return typeof value === 'object' && value !== null ? Object.values(value).flatMap(textsIn) : [];
+}
+
 /** Own decks. None, and not complete, when storage fails. Waits for a database that opens late. */
 export function loadDecks(): Promise<Loaded> {
   return attempt<Loaded>(
     async (db) => {
       const records: unknown[] = await db.getAll(STORES.decks);
       const decks: Deck[] = [];
-      let complete = true;
+      const spared: string[] = [];
       for (const record of records) {
         const deck = sanitizeDeck(record);
         if (deck) decks.push(deck);
-        if (!deck || !isWhole(record, deck)) complete = false;
+        if (!deck || !isWhole(record, deck)) spared.push(...textsIn(record));
       }
-      return { decks: decks.sort(newestFirst), complete };
+      return { decks: decks.sort(newestFirst), complete: true, spared };
     },
-    { decks: [], complete: false },
+    { decks: [], complete: false, spared: [] },
     { wait: true },
   );
 }

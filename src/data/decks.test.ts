@@ -78,12 +78,13 @@ describe('decks', () => {
     expect(loaded).toEqual(deck);
   });
 
-  it('leaves a junk record out of the list', async () => {
+  it('leaves a junk record out of the list, and names what its pictures could be', async () => {
     await decks.saveDeck(make('deck:a', 1));
-    expect(await putRaw({ id: 'deck:x', name: '' })).toBe(true);
+    expect(await putRaw({ id: 'deck:x', name: '', cards: [{ media: { kind: 'photo', mediaId: 'm' } }, 7, null] })).toBe(true);
     const stored = await decks.loadDecks();
     expect(stored.decks.map((deck) => deck.id)).toEqual(['deck:a']);
-    expect(stored.complete).toBe(false);
+    expect(stored.complete).toBe(true);
+    expect(stored.spared).toContain('m');
   });
 
   const photo = (mediaId: string) => ({ kind: 'photo' as const, mediaId });
@@ -97,22 +98,23 @@ describe('decks', () => {
       ],
     };
     await decks.saveDeck(pictured);
-    expect(await decks.loadDecks()).toEqual({ decks: [pictured], complete: true });
+    expect(await decks.loadDecks()).toEqual({ decks: [pictured], complete: true, spared: [] });
   });
 
   it.each([
     ['a card', { id: 'card:2', text: '', media: photo('m') }, 1],
     ['the picture of a card', { id: 'card:2', text: 'anjing', media: { ...photo('m'), crop: 1 } }, 2],
-  ])('does not call a load complete that dropped %s', async (_, card, left) => {
+  ])('names the picture of a load that dropped %s', async (_, card, left) => {
     const deck = make('deck:a', 1);
     expect(await putRaw({ ...deck, cards: [...deck.cards, card] })).toBe(true);
     const stored = await decks.loadDecks();
     expect(stored.decks.map(({ id, cards }) => [id, cards.length])).toEqual([['deck:a', left]]);
-    expect(stored.complete).toBe(false);
+    expect(stored.complete).toBe(true);
+    expect(stored.spared).toContain('m');
   });
 
   it('calls an empty storage complete', async () => {
-    expect(await decks.loadDecks()).toEqual({ decks: [], complete: true });
+    expect(await decks.loadDecks()).toEqual({ decks: [], complete: true, spared: [] });
   });
 
   it('does not call a load complete when the database fails to open', async () => {
@@ -122,7 +124,7 @@ describe('decks', () => {
     vi.spyOn(indexedDB, 'open').mockImplementation(() => {
       throw new Error('broken');
     });
-    expect(await decks.loadDecks()).toEqual({ decks: [], complete: false });
+    expect(await decks.loadDecks()).toEqual({ decks: [], complete: false, spared: [] });
   });
 
   it('deletes a deck, and deleting it again succeeds', async () => {
@@ -135,7 +137,7 @@ describe('decks', () => {
 
   it('falls back without storage', async () => {
     vi.stubGlobal('indexedDB', undefined);
-    expect(await decks.loadDecks()).toEqual({ decks: [], complete: false });
+    expect(await decks.loadDecks()).toEqual({ decks: [], complete: false, spared: [] });
     expect(await decks.saveDeck(make('deck:a', 1))).toBe(false);
     expect(await decks.deleteDeck('deck:a')).toBe(false);
   });

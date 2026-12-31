@@ -632,24 +632,14 @@ test.describe('pictures no card points at', () => {
     await expect.poll(async () => (await storedIds(page)).sort()).toEqual(['baru', id].sort());
   });
 
-  test('stay while a stored deck cannot be read', async ({ page }) => {
-    await page.addInitScript(() => {
-      // Set once the pictures are being gone through, which only a sweep does.
-      const openCursor = IDBObjectStore.prototype.openCursor;
-      IDBObjectStore.prototype.openCursor = function (...args) {
-        if (this.name === 'media') Reflect.set(window, 'swept', true);
-        return openCursor.apply(this, args);
-      };
-    });
+  test('go also while a stored deck cannot be read, without the ones that deck names', async ({ page }) => {
     await openSetup(page);
-    await expect.poll(() => page.evaluate(() => Reflect.get(window, 'swept'))).toBe(true);
-    await putRaw(page, STORES.media, orphan('lama', NOW - 25 * HOUR));
+    for (const id of ['lama', 'yatim']) await putRaw(page, STORES.media, orphan(id, NOW - 25 * HOUR));
     await putRaw(page, STORES.decks, { id: 'deck:rusak', name: '', cards: [{ media: { kind: 'photo', mediaId: 'lama' } }] });
     await makeDeck(page, ['satu']);
     await reload(page);
     await expect(deckBox(page, TODAY)).toBeVisible();
-    expect(await page.evaluate(() => Reflect.get(window, 'swept'))).toBeUndefined();
-    expect(await storedIds(page)).toEqual(['lama']);
+    await expect.poll(() => storedIds(page)).toEqual(['lama']);
   });
 });
 
