@@ -9,7 +9,7 @@
   import type { Settings } from '../core/settings';
   import { t } from '../i18n';
   import type { InstallOffer } from '../pwa/prompt';
-  import { SETTLE_MS } from './settle';
+  import { settleGate } from './settle';
   import SettingsPanel from './SettingsPanel.svelte';
 
   interface Props {
@@ -87,7 +87,7 @@
 
   // The "ubah" of the kept deck shows up where "simpen" was, so the second tap of a double tap would land on it.
   let keeping = false;
-  let keptAt = -Infinity;
+  const kept = settleGate(() => performance.now());
 
   /** The button goes away with its row, so the focus moves to the same place on the deck it became. */
   async function keep(round: Deck): Promise<void> {
@@ -96,13 +96,13 @@
     const id = await onkeep(round);
     keeping = false;
     if (id === null) return;
-    keptAt = performance.now();
+    kept.turn();
     await tick();
     document.getElementById(`deck-${id}-edit`)?.focus();
   }
 
   function edit(deck: Deck): void {
-    if (!keeping && performance.now() - keptAt >= SETTLE_MS) onedit(deck);
+    if (!keeping && kept.settled()) onedit(deck);
   }
 
   // The cards of an own deck are a secret, so only a built-in one gives any away.

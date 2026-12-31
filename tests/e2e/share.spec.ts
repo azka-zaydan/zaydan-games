@@ -1140,7 +1140,7 @@ test.describe('taking a deck in', () => {
     await expect(preview(page)).toHaveCount(0);
     await button(page, 'udahan').click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('rekap');
-    await button(page, 'balik').click();
+    await goOn(page, 'balik');
     await expect(preview(page)).toBeFocused();
     await expect(line(page, NAME)).toBeVisible(); // the latest of the two
   });
@@ -1174,7 +1174,7 @@ test.describe('taking a deck in', () => {
   }
 
   async function expectWaitingAfter(page: Page, name: 'gak jadi' | 'balik') {
-    await button(page, name).click();
+    await goOn(page, name);
     await expect(preview(page)).toBeFocused();
     await expect(line(page, 'yang baru')).toBeVisible();
   }
@@ -1280,7 +1280,7 @@ test.describe('taking a deck in', () => {
     await setWaiting(page);
     await expect(title).toHaveText('siapa aja yang main');
     await goOn(page, 'lanjut');
-    await button(page, 'gua Ani, mulai nulis').click();
+    await goOn(page, 'gua Ani, mulai nulis');
     await secret.fill('rahasia');
     await setHash(page, await fragmentOf({ ...PLAIN, name: 'yang baru' }));
     await expect.poll(() => new URL(page.url()).hash).toBe('');

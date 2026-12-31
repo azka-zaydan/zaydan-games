@@ -18,7 +18,7 @@
   import { openDeckFile, storeFilePhotos, type OpenedFile, type PickedFile } from './deck-file';
   import { browserLinks, browserWikiDownloads } from './devices';
   import type { Pictures } from './pictures';
-  import { SETTLE_MS } from './settle';
+  import { settleGate } from './settle';
   import { readLink, type ReadLink } from './share';
   import { fetchSharedPictures } from './shared-pictures';
 
@@ -84,8 +84,9 @@
   let okButton = $state<HTMLButtonElement>();
 
   let turns = 0; // how many links and files were opened, so that a late answer for an earlier one is dropped
-  let turnedAt = -Infinity; // when a tap put other buttons in the place of the tapped one
-  let droppedAt = -Infinity; // when the form came up by itself, because a file was dropped while its pictures were stored
+  const now = () => performance.now();
+  const tapped = settleGate(now); // turns when a tap put other buttons in the place of the tapped one
+  const dropped = settleGate(now); // turns when the form came up by itself, because a file was dropped while its pictures were stored
   let gone = false; // this screen was left
   onDestroy(() => {
     gone = true;
@@ -115,9 +116,6 @@
     if (!gone) find()?.focus();
   }
 
-  /** Whether a tap is meant for the button it lands on, and not for one that was there until `since`. */
-  const isSettled = (since = turnedAt) => performance.now() - since >= SETTLE_MS;
-
   /** Back to the start, with an empty box. */
   function askAgain(): void {
     preview = null;
@@ -129,7 +127,7 @@
   }
 
   function leave(): void {
-    if (!isSettled(droppedAt)) return;
+    if (!dropped.settled()) return;
     heldBack = null; // a link that waited keeps this screen up, and is opened now
     onclose(null);
   }
@@ -169,7 +167,7 @@
 
   // Has to happen inside the tap itself. Emptied first, or picking the same file again would not be noticed.
   function openPicker(): void {
-    if (!fileInput || !isSettled()) return;
+    if (!fileInput || !tapped.settled()) return;
     fileInput.value = '';
     fileInput.click();
   }
@@ -206,7 +204,7 @@
   }
 
   async function save(): Promise<void> {
-    if (preview === null || saving || !isSettled()) return;
+    if (preview === null || saving || !tapped.settled()) return;
     const from = preview;
     saving = true;
     problem = null;
@@ -225,7 +223,7 @@
     saving = false;
     progress = null;
     if (kept) {
-      turnedAt = performance.now();
+      tapped.turn();
       saved = { id: deck.id, name: deck.name, missing };
       void focusOn(() => okButton);
     } else {
@@ -321,7 +319,8 @@
       return null;
     }
     askAgain();
-    turnedAt = droppedAt = performance.now(); // a tap on its way to "batal" lands on the form
+    tapped.turn();
+    dropped.turn(); // a tap on its way to "batal" lands on the form
     tried = 'file';
     problem = result.reason === 'unreadable' ? 'receive.error.unreadable' : 'receive.error.photo';
     heldBack = arrived;
@@ -337,16 +336,16 @@
   }
 
   function dismiss(): void {
-    if (saving || !isSettled()) return;
-    turnedAt = performance.now(); // a link that waited comes up at once
+    if (saving || !tapped.settled()) return;
+    tapped.turn(); // a link that waited comes up at once
     askAgain();
     void focusOn(() => title);
   }
 
   function finish(): void {
-    if (saved === null || !isSettled()) return;
+    if (saved === null || !tapped.settled()) return;
     const { id } = saved;
-    turnedAt = performance.now();
+    tapped.turn();
     // A link that arrived meanwhile keeps this screen up, and is opened now.
     saved = null;
     askAgain();
@@ -450,7 +449,7 @@
         class="mt-8"
         onsubmit={(event) => {
           event.preventDefault();
-          if (isSettled(droppedAt)) void open(typed);
+          if (dropped.settled()) void open(typed);
         }}
       >
         <label for="link" class="font-mono text-sm text-muted">{t('receive.link.label')}</label>

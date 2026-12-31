@@ -3,6 +3,7 @@ import {
   CREDITED,
   FRAMES,
   KILAS,
+  SETTLE,
   button,
   card,
   cardTime,
@@ -10,15 +11,19 @@ import {
   denySensors,
   expectPhase,
   expectTotals,
+  goOn,
+  makeDeck,
   openSettings,
   openSetup,
   passCountdown,
   passCover,
   pickAndStart,
   readCard,
+  settle,
   stage,
   startSession,
   startSessionWithAnswers,
+  tapReady,
   test,
   timerShare,
   turnTime,
@@ -33,7 +38,7 @@ test('a session with the buttons', async ({ page }) => {
   await button(page, 'mulai').click();
 
   await expect(page.getByText('taro di jidat')).toBeVisible();
-  await stage(page).click();
+  await tapReady(page);
   await expect(page.getByText('3', { exact: true })).toBeVisible();
   const a = await passCountdown(page);
 
@@ -64,12 +69,63 @@ test('a session with the buttons', async ({ page }) => {
   await expect(rows.nth(1)).toContainText('lewat');
   await expect(page.getByText(/kartu belom keluar$/)).toBeVisible();
 
-  await button(page, 'yang belom ketebak aja').click();
+  await goOn(page, 'yang belom ketebak aja');
   await expect(page.getByText('taro di jidat')).toBeVisible();
   await button(page, 'udahan').click();
-  await button(page, 'balik').click();
+  await goOn(page, 'balik');
   await expect(page.getByRole('checkbox', { name: /Jajan Mulu/ })).toBeChecked();
   await expect(heading(page, 'Jidatan')).toBeFocused();
+});
+
+// The second tap of a double tap comes at once, and one just before the screen listens is dropped as well.
+async function tapTooSoon(page: Page, place: [x: number, y: number]) {
+  await page.mouse.click(...place);
+  await page.clock.runFor(SETTLE - 1);
+  await page.mouse.click(...place);
+}
+
+test('a double tap on mulai or main lagi does not skip the ready screen', async ({ page }) => {
+  await openSetup(page);
+  await page.getByRole('checkbox', { name: /Jajan Mulu/ }).check();
+  for (const name of ['mulai', 'main lagi']) {
+    const place = await centreOf(button(page, name));
+    await page.clock.runFor(SETTLE);
+    await page.mouse.click(...place);
+    await expectPhase(page, 'siap');
+    await tapTooSoon(page, place);
+    await expectPhase(page, 'siap');
+
+    await page.clock.runFor(1);
+    await page.mouse.click(...place);
+    await expectPhase(page, 'hitung');
+    await button(page, 'udahan').click();
+    await expect(heading(page, 'rekap')).toBeVisible();
+  }
+});
+
+test('a double tap on the last answer does not leave the recap', async ({ page }) => {
+  await openSetup(page);
+  await openSettings(page);
+  await page.getByRole('checkbox', { name: 'liat jawaban dulu', exact: true }).check();
+  await makeDeck(page, ['satu']);
+  await button(page, 'selesai').click();
+  await goOn(page, 'mulai');
+  await tapReady(page);
+  await passCountdown(page);
+  await button(page, 'benar').click();
+  await page.clock.runFor(KILAS);
+  await expectPhase(page, 'jawaban');
+  await stage(page).click();
+  await expectTotals(page, 1, 0, 0);
+
+  const again = await centreOf(button(page, 'main lagi'));
+  await page.mouse.click(...(await centreOf(button(page, 'balik'))));
+  await tapTooSoon(page, again);
+  await expectTotals(page, 1, 0, 0);
+
+  await page.clock.runFor(1);
+  await page.mouse.click(...again);
+  await expectPhase(page, 'siap');
 });
 
 test('a session with the keyboard', async ({ page }) => {
@@ -151,7 +207,7 @@ test('the page is hidden in the middle of a card', async ({ page }) => {
   await expect(page.getByText('taro di jidat')).toBeVisible();
   await expect(page.getByText(a, { exact: true })).toHaveCount(0);
   await setVisibility('visible');
-  await stage(page).click();
+  await tapReady(page);
   expect(await passCountdown(page)).toBe(a);
 });
 
@@ -184,7 +240,7 @@ test('a turn whose time ran out goes to someone else', async ({ page }) => {
   await expect(handover).toBeVisible();
   await expect(heading(page, 'taro di jidat')).toBeVisible();
 
-  await stage(page).click();
+  await tapReady(page);
   await passCountdown(page);
   expect(await timerShare(page)).toBeGreaterThan(0.99);
 });
@@ -195,7 +251,7 @@ test('without a time per turn nobody is told to hand over', async ({ page }) => 
     await expectPhase(page, 'siap');
     await expect(page.getByText('taro di jidat')).toBeVisible();
     await expect(page.getByText('ganti orang', { exact: true })).toHaveCount(0);
-    await stage(page).click();
+    await tapReady(page);
     await passCountdown(page);
     await page.clock.runFor(60_000 + KILAS);
     await expectPhase(page, 'jawaban');
@@ -209,7 +265,7 @@ test('liat jawaban dulu stops on the answer and a tap anywhere goes on', async (
   await startSessionWithAnswers(page);
 
   const answerNextCard = async () => {
-    await stage(page).click();
+    await tapReady(page);
     const shown = await passCountdown(page);
     await button(page, 'benar').click();
     await page.clock.runFor(KILAS);
@@ -276,6 +332,7 @@ test('a held key presses the focused tap layer once', async ({ page }) => {
 
   await page.keyboard.down('Enter');
   await expectPhase(page, 'siap');
+  await settle(page);
   // The next screen has a tap layer as well, and the key is still down.
   await page.keyboard.down('Enter');
   await page.keyboard.down('Enter');

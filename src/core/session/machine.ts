@@ -20,6 +20,7 @@ export const JEDA_AFTER_NEUTRAL_MS = 1500;
 export const JEDA_NO_SENSOR_MS = 3000;
 export const JEDA_UPRIGHT_MS = 3000; // upright this long without a break ends a cover, if fresh or near the base
 export const JEDA_AWAY_MS = 1000; // not upright this long in one stretch: the phone has been seated anew
+export const TAP_DEAF_MS = 400; // the second tap of a double tap does not skip the ready screen
 export const LAST_TICKS = 10;
 export const TURN_MIN_MS = 5000; // with less card time than this left, the turn is over
 
@@ -154,7 +155,7 @@ export function unguessed(state: SessionState): PileCard[] {
 function inSiap(state: SessionState, phase: PhaseOf<'siap'>, event: PhaseEvent): StepResult {
   switch (event.type) {
     case 'lanjut':
-      return startCountdown(state, event.now);
+      return event.now - phase.since < TAP_DEAF_MS ? only(state) : startCountdown(state, event.now);
     case 'sense':
     case 'tick':
       return poseHeld(state, phase.since, event.now) ? startCountdown(state, event.now) : only(state);

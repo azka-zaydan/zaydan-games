@@ -138,7 +138,7 @@ describe('unseenCount', () => {
   });
 
   it('is zero when every card got a result', () => {
-    const done = [13_000, 20_000, 27_000].reduce(
+    const done = [13_000, 21_000, 29_000].reduce(
       (state, end) =>
         run(
           state,
@@ -328,8 +328,8 @@ describe('nextPlayer', () => {
       { type: 'benar', now: at, source: 'button' },
       tick(at + 800),
       lanjut(at + 900),
-      lanjut(at + 1000),
-      tick(at + 4000),
+      lanjut(at + 1300),
+      tick(at + 4300),
     );
 
   it('is the second player on the first card', () => {
@@ -350,7 +350,7 @@ describe('nextPlayer', () => {
     const cards = [card('a'), card('b', ['Sari']), card('c', ['Sari'])];
     let state = createSession(cards, named('Budi', 'Sari', 'Tono'), 0);
     const turns: (string | null)[] = [];
-    for (let at = 0; state.phase.name !== 'rekap'; at += 10_000) {
+    for (let at = 1000; state.phase.name !== 'rekap'; at += 10_000) {
       state = run(state, lanjut(at), tick(at + 3000), { type: 'benar', now: at + 4000, source: 'button' }, tick(at + 4800));
       expect(state.phase.name).toBe('jawaban');
       const next = nextPlayer(state);

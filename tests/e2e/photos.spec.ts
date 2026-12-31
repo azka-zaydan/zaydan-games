@@ -26,6 +26,7 @@ import {
   passCountdown,
   passCover,
   stage,
+  tapReady,
   test,
 } from './play-support';
 
@@ -632,7 +633,7 @@ test.describe('on Android', () => {
 async function playFirst(page: Page): Promise<string> {
   await goOn(page, 'mulai');
   await expectPhase(page, 'siap');
-  await stage(page).click();
+  await tapReady(page);
   return passCountdown(page);
 }
 
@@ -642,7 +643,7 @@ async function answer(page: Page) {
 }
 
 async function backToSetup(page: Page) {
-  await button(page, 'balik').click();
+  await goOn(page, 'balik');
   await expect(button(page, 'bikin deck')).toBeVisible();
 }
 
@@ -674,7 +675,7 @@ async function addPhoto(page: Page) {
   await pickShown(page, rowForm(page), await jpeg());
   await button(page, 'simpen').click();
   await expect(page.getByText('kesimpen di perangkat ini')).toBeVisible();
-  await button(page, 'selesai').click();
+  await goOn(page, 'selesai');
   await expect(deckBox(page, TODAY)).toBeChecked();
 }
 
@@ -781,7 +782,7 @@ test.describe('on the stage', () => {
     for (let n = 0; n < 2; n++) {
       await expectPhase(page, 'siap');
       await expect(page.locator('img')).toHaveCount(0);
-      await stage(page).click();
+      await tapReady(page);
       await expectPhase(page, 'hitung');
       await expect(page.locator('img')).toHaveCount(0);
       const text = await passCountdown(page);
@@ -841,9 +842,9 @@ test.describe('on the stage', () => {
     await expectSideBySide(page);
     await answer(page);
     await expectTotals(page, 1, 0, 0);
-    await button(page, 'main lagi').click();
+    await goOn(page, 'main lagi');
     await expectPhase(page, 'siap');
-    await stage(page).click();
+    await tapReady(page);
     expect(await passCountdown(page)).toBe('kucing');
     await expectSideBySide(page);
   });
@@ -1447,7 +1448,7 @@ wikiTest.describe('a picture from Wikipedia', () => {
       }
 
       // The next session starts without them.
-      await button(page, 'main lagi').click();
+      await goOn(page, 'main lagi');
       await expectPhase(page, 'siap');
       await button(page, 'udahan').click();
       await expectTotals(page, 0, 0, 0);

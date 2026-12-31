@@ -1,5 +1,5 @@
 import { type Page, expect } from '@playwright/test';
-import { FRAMES, button, holdStore, newCard, openSetup, stored, test } from './play-support';
+import { FRAMES, SETTLE, button, goOn, holdStore, newCard, openSetup, settle, stored, test } from './play-support';
 
 const OTHER = 'deck disimpen di perangkat ini. browser bisa ngapus data situs kalo penyimpanan lagi sempit. kalo dipasang, lebih awet.';
 const IOS =
@@ -27,17 +27,43 @@ test('the first bikin deck in a tab explains installing, once', async ({ page })
   await expect(page.getByText(IOS_HOW)).toHaveCount(0);
   await expect(page.getByRole('button')).toHaveText(['lanjut di sini aja']);
   await expect(newCard(page)).toHaveCount(0);
-  await button(page, 'lanjut di sini aja').click();
+  await goOn(page, 'lanjut di sini aja');
   await expectEditor(page);
   await expect(editorTitle(page)).toBeFocused();
 
-  await button(page, 'balik').click();
+  await goOn(page, 'balik');
   await button(page, 'bikin deck').click();
   await expectEditor(page);
 
   await page.reload();
   await button(page, 'bikin deck').click();
   await expectEditor(page);
+});
+
+test('a double tap does not skip the message, nor leave the editor behind it', async ({ page }) => {
+  await openSetup(page);
+  await offerInstall(page);
+  await button(page, 'bikin deck').click();
+  await button(page, 'pasang').click();
+  await button(page, 'lanjut di sini aja').click();
+  await page.clock.runFor(SETTLE - 1);
+  await button(page, 'pasang').click();
+  await button(page, 'lanjut di sini aja').click();
+  await expect(message(page)).toBeVisible();
+  expect(await prompts(page)).toBe(0);
+
+  await page.clock.runFor(1);
+  await button(page, 'lanjut di sini aja').click();
+  await expectEditor(page);
+  for (const name of ['selesai', 'balik']) await button(page, name).click();
+  await page.clock.runFor(SETTLE - 1);
+  for (const name of ['selesai', 'balik']) await button(page, name).click();
+  await expectEditor(page);
+
+  await page.clock.runFor(1);
+  await button(page, 'selesai').click();
+  await expect(button(page, 'bikin deck')).toBeVisible();
+  await expect(newCard(page)).toHaveCount(0);
 });
 
 test('a reload in the middle of the message does not bring it back', async ({ page }) => {
@@ -76,6 +102,7 @@ test("pasang shows the browser's own offer", async ({ page }) => {
   await button(page, 'bikin deck').click();
   await expect(button(page, 'lanjut di sini aja')).toBeVisible();
   expect(await prompts(page)).toBe(0);
+  await settle(page);
   await button(page, 'pasang').dblclick();
   expect(await prompts(page)).toBe(1);
   await expect(button(page, 'pasang')).toBeDisabled();
@@ -92,11 +119,11 @@ test('an answer that comes after lanjut leaves the editor alone', async ({ page 
   await openSetup(page);
   await offerInstall(page);
   await button(page, 'bikin deck').click();
-  await button(page, 'pasang').click();
-  await button(page, 'lanjut di sini aja').click();
+  await goOn(page, 'pasang');
+  await goOn(page, 'lanjut di sini aja');
   await newCard(page).fill('satu');
   await newCard(page).press('Enter');
-  await button(page, 'selesai').click();
+  await goOn(page, 'selesai');
   await answerOffer(page);
   await page.clock.runFor(FRAMES);
   await expect(button(page, 'bikin deck')).toBeVisible();
@@ -189,7 +216,7 @@ test.describe('on an iPhone', () => {
     await installLink(page).click();
     await expect(message(page)).toBeFocused();
     await expect(page.locator('main p')).toHaveText([IOS, IOS_SEPARATE, IOS_HOW]);
-    await button(page, 'lanjut di sini aja').click();
+    await goOn(page, 'lanjut di sini aja');
     await expect(installLink(page)).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Jidatan', exact: true })).toBeFocused();
     await expect(newCard(page)).toHaveCount(0);
@@ -198,7 +225,7 @@ test.describe('on an iPhone', () => {
   test("the steps opened from the setup's link count as seen", async ({ page }) => {
     await openSetup(page);
     await installLink(page).click();
-    await button(page, 'lanjut di sini aja').click();
+    await goOn(page, 'lanjut di sini aja');
     await button(page, 'bikin deck').click();
     await expectEditor(page);
     await expect.poll(() => stored(page, 'hub.installNudge')).toBe(true);

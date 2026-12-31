@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Deck } from '../core/deck/types';
 import { timerFraction, type SensorAccess } from '../core/play/view';
-import { currentPlayer } from '../core/session/machine';
+import { TAP_DEAF_MS, currentPlayer } from '../core/session/machine';
 import { DEFAULT_SETTINGS, type Settings } from '../core/settings';
 import { landscapeAngles, ramp } from '../core/tilt/synthetic';
 import type { RawSample } from '../device/sensors';
@@ -102,6 +102,7 @@ function setUp(request?: () => Promise<SensorAccess>) {
   };
   // From `siap` to the card, by hand.
   const toCard = () => {
+    run(TAP_DEAF_MS);
     runtime.act('lanjut', 'button');
     run(3000);
     expect(phase()).toBe('kartu');
@@ -207,11 +208,13 @@ describe('a round', () => {
     const loud = setUp();
     await loud.runtime.start([deck('a', 'b')], settings(), []);
     expect(loud.count('sound.unlock')).toBe(1);
+    loud.run(TAP_DEAF_MS);
     loud.runtime.act('lanjut', 'button');
     expect(loud.count('sound.unlock')).toBe(2);
 
     const muted = setUp();
     await muted.runtime.start([deck('a', 'b')], settings({ sound: false }), []);
+    muted.run(TAP_DEAF_MS);
     muted.runtime.act('lanjut', 'button');
     expect(muted.phase()).toBe('hitung');
     expect(muted.count('sound.unlock')).toBe(0);

@@ -20,7 +20,7 @@
   import { browserLinks } from './devices';
   import { sizeName } from './names';
   import type { MediaStore } from './pictures';
-  import { SETTLE_MS } from './settle';
+  import { settleGate } from './settle';
   import { makeLink, type MadeLink } from './share';
 
   interface Props {
@@ -47,7 +47,7 @@
 
   let file = $state.raw<FileState | null>(null); // null until it is asked for
   const ready = $derived(file?.ok ? file : null);
-  let readyAt = -Infinity; // when the buttons for the file came up
+  const fileButtons = settleGate(() => performance.now()); // they come up where "siapin file" was
   let fileOutcome = $state<'downloaded' | 'send-failed' | null>(null); // as `outcome`, for the file
   // A line that is up already is not announced again, so each failed send draws its line anew.
   let linkFailures = $state(0);
@@ -104,7 +104,7 @@
     file = { ok: null, done: 0, total: mediaIds(deck).length };
     fileTitle.focus(); // the button that asked for it goes away
     file = await writeFile();
-    readyAt = performance.now();
+    fileButtons.turn();
   }
 
   async function writeFile(): Promise<Exclude<FileState, { ok: null }>> {
@@ -124,7 +124,7 @@
   }
 
   async function handOut(way: FileWay, made: File): Promise<void> {
-    if (performance.now() - readyAt < SETTLE_MS) return; // the second tap of a double tap on "siapin file"
+    if (!fileButtons.settled()) return; // the second tap of a double tap on "siapin file"
     if (way === 'download') {
       downloadFile(made);
       fileOutcome = 'downloaded';

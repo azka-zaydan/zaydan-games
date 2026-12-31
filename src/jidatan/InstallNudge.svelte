@@ -3,6 +3,7 @@
   import { isIOS } from '../device/platform';
   import { t } from '../i18n';
   import { canPromptInstall, promptInstall } from '../pwa/prompt';
+  import { settleGate } from './settle';
 
   interface Props {
     oncontinue: () => void;
@@ -16,14 +17,22 @@
 
   let asking = $state(false); // the browser's own question is open
 
+  // Deaf at first, to the second tap of a double tap on the button that led here.
+  const gate = settleGate(() => performance.now());
+  gate.turn();
+
   let title: HTMLElement;
 
   // The button that led here is gone, and the focus with it.
   onMount(() => title.focus({ preventScroll: true }));
 
+  function goOn(): void {
+    if (gate.settled()) oncontinue();
+  }
+
   // The browser's question has to be asked inside the tap itself.
   function install(): void {
-    if (asking) return;
+    if (asking || !gate.settled()) return;
     asking = true;
     void promptInstall().then(oncontinue);
   }
@@ -49,7 +58,7 @@
 
   <div class="action-bar">
     <div class="action-row">
-      <button type="button" class={installable ? 'btn-quiet' : 'btn-main'} onclick={oncontinue}>
+      <button type="button" class={installable ? 'btn-quiet' : 'btn-main'} onclick={goOn}>
         {t('nudge.continue')}
       </button>
       {#if installable}

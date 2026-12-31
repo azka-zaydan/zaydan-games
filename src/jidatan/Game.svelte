@@ -47,7 +47,7 @@
   import Receive from './Receive.svelte';
   import Rekap from './Rekap.svelte';
   import { createRuntime, type Snapshot } from './runtime';
-  import { SETTLE_MS } from './settle';
+  import { settleGate } from './settle';
   import Setup from './Setup.svelte';
   import Stage from './Stage.svelte';
   import { settledWithin } from './time-limit';
@@ -235,11 +235,11 @@
   });
 
   let shown: typeof screen | null = null; // the screen the player is on
-  let shownAt = -Infinity; // when it took the place of another one
+  const gate = settleGate(() => performance.now()); // turns when it takes the place of another one
 
   // Each screen starts at its top, wherever the one before it was scrolled to.
   $effect(() => {
-    if (shown !== null) shownAt = performance.now();
+    if (shown !== null) gate.turn();
     shown = screen;
     if (screen !== 'setup') returning = true;
     if (screen !== 'stage') window.scrollTo(0, 0);
@@ -271,10 +271,10 @@
     void Promise.all(media.map((one) => pictures.clip(one))).then(() => askAhead(upNext));
   }
 
-  /** An action for the main button of a screen. */
-  function onceSettled(run: () => void): () => void {
-    return () => {
-      if (performance.now() - shownAt >= SETTLE_MS) run();
+  /** An action for a button that comes up where the one that led to its screen was. */
+  function onceSettled<Args extends unknown[]>(run: (...args: Args) => void): (...args: Args) => void {
+    return (...args) => {
+      if (gate.settled()) run(...args);
     };
   }
 
@@ -474,10 +474,20 @@
     return library.put(written);
   }
 
-  function cancelWriting(): void {
-    runtime.close(); // also calls off a start that waits for the sensors
+  /** Calls off a start that waits for the answer about the sensors. */
+  function callOffStart(): void {
+    runtime.close();
     starting = null;
     pictures.close(); // which had its pictures made ready
+  }
+
+  function leaveNames(): void {
+    callOffStart();
+    naming = false;
+  }
+
+  function cancelWriting(): void {
+    callOffStart();
     calledOff += 1;
     if (writtenId !== null) void (replaced === null ? library.remove(writtenId) : library.put(replaced));
     secretDeck = null;
@@ -544,7 +554,7 @@
     onsave={saveDeck}
     ondiscard={(mediaId) => release([mediaId])}
     ondelete={deleteDeck}
-    onclose={closeEditor}
+    onclose={onceSettled(closeEditor)}
   />
 {:else if screen === 'entry'}
   <Entry
@@ -553,7 +563,7 @@
     {pickedDecks}
     ownNames={own.decks.filter((deck) => !isLastRound(deck)).map((deck) => deck.name)}
     onwritten={keepSecretDeck}
-    onstart={onceSettled(start)}
+    onstart={start}
     oncancel={cancelWriting}
   />
 {:else if screen === 'players'}
@@ -567,9 +577,7 @@
     onwrite={onceSettled(() => {
       entering = true;
     })}
-    onback={() => {
-      naming = false;
-    }}
+    onback={leaveNames}
   />
 {:else if screen === 'receive'}
   <Receive
@@ -619,9 +627,9 @@
     {keptName}
     failed={own.failed || keepFailed}
     onkeep={() => void keepFromRecap()}
-    onagain={again}
-    onnewcards={writeAgain}
-    onback={() => runtime.close()}
+    onagain={onceSettled(again)}
+    onnewcards={onceSettled(writeAgain)}
+    onback={onceSettled(() => runtime.close())}
   />
 {:else}
   <Stage

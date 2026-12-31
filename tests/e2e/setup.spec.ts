@@ -17,6 +17,7 @@ import {
   pickAndStart,
   stage,
   stored,
+  tapReady,
   test,
   turnTime,
 } from './play-support';
@@ -209,7 +210,7 @@ test('storage that is missing', async ({ page }) => {
   await button(page, 'selesai').click();
   await goOn(page, 'mulai');
   await expectPhase(page, 'siap');
-  await stage(page).click();
+  await tapReady(page);
   expect(await passCountdown(page)).toBe('satu');
 });
 

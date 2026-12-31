@@ -1,7 +1,7 @@
 import { type BrowserContext, type Page, expect } from '@playwright/test';
 import type { Card, Deck } from '../../src/core/deck/types';
 import { PRESETS } from '../../src/presets';
-import { SETTLE, button, card, expectPhase, guarded as test, makeDeck, stage } from './play-support';
+import { SETTLE, button, card, expectPhase, guarded as test, makeDeck, settle, stage, tapReady } from './play-support';
 
 async function waitForControl(page: Page) {
   await page.goto('/');
@@ -118,7 +118,7 @@ test('offline: a card can be played', async ({ page, context }) => {
   await page.goto('/jidatan/');
   await page.getByRole('checkbox', { name: /Jajan Mulu/ }).check();
   await page.getByRole('button', { name: 'mulai', exact: true }).click();
-  await page.locator('[data-phase="siap"]').click();
+  await tapReady(page);
   await expect(page.locator('[data-phase="kartu"]')).toBeVisible({ timeout: 10_000 });
   await expect(page.locator('[data-card]')).not.toBeEmpty();
   await page.waitForLoadState('networkidle');
@@ -139,6 +139,7 @@ async function startDeck(page: Page, deck: Deck) {
   await page.waitForTimeout(SETTLE);
   await button(page, 'mulai').click();
   await expectPhase(page, 'siap');
+  await settle(page);
 }
 
 // From the start of a session with `deck` to its first card that has a picture.
@@ -257,8 +258,7 @@ test('offline: a deck can be made, played and found again', async ({ page, conte
   await expect(ownRows.getByRole('checkbox')).toBeChecked();
   await page.waitForTimeout(SETTLE);
   await button(page, 'mulai').click();
-  await expectPhase(page, 'siap');
-  await stage(page).click();
+  await tapReady(page);
   await expect(stage(page)).toHaveAttribute('data-phase', 'kartu', { timeout: 10_000 });
   await expect(card(page)).not.toBeEmpty();
   expect(cards).toContain(await card(page).innerText());

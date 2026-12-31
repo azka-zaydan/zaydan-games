@@ -3,6 +3,7 @@ import type { PileCard } from '../deck/types';
 import { coverStuck } from '../play/view';
 import { card, deepFreeze } from '../test-support';
 import {
+  TAP_DEAF_MS,
   createSession,
   currentPlayer,
   hasNext,
@@ -61,9 +62,11 @@ const cover = (wait: WaitingCover['wait'], seen: Partial<WaitingCover>): Waiting
   ...seen,
 });
 
+// Its ready screen has been up long enough to take a tap at 0.
+const ready = (pile: PileCard[], config = base): SessionState => createSession(pile, config, -TAP_DEAF_MS);
 // The first card is dealt at 3000, so with the base config its timer ends at 63000.
 const inKartu = (pile: PileCard[], config = base, initial?: Sense): SessionState =>
-  after(createSession(pile, config, 0), ...(initial ? [sense(initial, 0)] : []), lanjut(0), tick(3000));
+  after(ready(pile, config), ...(initial ? [sense(initial, 0)] : []), lanjut(0), tick(3000));
 // Passed by tilt with the phone still tilted far back: jeda starts at 5800 and waits for neutral.
 const inJeda = (): SessionState =>
   after(inKartu([a, b], base, ON), sense(LOWERED, 4900), lewat('tilt', 5000), tick(5800));
@@ -84,12 +87,23 @@ it('sends an empty pile straight to the recap', () => {
   expect(createSession([], base, 0).phase).toEqual({ name: 'rekap' });
 });
 it('starts the countdown with a tick on a tap', () => {
-  const { state, effects } = run(createSession([a, b], base, 0), [lanjut(100)]);
+  const { state, effects } = run(ready([a, b]), [lanjut(100)]);
   expect(state.phase).toEqual({ name: 'hitung', endsAt: 3100 });
   expect(cues(effects)).toEqual(['tick']);
 });
+it('ignores a tap for 400 ms after the ready screen came up, and takes one from then on', () => {
+  const fresh = createSession([a, b], base, 1000);
+  expect(step(fresh, lanjut(1000))).toEqual({ state: fresh, effects: [] });
+  expect(step(fresh, lanjut(1399))).toEqual({ state: fresh, effects: [] });
+  expect(after(fresh, lanjut(1399), lanjut(1400)).phase).toEqual({ name: 'hitung', endsAt: 4400 });
+});
+it('ignores the second tap of a double tap on the answer', () => {
+  const next = after(inJawaban(), lanjut(9000), lanjut(9150));
+  expect(next.phase).toEqual({ name: 'siap', since: 9000 });
+  expect(after(next, lanjut(9400)).phase.name).toBe('hitung');
+});
 it('counts 3, 2, 1 and deals', () => {
-  const { state, effects } = run(createSession([a, b], base, 0), [
+  const { state, effects } = run(ready([a, b]), [
     lanjut(100),
     tick(1100),
     tick(1150),
@@ -110,7 +124,7 @@ it('starts the countdown once the forehead pose is held for 0.6 s', () => {
 });
 it('still needs 0.6 s in siap when the pose was held before it', () => {
   const before = after(
-    createSession([a, b], showAnswer, 0),
+    ready([a, b], showAnswer),
     lanjut(0),
     sense(ON, 2000),
     tick(3000),
@@ -176,7 +190,7 @@ it('ignores a second outcome during the flash', () => {
   expect(state.results).toHaveLength(1);
 });
 it('changes nothing on events that do not belong to the phase', () => {
-  const siap = createSession([a, b], base, 0);
+  const siap = ready([a, b]);
   const cases: [SessionState, SessionEvent][] = [
     [inKartu([a, b]), lanjut(5000)],
     [siap, benar('button', 100)],
@@ -200,7 +214,7 @@ it('goes from the answer screen to the next round', () => {
   const siap = after(inJawaban(), lanjut(9000));
   expect(siap.phase).toEqual({ name: 'siap', since: 9000 });
   expect(siap.current).toBeNull();
-  const state = after(siap, lanjut(9000), tick(12000));
+  const state = after(siap, lanjut(9400), tick(12400));
   expect(state.phase.name).toBe('kartu');
   expect(state.current).toEqual(b);
 });
@@ -534,7 +548,7 @@ it('jawaban: stops on the answer after benar and waktu abis, never after lewat',
   expect(after(kartu, lewat('tilt', 5000), tick(5800)).phase.name).toBe('jeda');
 });
 it('ends from every phase on udahan', () => {
-  const siap = createSession([a, b], base, 0);
+  const siap = ready([a, b]);
   const kartu = inKartu([a, b]);
   const phases = {
     siap,
@@ -624,7 +638,7 @@ it('keeps the paused card when the page is hidden again during its countdown', (
   expect(state.resume).toEqual({ remainingMs: 43000 });
 });
 it('goes back to siap when hidden during the countdown', () => {
-  const state = after(createSession([a, b], base, 0), lanjut(0), hidden(1000));
+  const state = after(ready([a, b]), lanjut(0), hidden(1000));
   expect(state.phase).toEqual({ name: 'siap', since: 1000 });
   expect(state.current).toBeNull();
 });
@@ -646,7 +660,7 @@ it('never shows the next card when hidden during a flash', () => {
 it('goes back to siap when hidden during jeda', () => {
   const state = after(inJeda(), hidden(6000));
   expect(state.phase).toEqual({ name: 'siap', since: 6000 });
-  const next = after(state, lanjut(6000), tick(9000));
+  const next = after(state, lanjut(6400), tick(9400));
   expect(next.phase.name).toBe('kartu');
   expect(next.current).toEqual(b);
 });
@@ -665,7 +679,7 @@ it('needs a new forehead pose after the page was hidden mid-card', () => {
   expect(after(raised, tick(30800)).phase.name).toBe('hitung');
 });
 it('needs a new forehead pose after the page was hidden in any other phase', () => {
-  const siap = after(createSession([a, b], base, 0), sense(ON, 0));
+  const siap = after(ready([a, b]), sense(ON, 0));
   const flash = after(inKartu([a, b], base, ON), lewat('tilt', 5000));
   const phases = {
     hitung: after(siap, lanjut(0)),
@@ -764,8 +778,8 @@ it('named: moves the turn on after the answer', () => {
     benar('button', 5000),
     tick(5800),
     lanjut(9000),
-    lanjut(9000),
-    tick(12000),
+    lanjut(9400),
+    tick(12400),
   );
   expect(state.results[0]?.player).toBe('Budi');
   expect(currentPlayer(state)).toBe('Sari');
@@ -996,7 +1010,7 @@ it('lists passed, timed-out, in-play and undealt cards as unguessed', () => {
   expect(keys(unguessed(timedOut))).toEqual(['b', 'c', 'd']);
 });
 it('does not modify the state it is given', () => {
-  const siap = createSession([a, b], base, 0);
+  const siap = ready([a, b]);
   const kartu = inKartu([a, b], base, ON);
   const cases: [SessionState, SessionEvent][] = [
     [siap, sense(ON, 100)],

@@ -26,6 +26,7 @@ import {
   startNamedSession,
   startSession,
   startSessionWithAnswers,
+  tapReady,
   test,
 } from './play-support';
 
@@ -329,7 +330,7 @@ test('a picture and the longest text fit next to each other', async ({ page }) =
   await button(page, 'selesai').click();
   await goOn(page, 'mulai');
   await expectPhase(page, 'siap');
-  await stage(page).click();
+  await tapReady(page);
   expect(await passCountdown(page)).toBe(longest);
 
   const picture = stage(page).locator('img');
@@ -456,12 +457,12 @@ test('handing over, writing and the named recap fit the screen', async ({ page }
   await openWriting(page, names);
   await expectScreenFits(page);
 
-  await button(page, `gua ${names[0]}, mulai nulis`).click();
+  await goOn(page, `gua ${names[0]}, mulai nulis`);
   await expect(secretField(page)).toBeVisible();
   await expectScreenFits(page, { bar: false });
 
   for (const [turn, name] of names.entries()) {
-    if (turn > 0) await button(page, `gua ${name}, mulai nulis`).click();
+    if (turn > 0) await goOn(page, `gua ${name}, mulai nulis`);
     for (const [index, text] of cards.entries()) {
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${name}, kartu ${index + 1} dari 3`);
       await secretField(page).fill(text);
@@ -474,7 +475,7 @@ test('handing over, writing and the named recap fit the screen', async ({ page }
   // One passed and one that runs out of time, so that the score has all its parts.
   await goOn(page, 'mulai');
   await expectPhase(page, 'siap');
-  await stage(page).click();
+  await tapReady(page);
   await passCountdown(page);
   await button(page, 'lewat').click();
   await page.clock.runFor(KILAS);
@@ -559,7 +560,7 @@ test.describe('portrait', () => {
     await button(page, 'balik layar').click();
     await expect(stage(page)).toHaveAttribute('data-rotation', 'left-up');
     await button(page, 'udahan').click();
-    await button(page, 'main lagi').click();
+    await goOn(page, 'main lagi');
     await expectPhase(page, 'siap');
     await expect(stage(page)).toHaveAttribute('data-rotation', 'left-up');
   });

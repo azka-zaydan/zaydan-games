@@ -7,6 +7,7 @@
   import { outlook } from '../core/session/outlook';
   import type { CardsEach } from '../core/settings';
   import { t } from '../i18n';
+  import { settleGate } from './settle';
 
   interface Props {
     players: readonly string[]; // in turn order
@@ -34,6 +35,10 @@
   const player = $derived(players[turn]); // undefined once everyone has written
   const ahead = $derived(outlook([...pickedDecks, deck], players));
 
+  // Each step puts a button where the one that led to it was, and the phone has to change hands in between.
+  const gate = settleGate(() => performance.now());
+  gate.turn();
+
   /** The button that led to this screen is gone, and the focus with it. */
   function arrive(heading: HTMLElement): void {
     window.scrollTo(0, 0);
@@ -55,7 +60,16 @@
     draftInput?.focus();
   }
 
+  function take(): void {
+    if (gate.settled()) holding = true;
+  }
+
+  function start(): void {
+    if (gate.settled()) onstart();
+  }
+
   function passOn(): void {
+    gate.turn();
     turn += 1;
     count = 0;
     holding = false;
@@ -104,7 +118,7 @@
         {#if ahead.playable}
           <p class="font-mono text-sm text-pretty">{t('entry.done.count', { n: ahead.cards })}</p>
         {/if}
-        <button type="button" disabled={!ahead.playable} class="btn-main" onclick={onstart}>{t('setup.start')}</button>
+        <button type="button" disabled={!ahead.playable} class="btn-main" onclick={start}>{t('setup.start')}</button>
       </div>
     </div>
   {:else if !holding}
@@ -112,13 +126,7 @@
     <p class="mt-5 mb-8 text-lg leading-relaxed text-pretty text-muted">{t('entry.pass.help')}</p>
     <div class="action-bar">
       <div class="action-row">
-        <button
-          type="button"
-          class="btn-main min-w-0 wrap-anywhere"
-          onclick={() => {
-            holding = true;
-          }}
-        >
+        <button type="button" class="btn-main min-w-0 wrap-anywhere" onclick={take}>
           {t('entry.ready', { name: player })}
         </button>
       </div>

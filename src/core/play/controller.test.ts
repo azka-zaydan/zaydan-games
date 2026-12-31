@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KILAS_MS, currentPlayer, type Cue, type Phase } from '../session/machine';
+import { KILAS_MS, TAP_DEAF_MS, currentPlayer, type Cue, type Phase } from '../session/machine';
 import { scoreboard } from '../session/results';
 import { DEFAULT_SETTINGS } from '../settings';
 import { card, keys } from '../test-support';
@@ -32,6 +32,8 @@ interface Run {
   cues: Cue[];
   phases: Phase['name'][]; // distinct consecutive phase names, in order
 }
+
+const LONG_UP = -TAP_DEAF_MS; // since when the ready screen has to be there to take a tap at 0
 
 const begin = (over: Partial<PlayOptions> = {}): Run => {
   const state = createPlay(opts(over));
@@ -206,7 +208,7 @@ describe('a phone that is not on the forehead', () => {
   });
 
   it('moves on by itself after a button on a tablet that stands on a table', () => {
-    let run = drive(begin({ thresholds: null }), keys([0, 88], [100, 88]), phone);
+    let run = drive(begin({ thresholds: null, now: LONG_UP }), keys([0, 88], [100, 88]), phone);
     run = send(run, lanjut(100));
     run = drive(run, keys([100, 88], [5000, 88]), phone);
     run = send(run, button('lewat', 5000));
@@ -466,7 +468,7 @@ describe('whole sessions', () => {
   });
 
   it('a nod during the countdown is not counted and does not disturb the first card', () => {
-    let run = send(begin(), lanjut(0));
+    let run = send(begin({ now: LONG_UP }), lanjut(0));
     run = drive(run, keys([0, 9.9], [400, 9.9], [600, -88.1], [900, -88.1], [1200, 9.9]));
     expect(phase(run).name).toBe('hitung');
     run = drive(run, keys([1200, 9.9], [3100, 9.9]));
@@ -480,7 +482,7 @@ describe('whole sessions', () => {
 
   it('a phone lying flat never passes a card by itself', () => {
     const flat = { hz: 60 };
-    let run = drive(begin(), keys([0, 88], [100, 88]), flat);
+    let run = drive(begin({ now: LONG_UP }), keys([0, 88], [100, 88]), flat);
     run = send(run, lanjut(100));
     run = drive(run, keys([100, 88], [3120, 88]), flat);
     expect(phase(run).name).toBe('kartu');
@@ -491,7 +493,7 @@ describe('whole sessions', () => {
   });
 
   it('no sensor at all', () => {
-    let run = send(begin(), lanjut(0));
+    let run = send(begin({ now: LONG_UP }), lanjut(0));
     run = idle(run, 0, 4950);
     run = send(run, button('lewat', 5000));
     run = idle(run, 5000, 8750);

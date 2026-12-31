@@ -4,6 +4,7 @@
   import { PLAYERS_MAX, addPlayer, enoughPlayers, removePlayer, type PlayerError } from '../core/session/players';
   import type { CardsEach } from '../core/settings';
   import { t } from '../i18n';
+  import { settleGate } from './settle';
 
   interface Props {
     players: readonly string[]; // in turn order
@@ -58,7 +59,12 @@
     draftInput.focus();
   }
 
+  // The next name moves up under the finger, so the second tap of a double tap would remove that one as well.
+  const removal = settleGate(() => performance.now());
+
   async function remove(name: string): Promise<void> {
+    if (!removal.settled()) return;
+    removal.turn();
     const at = players.indexOf(name);
     onchange(removePlayer(players, name));
     await tick();

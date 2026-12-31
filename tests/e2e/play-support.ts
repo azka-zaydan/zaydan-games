@@ -58,11 +58,25 @@ export const stage = (page: Page) => page.locator('[data-phase]');
 export const card = (page: Page) => page.locator('[data-card]');
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
+// Waits until a screen that has just come up takes taps: on the clock of the test, or in a test without one for real.
+export async function settle(page: Page) {
+  const real = await page.evaluate(() => performance.now.toString().includes('[native code]'));
+  if (real) await page.waitForTimeout(SETTLE);
+  else await page.clock.runFor(SETTLE);
+}
+
 // Presses a button that has just come up, once it listens.
-export async function goOn(page: Page, name: 'mulai' | 'lanjut' | 'oke' | 'kirim file' | 'unduh file') {
+export async function goOn(page: Page, name: string) {
   await expect(button(page, name)).toBeVisible();
-  await page.clock.runFor(SETTLE);
+  await settle(page);
   await button(page, name).click();
+}
+
+// Taps a ready screen that has just come up, once it listens.
+export async function tapReady(page: Page) {
+  await expectPhase(page, 'siap');
+  await settle(page);
+  await stage(page).click();
 }
 
 export async function openSetup(page: Page) {
@@ -127,6 +141,7 @@ export async function startNamedSession(page: Page, names: readonly string[]) {
   await addPlayers(page, names);
   await goOn(page, 'mulai');
   await expectPhase(page, 'siap');
+  await settle(page); // so that the next tap counts
 }
 
 // Call before the page is opened.
@@ -163,6 +178,7 @@ export async function pickAndStart(page: Page) {
   await page.getByRole('checkbox', { name: /Jajan Mulu/ }).check();
   await button(page, 'mulai').click();
   await expectPhase(page, 'siap');
+  await settle(page); // so that the next tap counts
 }
 
 export async function expectPhase(page: Page, phase: string) {
@@ -288,8 +304,9 @@ export async function openNewDeck(page: Page) {
   const stay = button(page, 'lanjut di sini aja');
   await button(page, 'bikin deck').click();
   await expect(stay.or(newCard(page))).toBeVisible();
-  if (await stay.isVisible()) await stay.click();
+  if (await stay.isVisible()) await goOn(page, 'lanjut di sini aja');
   await expect(newCard(page)).toBeVisible();
+  await settle(page); // so that the editor can be left at once
 }
 
 // From the setup to an editor that holds these cards, which are saved.

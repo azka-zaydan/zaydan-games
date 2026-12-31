@@ -24,6 +24,7 @@ import {
   refuseDeckSaves,
   stage,
   stored,
+  tapReady,
   test,
 } from './play-support';
 
@@ -87,7 +88,7 @@ test('a new deck is made, saved and played', async ({ page }) => {
 
   await goOn(page, 'mulai');
   await expectPhase(page, 'siap');
-  await stage(page).click();
+  await tapReady(page);
   expect(cards).toContain(await passCountdown(page));
 
   await reload(page);
@@ -114,7 +115,7 @@ test('cards stay closed', async ({ page }) => {
   await button(page, 'intip').click();
   await expect(page.getByText(secret)).toBeVisible();
 
-  await button(page, 'balik').click();
+  await goOn(page, 'balik');
   await button(page, `ubah ${TODAY}`).click();
   await expect(button(page, 'intip')).toBeVisible();
   await expect(page.getByText(secret)).toHaveCount(0);
@@ -319,12 +320,12 @@ test('leaving adds the card that is still being typed', async ({ page }) => {
 
   await button(page, `ubah ${TODAY}`).click();
   await newCard(page).fill('dua');
-  await button(page, 'balik').click();
+  await goOn(page, 'balik');
   await expect(ownRows(page)).toContainText('2 kartu');
 
   await button(page, `ubah ${TODAY}`).click();
   await newCard(page).fill('DUA');
-  await button(page, 'selesai').click();
+  await goOn(page, 'selesai');
   await expect(page.getByRole('alert')).toHaveText('kartu itu udah ada.');
   await expect(newCard(page)).toBeFocused();
   await expect(newCard(page)).toHaveValue('DUA');
@@ -495,7 +496,7 @@ test('an emptied deck cannot be picked', async ({ page }) => {
   await button(page, 'intip').click();
   await button(page, 'hapus kartu satu').click();
   await expect(cardCount(page, 0)).toBeVisible();
-  await button(page, 'balik').click();
+  await goOn(page, 'balik');
   await expect(deckBox(page, TODAY)).toBeDisabled();
   await expect(deckBox(page, TODAY)).not.toBeChecked();
   await expect(button(page, 'mulai')).toBeDisabled();
@@ -600,6 +601,6 @@ test('saving that fails says so', async ({ page }) => {
   await button(page, 'selesai').click();
   await goOn(page, 'mulai');
   await expectPhase(page, 'siap');
-  await stage(page).click();
+  await tapReady(page);
   expect(await passCountdown(page)).toBe('satu');
 });

@@ -4,6 +4,7 @@ import {
   CREDITED,
   FRAMES,
   KILAS,
+  SETTLE,
   addPlayers,
   answerSwitch,
   boxOf,
@@ -25,10 +26,12 @@ import {
   passCover,
   playerField,
   refuseDeckSaves,
+  settle,
   stage,
   startNamedSession,
   startSession,
   stored,
+  tapReady,
   test,
   timerShare,
 } from './play-support';
@@ -65,7 +68,7 @@ test('players take turns', async ({ page }) => {
   await stage(page).click();
   await expectPhase(page, 'siap');
   await expect(page.getByText('giliran Budi', { exact: true })).toBeVisible();
-  await stage(page).click();
+  await tapReady(page);
   const passed = await passCountdown(page);
   await button(page, 'lewat').click();
   await page.clock.runFor(KILAS);
@@ -81,12 +84,27 @@ test('players take turns', async ({ page }) => {
   await expect(page.getByText('giliran Citra', { exact: true })).toBeVisible();
 
   await button(page, 'udahan').click();
-  await button(page, 'main lagi').click();
+  await goOn(page, 'main lagi');
   await expect(page.getByText('giliran Ani', { exact: true })).toBeVisible();
   await button(page, 'udahan').click();
-  await button(page, 'balik').click();
+  await goOn(page, 'balik');
   await expect(page.getByRole('heading', { level: 1, name: 'Jidatan' })).toBeFocused();
   await expect(button(page, 'lanjut')).toBeVisible();
+});
+
+test('a double tap on an answer does not skip the ready screen of the next player', async ({ page }) => {
+  await startNamedSession(page, NAMES);
+  await guessCard(page);
+  await stage(page).click();
+  await expect(page.getByText('giliran Budi', { exact: true })).toBeVisible();
+  await stage(page).click();
+  await page.clock.runFor(SETTLE - 1);
+  await stage(page).click();
+  await expectPhase(page, 'siap');
+
+  await page.clock.runFor(1);
+  await stage(page).click();
+  await expectPhase(page, 'hitung');
 });
 
 test('lewat does not refill the time', async ({ page }) => {
@@ -122,7 +140,7 @@ test('lewat at the end of a turn is named on the answer', async ({ page }) => {
 
 // From `siap` to the answer, with the card guessed.
 async function guessCard(page: Page): Promise<string> {
-  await stage(page).click();
+  await tapReady(page);
   const text = await passCountdown(page);
   await button(page, 'benar').click();
   await page.clock.runFor(KILAS);
@@ -134,7 +152,7 @@ async function guessCard(page: Page): Promise<string> {
 async function playToRecap(page: Page): Promise<string[]> {
   const played = [await guessCard(page)];
   await stage(page).click();
-  await stage(page).click();
+  await tapReady(page);
   played.push(await passCountdown(page));
   await button(page, 'lewat').click();
   await page.clock.runFor(KILAS);
@@ -181,12 +199,12 @@ test('main lagi keeps the players', async ({ page }) => {
     await guessCard(page);
     await stage(page).click();
     await expect(page.getByText('giliran Budi', { exact: true })).toBeVisible();
-    await stage(page).click();
+    await tapReady(page);
     await passCountdown(page);
     await page.clock.runFor(60_000 + KILAS);
     await expectPhase(page, 'jawaban');
     await button(page, 'udahan').click();
-    await button(page, again).click();
+    await goOn(page, again);
     await expect(page.getByText('giliran Ani', { exact: true })).toBeVisible();
   }
 });
@@ -257,12 +275,52 @@ test('the focus follows the screens and the removed names', async ({ page }) => 
   await addPlayers(page, NAMES);
   await remove(page, 'Budi').click();
   await expect(remove(page, 'Citra')).toBeFocused();
+  await settle(page);
   await remove(page, 'Citra').click();
   await expect(remove(page, 'Ani')).toBeFocused();
+  await settle(page);
   await remove(page, 'Ani').click();
   await expect(playerField(page)).toBeFocused();
   await button(page, 'balik').click();
   await expect(page.getByRole('heading', { level: 1, name: 'Jidatan' })).toBeFocused();
+});
+
+test('a double tap on hapus removes one player', async ({ page }) => {
+  await openSetup(page);
+  await openPlayers(page);
+  await addPlayers(page, [...NAMES, 'Dedi']);
+  const place = await centreOf(remove(page, 'Ani'));
+  await page.mouse.click(...place);
+  await expect(remove(page, 'Budi')).toBeFocused();
+  // The second tap lands on the row that moved up.
+  expect(await centreOf(remove(page, 'Budi'))).toEqual(place);
+  await page.mouse.click(...place);
+  await page.clock.runFor(SETTLE - 1);
+  await page.mouse.click(...place);
+  await expectNames(page, ['Budi', 'Citra', 'Dedi']);
+
+  await page.clock.runFor(1);
+  await page.mouse.click(...place);
+  await expectNames(page, ['Citra', 'Dedi']);
+});
+
+test('balik calls off a start that waits for the sensors', async ({ page }) => {
+  const allow = await holdSensors(page);
+  await openSetup(page);
+  await openPlayers(page);
+  await cardsChoice(page, 'gak nulis').check();
+  await addPlayers(page, ['Ani', 'Budi']);
+  await goOn(page, 'mulai');
+  await button(page, 'balik').click();
+  await allow();
+  await page.clock.runFor(FRAMES);
+  await expect(page.getByRole('heading', { level: 1, name: 'Jidatan' })).toBeVisible();
+  await expect(stage(page)).toHaveCount(0);
+
+  // The next start is a new one.
+  await goOn(page, 'lanjut');
+  await goOn(page, 'mulai');
+  await expectPhase(page, 'siap');
 });
 
 test('a double tap on lanjut does not go past the names', async ({ page }) => {
@@ -344,7 +402,7 @@ test('the answer always shows with names', async ({ page }) => {
   await addPlayers(page, ['Ani', 'Budi']);
   await goOn(page, 'mulai');
   await expectPhase(page, 'siap');
-  await stage(page).click();
+  await tapReady(page);
   const shown = await passCountdown(page);
   await button(page, 'benar').click();
   await page.clock.runFor(KILAS);
@@ -440,7 +498,7 @@ test.describe('secret cards', () => {
   async function takePhone(page: Page, name: string) {
     await expect(heading(page)).toHaveText(`oper HP ke ${name}`);
     await expect(heading(page)).toBeFocused();
-    await button(page, `gua ${name}, mulai nulis`).click();
+    await goOn(page, `gua ${name}, mulai nulis`);
   }
 
   async function writeCards(page: Page, name: string, cards: readonly string[]) {
@@ -467,7 +525,7 @@ test.describe('secret cards', () => {
     await writeCards(page, 'Ani', ANI);
     await writeCards(page, 'Budi', BUDI);
     await playNone(page);
-    await button(page, 'balik').click();
+    await goOn(page, 'balik');
   }
 
   // From the setup to a new round with a third player, so it holds more cards than the first one.
@@ -525,7 +583,7 @@ test.describe('secret cards', () => {
     await goOn(page, 'mulai');
     await expectPhase(page, 'siap');
     await button(page, 'udahan').click();
-    await button(page, 'balik').click();
+    await goOn(page, 'balik');
     await expect(heading(page)).toHaveText('Jidatan');
     await expect(ownRows(page)).toHaveCount(1);
     await expect(ownRows(page)).toContainText(WRITTEN);
@@ -665,6 +723,47 @@ test.describe('secret cards', () => {
     await expect(stage(page)).toHaveCount(0);
   });
 
+  test('a double tap does not skip handing the phone over', async ({ page }) => {
+    // Presses a button that has just come up, before and after it listens.
+    const pressTwice = async (name: string, from: string, to: string) => {
+      await button(page, name).click();
+      await page.clock.runFor(SETTLE - 1);
+      await button(page, name).click();
+      await expect(heading(page)).toHaveText(from);
+      await expect(stage(page)).toHaveCount(0);
+      await page.clock.runFor(1);
+      await button(page, name).click();
+      if (to !== '') await expect(heading(page)).toHaveText(to);
+    };
+    const write = async (cards: readonly string[]) => {
+      for (const text of cards) {
+        await secretField(page).fill(text);
+        await secretField(page).press('Enter');
+      }
+    };
+    await openEntry(page);
+    await pressTwice('gua Ani, mulai nulis', 'oper HP ke Ani', 'Ani, kartu 1 dari 3');
+    await write(ANI);
+    await pressTwice('gua Budi, mulai nulis', 'oper HP ke Budi', 'Budi, kartu 1 dari 3');
+    await write(BUDI);
+    await pressTwice('mulai', 'semua udah nulis', '');
+    await expectPhase(page, 'siap');
+  });
+
+  test('no button of the recap takes the second tap of a double tap', async ({ page }) => {
+    await openEntry(page);
+    await writeCards(page, 'Ani', ANI);
+    await writeCards(page, 'Budi', BUDI);
+    await playNone(page);
+    for (const name of ['main lagi', 'isi kartu baru', 'yang belom ketebak aja', 'balik']) {
+      await button(page, name).click();
+      await page.clock.runFor(FRAMES);
+      await expect(heading(page)).toHaveText('rekap');
+    }
+    await goOn(page, 'isi kartu baru');
+    await expect(heading(page)).toHaveText('oper HP ke Ani');
+  });
+
   test('isi kartu baru goes back to writing', async ({ page }) => {
     const jajan = PRESETS.find((preset) => preset.name === 'Jajan Mulu');
     if (!jajan) throw new Error('no such deck');
@@ -682,7 +781,7 @@ test.describe('secret cards', () => {
     await button(page, 'udahan').click();
 
     // The same players and ticked decks, without the cards of the round before.
-    await button(page, 'isi kartu baru').click();
+    await goOn(page, 'isi kartu baru');
     await writeCards(page, 'Ani', ANI);
     await writeCards(page, 'Budi', BUDI);
     await expect(total).toBeVisible();
@@ -690,7 +789,7 @@ test.describe('secret cards', () => {
     await expect(page.getByText('giliran Ani', { exact: true })).toBeVisible();
     await button(page, 'udahan').click();
 
-    await button(page, 'isi kartu baru').click();
+    await goOn(page, 'isi kartu baru');
     await expect(heading(page)).toHaveText('oper HP ke Ani');
     await button(page, 'batal').click();
     await expect(heading(page)).toHaveText('siapa aja yang main');
@@ -707,7 +806,7 @@ test.describe('secret cards', () => {
 
     await writeSecondRound(page);
     await playNone(page);
-    await button(page, 'balik').click();
+    await goOn(page, 'balik');
     await expect(ownRows(page)).toHaveCount(1);
     await expect(ownRow(page, WRITTEN)).toContainText('9 kartu');
     await page.reload();
@@ -732,12 +831,12 @@ test.describe('secret cards', () => {
     await expect(button(page, 'simpen jadi deck')).toHaveCount(0);
 
     // Another turn with the same cards still says so, and starts at its heading.
-    await button(page, 'main lagi').click();
+    await goOn(page, 'main lagi');
     await button(page, 'udahan').click();
     await expect(kept).toBeVisible();
     await expect(heading(page)).toBeFocused();
 
-    await button(page, 'balik').click();
+    await goOn(page, 'balik');
     await expect(ownRows(page)).toHaveCount(1);
     await expect(ownRow(page, KEPT)).toContainText('6 kartu');
     await expect(button(page, `ubah ${KEPT}`)).toBeVisible();
@@ -748,7 +847,7 @@ test.describe('secret cards', () => {
     await playNone(page);
     await expect(page.getByText(NOTE, { exact: true })).toBeVisible();
     await expect(page.getByText(/^kesimpen jadi deck/)).toHaveCount(0);
-    await button(page, 'balik').click();
+    await goOn(page, 'balik');
     await expect(ownRows(page)).toHaveCount(2);
   });
 
@@ -784,7 +883,7 @@ test.describe('secret cards', () => {
     await writeSecondRound(page);
     await expect(page.getByText('15 kartu siap dimainin', { exact: true })).toBeVisible();
     await playNone(page);
-    await button(page, 'balik').click();
+    await goOn(page, 'balik');
     await expect(ownRows(page)).toHaveCount(2);
     await expect(ownRow(page, KEPT)).toContainText('6 kartu');
     await expect(deckBox(page, new RegExp(`^${KEPT}`))).toBeChecked();
@@ -808,7 +907,7 @@ test.describe('secret cards', () => {
     await expect(page.getByText(NOTE, { exact: true })).toBeVisible();
     await expect(button(page, 'simpen jadi deck')).toBeFocused();
 
-    await button(page, 'balik').click();
+    await goOn(page, 'balik');
     await expect(page.getByRole('alert')).toHaveText('perubahan terakhir gagal kesimpen di perangkat ini.');
     await expect(ownRows(page)).toHaveCount(1);
     await expect(ownRow(page, WRITTEN)).toContainText('6 kartu');
@@ -943,7 +1042,7 @@ test.describe('secret cards', () => {
     await expect(page.getByRole('alert')).toHaveText('gagal nyimpen di perangkat ini. coba tutup tab lain, atau cek ruang penyimpanan lu.');
     await goOn(page, 'mulai');
     await expectPhase(page, 'siap');
-    await stage(page).click();
+    await tapReady(page);
     expect(BUDI).toContain(await passCountdown(page));
     await button(page, 'udahan').click();
     await expect(page.getByRole('alert')).toHaveText('perubahan terakhir gagal kesimpen di perangkat ini.');

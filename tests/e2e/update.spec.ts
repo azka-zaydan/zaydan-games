@@ -1,5 +1,5 @@
 import { type BrowserContext, type Page, expect } from '@playwright/test';
-import { button, pickAndStart, readCard, stage, test } from './play-support';
+import { button, goOn, pickAndStart, readCard, stage, test } from './play-support';
 
 const WORKER = '**/sw.js';
 const notice = (page: Page) => page.getByText('versi baru siap.');
@@ -89,7 +89,7 @@ test('the notice shows on the hub and the setup, and nowhere in a session', asyn
   await button(page, 'udahan').click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('rekap');
   await expect(notice(page)).toHaveCount(0);
-  await button(page, 'balik').click();
+  await goOn(page, 'balik');
   await expect(notice(page)).toBeVisible();
   // The new worker is still waiting: the old one has not cleaned up after itself.
   expect((await cacheNames(page)).filter((name) => name.startsWith('hub-'))).toHaveLength(2);

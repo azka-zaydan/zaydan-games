@@ -25,6 +25,7 @@ import {
   passCover,
   stage,
   stored,
+  tapReady,
   test as base,
 } from './play-support';
 
@@ -1041,7 +1042,7 @@ test.describe('during a round', () => {
   async function playFirst(page: Page): Promise<string> {
     await goOn(page, 'mulai');
     await expectPhase(page, 'siap');
-    await stage(page).click();
+    await tapReady(page);
     return passCountdown(page);
   }
 
@@ -1307,11 +1308,11 @@ test.describe('during a round', () => {
     await answer(page);
     await expectTotals(page, 3, 0, 0);
 
-    await button(page, 'main lagi').click();
-    await stage(page).click();
+    await goOn(page, 'main lagi');
+    await tapReady(page);
     await expectPlaying(page, gifOf(cards, await passCountdown(page)));
     await button(page, 'udahan').click();
-    await button(page, 'balik').click();
+    await goOn(page, 'balik');
     await expectPlaying(page, gifOf(cards, await playFirst(page)));
     expect(klipy.lookups.map(({ searchParams }) => searchParams.get('ids')?.split(',').toSorted())).toEqual([
       gifs.map(({ media }) => media.id).toSorted(),
@@ -1347,9 +1348,9 @@ test.describe('during a round', () => {
     await openDeck(page, TWO);
     const allowPlays = await refusePlays(page, 'NotAllowedError');
     const rounds = [
-      () => button(page, 'main lagi').click(),
+      () => goOn(page, 'main lagi'),
       async () => {
-        await button(page, 'balik').click();
+        await goOn(page, 'balik');
         await goOn(page, 'mulai');
       },
     ];
@@ -1359,7 +1360,7 @@ test.describe('during a round', () => {
       await button(page, 'udahan').click();
       await allowPlays();
       await startAgain();
-      await stage(page).click();
+      await tapReady(page);
       text = await passCountdown(page);
       await expectPlaying(page, gifOf(TWO, text));
       await expect(image(page)).toHaveCount(0);
@@ -1435,7 +1436,7 @@ test.describe('during a round', () => {
     await expect(page.locator('img')).toHaveCount(0);
     await expectLogged(errors, '404'); // by the browser itself
     await button(page, 'udahan').click();
-    await button(page, 'balik').click();
+    await goOn(page, 'balik');
 
     await deckBox(page, 'ada').check();
     let text = await playFirst(page);
@@ -1529,13 +1530,13 @@ test.describe('during a round', () => {
         await page.clock.runFor(30_000);
         expect(klipy.lookups).toHaveLength(1);
         const videos = watchVideos(page);
-        await button(page, again).click();
+        await goOn(page, again);
         await expectPhase(page, 'siap');
         await expect.poll(() => klipy.lookups.length).toBe(2);
         expect(askedFor(klipy.lookups[1]).toSorted()).toEqual(ids.toSorted());
         // The clips of the first cards get their head start as well.
         await expect.poll(() => videos.map((request) => request.resourceType())).toEqual(['fetch']);
-        await stage(page).click();
+        await tapReady(page);
         await passCountdown(page);
         await expectPlaying(page, ORANGE);
         expect(klipy.lookups).toHaveLength(2);
@@ -1633,7 +1634,7 @@ test.describe('during a round', () => {
       await goOn(page, 'mulai');
       await expectPlaying(page, gifOf(TWO, await poseToCard(page)));
       await button(page, 'udahan').click();
-      await button(page, 'main lagi').click();
+      await goOn(page, 'main lagi');
       await expectPlaying(page, gifOf(TWO, await poseToCard(page)));
     });
 
@@ -1651,7 +1652,7 @@ test.describe('during a round', () => {
         };
         return plays;
       });
-      await button(page, 'main lagi').click();
+      await goOn(page, 'main lagi');
       await expectPhase(page, 'siap');
       expect(await taps.jsonValue()).toEqual([false]);
     });
@@ -1712,7 +1713,7 @@ test.describe('during a round', () => {
     }
     for (let n = 0; n < 2; n++) {
       await expectIdle('siap');
-      await stage(page).click();
+      await tapReady(page);
       await expectIdle('hitung');
       const gif = gifOf(TWO, await passCountdown(page));
       await expectPlaying(page, gif);
@@ -1729,10 +1730,10 @@ test.describe('during a round', () => {
     expect(await isIdle()).toBe(true);
     expect(await element.evaluate((node) => node.isConnected)).toBe(true);
 
-    await button(page, 'main lagi').click();
+    await goOn(page, 'main lagi');
     await expectIdle('siap');
     await button(page, 'udahan').click();
-    await button(page, 'balik').click();
+    await goOn(page, 'balik');
     await goOn(page, 'mulai');
     await expectIdle('siap');
   });
@@ -1806,14 +1807,14 @@ test.describe('during a round', () => {
     const seen = new Set<string>();
     while (seen.size < 2) {
       await expectPhase(page, 'siap');
-      await stage(page).click();
+      await tapReady(page);
       const text = await passCountdown(page);
       seen.add(text);
       await button(page, 'udahan').click();
       await expectTotals(page, 0, 0, 0);
       await expect(line).toHaveCount(text === 'kucing' ? 1 : 0);
       await expect(mark(page)).toHaveCount(0);
-      await button(page, 'main lagi').click();
+      await goOn(page, 'main lagi');
     }
   });
 
@@ -1823,7 +1824,7 @@ test.describe('during a round', () => {
     await goOn(page, 'mulai');
     await expect.poll(() => asked.map((request) => request.resourceType())).toEqual(['fetch']);
     await (await asked[0].response())?.finished();
-    await stage(page).click();
+    await tapReady(page);
     await passCountdown(page);
     await expectPlaying(page, ORANGE);
     // An answer from a stub never reaches the browser's cache, so here the video asks once more.
