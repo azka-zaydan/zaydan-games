@@ -18,6 +18,7 @@ export function toPrecacheUrl(relPath: string): string | null {
 
   if (segments.some((segment) => segment.startsWith('.'))) return null;
   if (relPath === 'sw.js' || relPath === '_headers' || relPath.startsWith('preset-img/')) return null;
+  if (relPath.startsWith('og/')) return null; // only what makes a preview of a link asks for these
   if (name.endsWith('.map') || isSkippedFont(name)) return null;
 
   if (relPath === '404.html') return '/404';

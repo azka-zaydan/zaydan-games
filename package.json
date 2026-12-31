@@ -13,6 +13,7 @@
     "build": "astro build",
     "check": "astro check && svelte-check --tsconfig ./tsconfig.json",
     "icons": "node scripts/make-icons.mjs",
+    "og": "node scripts/make-og.mjs",
     "photos": "node --import ./scripts/ts-resolve.mjs scripts/preset-photos.ts",
     "test": "vitest run",
     "preview": "CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false wrangler dev --port 8788 --ip 127.0.0.1",

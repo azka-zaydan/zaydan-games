@@ -20,6 +20,7 @@ Requires Node 24 or newer and pnpm. Run `pnpm install` once first.
 | `pnpm check` | Type-check the project |
 | `pnpm build` | Build the site into `dist/` |
 | `pnpm preview` | Serve the built `dist/` locally through `wrangler dev` on port 8788 |
+| `pnpm og` | Draw the pictures that a chat app shows with a link to the site |
 | `pnpm photos` | Fetch the pictures of the built-in decks from Wikimedia Commons and write their credits |
 | `pnpm test:e2e` | Run the browser tests against the built site (run `pnpm build` first) |
 

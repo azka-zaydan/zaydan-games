@@ -6,11 +6,16 @@ interface Props {
   title: string;
   description?: string;
   noindex?: boolean;
+  card?: keyof typeof CARDS; // the picture a chat app shows with a link to the page
 }
 
-const { title, description = t('site.description'), noindex = false } = Astro.props;
+// The pictures in `public/og/` that `scripts/make-og.mjs` draws, each with the words that are on it.
+const CARDS = { default: 'site.description', jidatan: 'game.jidatan.card' } as const;
+
+const { title, description = t('site.description'), noindex = false, card = 'default' } = Astro.props;
 const siteName = t('site.name');
 const documentTitle = title === siteName ? siteName : `${title} · ${siteName}`;
+const absolute = (path: string) => new URL(path, Astro.site).href;
 ---
 
 <!doctype html>
@@ -28,6 +33,17 @@ const documentTitle = title === siteName ? siteName : `${title} · ${siteName}`;
     <meta name="apple-mobile-web-app-title" content={t('site.appName')} />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={siteName} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={absolute(Astro.url.pathname)} />
+    <meta property="og:image" content={absolute(`/og/${card}.png`)} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={t(CARDS[card])} />
+    <meta property="og:locale" content="id_ID" />
+    <meta name="twitter:card" content="summary_large_image" />
     {noindex && <meta name="robots" content="noindex" />}
     <meta name="build" content="__BUILD__" />
     <slot name="head" />

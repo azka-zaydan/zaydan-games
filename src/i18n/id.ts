@@ -53,6 +53,7 @@ export const id = {
 
   'game.jidatan.title': 'Jidatan',
   'game.jidatan.blurb': 'taro HP di jidat, temen-temen kasih clue, lu nebak.',
+  'game.jidatan.card': 'taro HP di jidat. temen kasih clue, lu nebak.',
 
   'jidatan.loading': 'bentar, lagi dimuat.',
   'jidatan.back': 'game lain',

@@ -12,6 +12,7 @@ describe('toPrecacheUrl', () => {
     ['sw.js', null],
     ['_headers', null],
     ['preset-img/jajan/seblak.webp', null],
+    ['og/default.png', null],
     ['privasi/index.html', '/privasi/'],
     ['_astro/app.js.map', null],
     ['.DS_Store', null],

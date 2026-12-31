@@ -297,6 +297,8 @@ test('every precached URL is served directly with status 200', async ({ request,
   expect(urls).toContain('/privasi/');
   // Too much to fetch up front: each is kept once it was shown.
   expect(urls.filter((url) => url.startsWith('/preset-img/'))).toEqual([]);
+  // Only a chat app asks for these.
+  expect(urls.filter((url) => url.startsWith('/og/'))).toEqual([]);
   for (const url of urls) {
     const res = await fetch(new URL(url, baseURL));
     expect({ url, status: res.status, redirected: res.redirected }).toEqual({
