@@ -864,6 +864,7 @@ test.describe('secret cards', () => {
     await writeCards(page, 'Ani', ANI);
     await writeCards(page, 'Budi', BUDI);
     await playNone(page);
+    await expect(page.getByText(NOTE, { exact: true })).toBeVisible();
     await expect(page.getByText(NOTE, { exact: true }).locator('bdi')).toHaveText(WRITTEN);
     // No card came out, so nothing on this recap may give one away.
     await expectClosed(page, [...ANI, ...BUDI]);
