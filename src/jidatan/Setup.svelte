@@ -159,7 +159,7 @@
   <h1
     bind:this={title}
     tabindex="-1"
-    class="mt-4 font-display text-6xl leading-none font-medium tracking-tight roomy:text-8xl"
+    class="mt-4 font-display text-[min(3.75rem,23vw)] leading-none font-medium tracking-tight roomy:text-8xl"
   >
     {t('game.jidatan.title')}
   </h1>
