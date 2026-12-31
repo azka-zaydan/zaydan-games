@@ -1,6 +1,6 @@
 // What reading a deck from a link and from a file have in common. Both were written by a stranger, so lengths are
 // looked at before anything goes through a whole string: normalizing a very long one would freeze the page.
-import type { TextCheck } from '../deck/validate';
+import { earlierText } from '../deck/validate';
 
 /** The start of the address of a file's page at Commons; the file's name follows. */
 export const FILE_PAGE = 'https://commons.wikimedia.org/wiki/File:';
@@ -31,10 +31,8 @@ export function wellFormed(text: string): string {
   return text.replace(/\p{Surrogate}/gu, '\uFFFD');
 }
 
-/** Whether `value` is a text of at most `max` characters that passes `check` and is already in the form it gives back. */
-export function isClean(value: unknown, max: number, check: (raw: string) => TextCheck): value is string {
+/** Whether `value` is a text of at most `max` characters, not empty and already normalized. */
+export function isClean(value: unknown, max: number): value is string {
   // A character takes at most two units.
-  if (!isShort(value, 2 * max) || hasLoneSurrogate(value)) return false;
-  const checked = check(value);
-  return checked.ok && checked.text === value;
+  return isShort(value, 2 * max) && !hasLoneSurrogate(value) && earlierText(value, max) === value;
 }

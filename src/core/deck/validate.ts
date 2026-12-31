@@ -32,7 +32,21 @@ export function textLength(text: string): number {
 
 /** The same for two texts that a player would take for the same. */
 export function textKey(text: string): string {
-  return normalizeText(text.replace(UNSEEN_OR_JOINED, (_, joined?: string) => joined ?? '')).toLowerCase();
+  return plainKey(text.replace(UNSEEN_OR_JOINED, (_, joined?: string) => joined ?? ''));
+}
+
+/** As `textKey`, but an invisible character tells two texts apart. For what was made before `textKey` ignored those. */
+export function plainKey(text: string): string {
+  return normalizeText(text).toLowerCase();
+}
+
+/**
+ * The normalized text; null when nothing is left of it or it is too long. For what was stored or sent before: one of
+ * only invisible characters is kept, since not all of them were refused then, and the whole deck would be lost.
+ */
+export function earlierText(raw: string, max: number): string | null {
+  const text = normalizeText(raw);
+  return text === '' || textLength(text) > max ? null : text;
 }
 
 export function checkCardText(raw: string): TextCheck {

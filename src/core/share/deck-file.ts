@@ -3,7 +3,7 @@
 import { DECK_CARDS_MAX } from '../deck/edit';
 import { sanitizeMedia } from '../deck/stored';
 import type { Card, CardMedia, Deck, GifProvider, PlayStyle } from '../deck/types';
-import { CARD_TEXT_MAX, DECK_NAME_MAX, checkCardText, checkDeckName, textKey } from '../deck/validate';
+import { CARD_TEXT_MAX, DECK_NAME_MAX, isBlank, plainKey, textKey } from '../deck/validate';
 import { isStored } from '../media/refs';
 import { CREDIT_URL_MAX, isObject, sanitizeCredit, type Credit } from '../media/types';
 import { commonsFile } from './shared';
@@ -50,7 +50,7 @@ const KEYS =
  * cards whose picture stays behind: one missing from `stored` or larger than PHOTO_BYTES_MAX, or a Wikipedia picture
  * without a credit that a reader takes. `photos` lists the pictures that go in, each media id once, with the entry
  * name its cards point at. Authors are dropped, so cards that only differed in who wrote them become one, with the
- * first picture that can go; `merged` counts the cards that stay behind for that.
+ * first picture that can go; `merged` counts the cards that stay behind for that. A card that shows nothing is left out.
  */
 export function packDeck(
   deck: Deck,
@@ -64,8 +64,13 @@ export function packDeck(
     return name;
   };
   let left = 0;
+  let blank = 0;
   for (const { text: raw, media } of deck.cards) {
     const text = wellFormed(raw);
+    if (isBlank(text)) {
+      blank += 1;
+      continue;
+    }
     const pack = media && packMedia(media, stored);
     if (media && !pack) left += 1;
     const key = textKey(text);
@@ -77,7 +82,7 @@ export function packDeck(
     packed: { name: wellFormed(deck.name), style: deck.style, cards: [...cards.values()] },
     photos: [...names].map(([mediaId, name]) => ({ mediaId, name })),
     left,
-    merged: deck.cards.length - cards.size,
+    merged: deck.cards.length - cards.size - Math.min(blank, 1), // the first blank card repeats no other
   };
 }
 
@@ -124,7 +129,7 @@ export function decodeFileDeck(json: string, photoNames: readonly string[]): Fil
 function readDeck(value: unknown): FileDeck | null {
   if (!isObject(value)) return null;
   const { name, style, cards: list } = value;
-  if (!isClean(name, DECK_NAME_MAX, checkDeckName)) return null;
+  if (!isClean(name, DECK_NAME_MAX)) return null;
   if (style !== 'jelasin' && style !== 'peragain') return null;
   if (!Array.isArray(list) || list.length < 1 || list.length > DECK_CARDS_MAX) return null;
 
@@ -132,15 +137,15 @@ function readDeck(value: unknown): FileDeck | null {
   const seen = new Set<string>();
   for (const item of list) {
     const card = readCard(item);
-    if (!card || seen.has(textKey(card.text))) return null;
-    seen.add(textKey(card.text));
+    if (!card || seen.has(plainKey(card.text))) return null;
+    seen.add(plainKey(card.text));
     cards.push(card);
   }
   return { name, style, cards };
 }
 
 function readCard(value: unknown): FileCard | null {
-  if (!isObject(value) || !isClean(value.text, CARD_TEXT_MAX, checkCardText)) return null;
+  if (!isObject(value) || !isClean(value.text, CARD_TEXT_MAX)) return null;
   const { text } = value;
   if (!('media' in value)) return { text };
   const media = readMedia(value.media);

@@ -132,6 +132,26 @@ describe('packDeck', () => {
   });
 });
 
+describe('packDeck with cards that show nothing', () => {
+  it('leaves them out with their pictures, and counts only those that repeat another one', () => {
+    const deck = deckOf([
+      { id: '1', text: '\u202e', media: { kind: 'photo', mediaId: 'a' } },
+      { id: '2', text: 'Monas', media: { kind: 'photo', mediaId: 'b' } },
+      { id: '3', text: '\u2068monas\u2069' },
+      { id: '4', text: '\u2066', media: { kind: 'photo', mediaId: 'gone' } },
+    ]);
+    const stored = new Map([
+      ['a', { size: 1 }],
+      ['b', { size: 1 }],
+    ]);
+    const { packed, photos, left, merged } = packDeck(deck, stored);
+    expect(packed.cards).toEqual([{ text: 'Monas', media: { kind: 'photo', file: 'p/000.jpg' } }]);
+    expect(photos).toEqual([{ mediaId: 'b', name: 'p/000.jpg' }]);
+    expect({ left, merged }).toEqual({ left: 0, merged: 2 });
+    expect(decodeFileDeck(encodeFileDeck(packed), ['p/000.jpg'])).toEqual(packed);
+  });
+});
+
 describe('packDeck with half a surrogate pair', () => {
   it('writes the replacement character, so that the deck can be read', () => {
     const cards = [
@@ -176,6 +196,15 @@ describe('decodeFileDeck', () => {
     const name = '😀'.repeat(40);
     const text = '😀'.repeat(60);
     expect(decodeFileDeck(manifest({ name, cards: [{ text }] }), [])).not.toBeNull();
+  });
+  // These came through before the characters in them counted as invisible.
+  it('takes two cards that differ only by invisible characters', () => {
+    const cards = [{ text: 'Monas' }, { text: '\u2068Monas\u2069' }];
+    expect(decodeFileDeck(withCards(...cards), [])?.cards).toEqual(cards);
+  });
+  it('takes a name and a text of only invisible characters', () => {
+    const cards = [{ text: '\u202e' }, { text: 'x' }];
+    expect(decodeFileDeck(manifest({ name: '\u202e', cards }), [])).toEqual({ name: '\u202e', style: 'jelasin', cards });
   });
   it('takes a credit without a licence link or an author', () => {
     expect(decodeFileDeck(withCredit({ licenseUrl: undefined, author: '' }), ['p/000.jpg'])).not.toBeNull();

@@ -2,7 +2,7 @@
 // only when it is exactly what this file writes.
 import { DECK_CARDS_MAX } from '../deck/edit';
 import type { Card, CardMedia, Deck, GifProvider, PlayStyle } from '../deck/types';
-import { CARD_TEXT_MAX, DECK_NAME_MAX, checkCardText, checkDeckName, textKey } from '../deck/validate';
+import { CARD_TEXT_MAX, DECK_NAME_MAX, isBlank, plainKey, textKey } from '../deck/validate';
 import { isGifId } from '../media/gif';
 import { PRESET_FILE } from '../media/refs';
 import { isObject, type Credit } from '../media/types';
@@ -63,7 +63,7 @@ export function isCommonsFile(name: unknown): name is string {
  * The deck as it goes into a link. `wikiFiles` gives the Commons file of a stored Wikipedia picture by its media id.
  * `left` counts the cards whose picture stays behind: a photo, or a Wikipedia picture `wikiFiles` does not know.
  * Authors are dropped, so cards that only differed in who wrote them become one, with the first picture that can go.
- * `merged` counts the cards that stay behind for that.
+ * `merged` counts the cards that stay behind for that. A card that shows nothing is left out.
  */
 export function shareDeck(
   deck: Deck,
@@ -71,10 +71,15 @@ export function shareDeck(
 ): { shared: SharedDeck; left: number; merged: number } {
   const cards = new Map<string, SharedCard>();
   let left = 0;
+  let blank = 0;
   for (const card of deck.cards) {
+    const text = wellFormed(card.text);
+    if (isBlank(text)) {
+      blank += 1;
+      continue;
+    }
     const media = card.media && shareMedia(card.media, wikiFiles);
     if (card.media && !media) left += 1;
-    const text = wellFormed(card.text);
     const key = textKey(text);
     const kept = cards.get(key) ?? { text };
     cards.set(key, media && !kept.media ? { ...kept, media } : kept);
@@ -82,7 +87,7 @@ export function shareDeck(
   return {
     shared: { name: wellFormed(deck.name), style: deck.style, cards: [...cards.values()] },
     left,
-    merged: deck.cards.length - cards.size,
+    merged: deck.cards.length - cards.size - Math.min(blank, 1), // the first blank card repeats no other
   };
 }
 
@@ -130,7 +135,7 @@ function readShared(value: unknown): SharedDeck | null {
   if (!isObject(value) || Array.isArray(value)) return null;
   if (!Object.keys(value).every((key) => key === 'n' || key === 'c' || key === 's')) return null;
   const { n: name, c: list, s: style } = value;
-  if (!isClean(name, DECK_NAME_MAX, checkDeckName)) return null;
+  if (!isClean(name, DECK_NAME_MAX)) return null;
   if ('s' in value && style !== 'p') return null;
   if (!Array.isArray(list) || list.length < 1 || list.length > DECK_CARDS_MAX) return null;
 
@@ -138,18 +143,18 @@ function readShared(value: unknown): SharedDeck | null {
   const seen = new Set<string>();
   for (const item of list) {
     const card = readCard(item);
-    if (!card || seen.has(textKey(card.text))) return null;
-    seen.add(textKey(card.text));
+    if (!card || seen.has(plainKey(card.text))) return null;
+    seen.add(plainKey(card.text));
     cards.push(card);
   }
   return { name, style: style === 'p' ? 'peragain' : 'jelasin', cards };
 }
 
 function readCard(value: unknown): SharedCard | null {
-  if (isClean(value, CARD_TEXT_MAX, checkCardText)) return { text: value };
+  if (isClean(value, CARD_TEXT_MAX)) return { text: value };
   if (!Array.isArray(value) || value.length !== 2) return null;
   const [text, ref]: unknown[] = value;
-  if (!isClean(text, CARD_TEXT_MAX, checkCardText) || typeof ref !== 'string') return null;
+  if (!isClean(text, CARD_TEXT_MAX) || typeof ref !== 'string') return null;
   const media = readRef(ref);
   return media && { text, media };
 }

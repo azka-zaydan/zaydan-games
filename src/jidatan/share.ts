@@ -30,6 +30,7 @@ export type MadeLink =
 export async function makeLink(deck: Deck, base: string, deps: LinkDeps): Promise<MadeLink> {
   try {
     const { shared, left, merged } = shareDeck(deck, await commonsFiles(deck, deps));
+    if (shared.cards.length === 0) return { ok: false, reason: 'failed' }; // no receiver takes it
     const json = new TextEncoder().encode(encodeShared(shared));
     const data = toBase64Url(packLink(json, await deps.deflate(json)));
     if (data.length > LINK_DATA_MAX) return { ok: false, reason: 'too-long' };

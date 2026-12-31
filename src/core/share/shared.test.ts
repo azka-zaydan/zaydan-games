@@ -147,6 +147,22 @@ describe('shareDeck', () => {
   });
 });
 
+describe('shareDeck with cards that show nothing', () => {
+  it('leaves them out, and counts only those that repeat another one', () => {
+    const photo = { kind: 'photo', mediaId: 'm' } as const;
+    const deck = deckOf([
+      { id: '1', text: '\u202e', media: photo },
+      { id: '2', text: 'Monas' },
+      { id: '3', text: '\u2068monas\u2069' },
+      { id: '4', text: '\u2066' },
+    ]);
+    const { shared, left, merged } = shareDeck(deck, new Map());
+    expect(shared.cards).toEqual([{ text: 'Monas' }]);
+    expect({ left, merged }).toEqual({ left: 0, merged: 2 });
+    expect(decodeShared(encodeShared(shared))).toEqual(shared);
+  });
+});
+
 describe('encodeShared', () => {
   it('writes every kind of card, and the style only for peragain', () => {
     expect(encodeShared(full)).toBe(fullJson);
@@ -238,6 +254,18 @@ describe('decodeShared', () => {
       expect(decoded).toBeNull();
       expect(longest).toBeLessThan(1000);
     });
+  });
+});
+
+// `\u2068` and `\u2069` around a text, or a text of only `\u202e`, came through before they counted as invisible.
+describe('decodeShared with invisible characters', () => {
+  it('takes two cards that differ in nothing else', () => {
+    const cards = [{ text: 'Monas' }, { text: '\u2068Monas\u2069' }];
+    expect(decodeShared('{"n":"a","c":["Monas","\u2068Monas\u2069"]}')).toEqual({ name: 'a', style: 'jelasin', cards });
+  });
+  it('takes a name and a text of nothing else', () => {
+    const cards = [{ text: '\u202e' }, { text: 'x' }];
+    expect(decodeShared('{"n":"\u202e","c":["\u202e","x"]}')).toEqual({ name: '\u202e', style: 'jelasin', cards });
   });
 });
 

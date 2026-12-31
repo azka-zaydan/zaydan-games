@@ -111,6 +111,18 @@ describe('writeDeckFile', () => {
     expect(open(written).packed.cards).toEqual([{ text: 'cilok' }, { text: 'Monas' }]);
   });
 
+  it('fails when no card shows anything, as for a deck without cards', async () => {
+    const failed = { ok: false, reason: 'failed' };
+    expect(await writeDeckFile(deckOf([photoCard('\u202e', 'm1')]), setUp(recordOf('m1', picture(1))))).toEqual(failed);
+    expect(await writeDeckFile(deckOf([]), setUp())).toEqual(failed);
+  });
+
+  it('brings families and flags over as they are', async () => {
+    const texts = ['\u{1F468}\u200d\u{1F469}\u200d\u{1F467}', '\u{1F3F3}\ufe0f\u200d\u{1F308}', '\u{1F1EE}\u{1F1E9}'];
+    const written = await writeDeckFile(deckOf(texts.map((text, i) => ({ id: `${i}`, text }))), setUp());
+    expect(open(written).packed.cards).toEqual(texts.map((text) => ({ text })));
+  });
+
   it('reads each picture once, one after another, and tells how far it is', async () => {
     const deps = setUp();
     let loading = 0;
@@ -272,6 +284,23 @@ describe('openDeckFile', () => {
     ]);
     const read = file.read.mock.calls.reduce((sum, [start, end]) => sum + end - start, 0);
     expect(read).toBeLessThanOrEqual(bytes.length - PHOTO.length - WIKI.length);
+  });
+
+  it('opens a file that was saved while some invisible characters still told texts apart', async () => {
+    const manifest =
+      '{"format":"jidatan-deck","version":1,"name":"\u202e","style":"jelasin","cards":[{"text":"Monas"},' +
+      '{"text":"\u2068Monas\u2069","media":{"kind":"photo","file":"p/000.jpg"}},{"text":"\u202e"}]}';
+    expect(await openDeckFile(picked(archive(manifest, PHOTO)))).toMatchObject({
+      ok: true,
+      packed: {
+        name: '\u202e',
+        cards: [
+          { text: 'Monas' },
+          { text: '\u2068Monas\u2069', media: { kind: 'photo', file: 'p/000.jpg' } },
+          { text: '\u202e' },
+        ],
+      },
+    });
   });
 
   it('reads nothing of a file that is too big', async () => {

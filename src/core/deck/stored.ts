@@ -3,14 +3,14 @@ import { PRESET_FILE } from '../media/refs';
 import { isObject } from '../media/types';
 import { DECK_CARDS_MAX, PRESET_PREFIX } from './edit';
 import type { Card, CardMedia, Deck } from './types';
-import { CARD_TEXT_MAX, DECK_NAME_MAX, isBlank, normalizeText, textLength } from './validate';
+import { CARD_TEXT_MAX, DECK_NAME_MAX, earlierText, isBlank, normalizeText } from './validate';
 
 /** A deck as storage gave it back, cleaned; null when it cannot be one. */
 export function sanitizeDeck(value: unknown): Deck | null {
   if (!isObject(value)) return null;
   const { id, name, style, createdAt, updatedAt, cards } = value;
   if (!isId(id) || id.startsWith(PRESET_PREFIX) || typeof name !== 'string') return null;
-  const cleanName = storedText(name, DECK_NAME_MAX);
+  const cleanName = earlierText(name, DECK_NAME_MAX);
   if (cleanName === null) return null;
   return {
     id,
@@ -30,7 +30,7 @@ function sanitizeCards(values: readonly unknown[]): Card[] {
     if (!isObject(value)) continue;
     const { id, text, author, media } = value;
     if (!isId(id) || seen.has(id) || typeof text !== 'string') continue;
-    const cleanText = storedText(text, CARD_TEXT_MAX);
+    const cleanText = earlierText(text, CARD_TEXT_MAX);
     if (cleanText === null) continue;
     const card: Card = { id, text: cleanText };
     const cleanAuthor = typeof author === 'string' ? normalizeText(author) : '';
@@ -54,15 +54,6 @@ export function sanitizeMedia(value: unknown): CardMedia | null {
     return { kind, provider, id };
   }
   return null;
-}
-
-/**
- * The normalized text; null when nothing is left of it or it is too long. One of only invisible characters is kept:
- * not all of them were refused when it was stored, and without it the deck or the picture of the card would be lost.
- */
-function storedText(raw: string, max: number): string | null {
-  const text = normalizeText(raw);
-  return text === '' || textLength(text) > max ? null : text;
 }
 
 function isId(value: unknown): value is string {

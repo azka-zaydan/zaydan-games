@@ -158,6 +158,19 @@ describe('makeLink', () => {
   });
 });
 
+describe('a link of a deck with invisible characters', () => {
+  it('fails when no card shows anything, as for a deck without cards', async () => {
+    const failed = { ok: false, reason: 'failed' };
+    expect(await makeLink(deckOf([{ id: 'a', text: '\u202e' }]), BASE, setUp())).toEqual(failed);
+    expect(await makeLink(deckOf([]), BASE, setUp())).toEqual(failed);
+  });
+  it('brings families and flags over as they are', async () => {
+    const texts = ['\u{1F468}\u200d\u{1F469}\u200d\u{1F467}', '\u{1F3F3}\ufe0f\u200d\u{1F308}', '\u{1F1EE}\u{1F1E9}'];
+    const url = await urlOf(deckOf(texts.map((text, i) => ({ id: `${i}`, text }))), setUp());
+    expect(await readLink(url, setUp())).toMatchObject({ ok: true, shared: { cards: texts.map((text) => ({ text })) } });
+  });
+});
+
 describe('readLink', () => {
   const BROKEN = { ok: false, reason: 'broken' };
   const SHARED: SharedDeck = {
@@ -189,6 +202,15 @@ describe('readLink', () => {
     const shared = { name: 'jajan', style: 'peragain', cards: [{ text: 'cilok' }, { text: 'kuda' }] };
     expect(await readLink(url, deps)).toEqual({ ok: true, shared });
     expect(deps.inflate.mock.calls.map(([, max]) => max)).toEqual([SHARED_JSON_MAX]);
+  });
+
+  it('opens a link that was sent while some invisible characters still told texts apart', async () => {
+    const json = '{"n":"\u202e","c":["Monas",["\u2068Monas\u2069","k:123"],"\u202e"],"s":"p"}';
+    const media = { kind: 'gif', provider: 'klipy', id: '123' };
+    expect(await read(linkFragment(await dataOf(bytesOf(json))))).toEqual({
+      ok: true,
+      shared: { name: '\u202e', style: 'peragain', cards: [{ text: 'Monas' }, { text: '\u2068Monas\u2069', media }, { text: '\u202e' }] },
+    });
   });
 
   it('finds the link in a message', async () => {

@@ -72,6 +72,7 @@ export async function writeDeckFile<P>(
     }
 
     const { packed, photos, left, merged } = packDeck(deck, stored);
+    if (packed.cards.length === 0) return { ok: false, reason: 'failed' }; // no receiver takes it
     const manifest = new TextEncoder().encode(encodeFileDeck(packed));
     if (manifest.length > DECK_JSON_MAX) return { ok: false, reason: 'too-big' };
     const entries: (Content<Bytes | P> & { name: string })[] = [
