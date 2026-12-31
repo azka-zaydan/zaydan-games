@@ -43,6 +43,7 @@ The GIF search needs a key of [KLIPY](https://klipy.com), of [GIPHY](https://gip
 | `src/i18n/` | Every text a player can see or hear |
 | `src/pages/`, `src/layouts/`, `src/components/`, `src/lib/`, `src/styles/` | The pages, what they share, the list of games and the styles |
 | `integrations/` | Build steps: the service worker and the content security policy |
+| `redirect/` | A second, small Worker: `jidatan.zaydan.tech` forwards to Jidatan at `games.zaydan.tech`. It is deployed after the site |
 | `scripts/` | The drawing and fetching commands above |
 | `tests/e2e/` | The browser tests |
 
