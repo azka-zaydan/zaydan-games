@@ -239,13 +239,56 @@ test('another tab that takes the new version leaves a round alone', async ({ pag
   expect(await loads()).toBe(2);
 });
 
-test('a link that is opened with a new version waiting is not lost', async ({ page, context }) => {
-  await playBeforeUpdate(page, context);
-  const other = await context.newPage();
-  await other.goto('/jidatan/#d=1abc');
-  await expect.poll(() => cacheNames(page)).not.toContain('hub-earlier');
-  await expect(receiving(other)).toBeVisible();
-  await expect(other.getByRole('alert')).toContainText('linknya rusak atau kepotong.');
+// Opened with a new version waiting, a page either hears of that version first and takes it, or first finds the link in
+// its address, which it does not leave for a reload. Which one it is depends on how fast the browser is.
+test.describe('a link that is opened with a new version waiting', () => {
+  async function expectLink(page: Page) {
+    await expect(receiving(page)).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText('linknya rusak atau kepotong.');
+  }
+
+  test('is not lost when the page takes that version first', async ({ page, context }) => {
+    await playBeforeUpdate(page, context);
+    const other = await context.newPage();
+    // The game does not start before the new version is in charge.
+    await other.addInitScript(() => {
+      const define = customElements.define.bind(customElements);
+      customElements.define = async (...args) => {
+        while ((await navigator.serviceWorker.getRegistration())?.waiting) {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        define(...args);
+      };
+    });
+    await other.goto('/jidatan/#d=1abc');
+    await expect.poll(() => cacheNames(page)).not.toContain('hub-earlier');
+    await expectLink(other);
+  });
+
+  test('holds that version up when the page finds the link first', async ({ page, context }) => {
+    await playBeforeUpdate(page, context);
+    const other = await context.newPage();
+    // The page does not hear of any version before the link is on the screen.
+    await other.addInitScript(() => {
+      const register = navigator.serviceWorker.register.bind(navigator.serviceWorker);
+      navigator.serviceWorker.register = async (...args) => {
+        while (document.querySelector('h1')?.textContent !== 'masukin deck') {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        return register(...args);
+      };
+    });
+    await other.goto('/jidatan/#d=1abc');
+    await expectLink(other);
+    await mark(other);
+    await expectHeldUp(other);
+    await expectLink(other);
+    expect(await cacheNames(page)).toContain('hub-earlier');
+
+    await goOn(other, 'balik');
+    await expectUpdated(other);
+    expect(await isMarked(page)).toBe(true); // the round in the other tab goes on
+  });
 });
 
 test('an open editor is not interrupted, and what was typed is kept', async ({ page, context }) => {
