@@ -25,6 +25,7 @@ import {
   refuseDeckSaves,
   removeCard,
   settle,
+  slowDeckSaves,
   stage,
   stored,
   tapReady,
@@ -676,6 +677,39 @@ test('a double tap on balik in the editor does not go past the setup', async ({ 
 
   await page.mouse.click(...place);
   await expect(page).toHaveURL('/');
+});
+
+test('a deck is only said to be kept when no save of it is under way', async ({ page }) => {
+  const saved = page.getByText('kesimpen di perangkat ini', { exact: true });
+  await openSetup(page);
+  await makeDeck(page, ['satu']);
+  await slowDeckSaves(page); // by the clock of the page, which stands still
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    Reflect.set(window, 'puts', 0);
+    IDBObjectStore.prototype.put = function (...args) {
+      Reflect.set(window, 'puts', Reflect.get(window, 'puts') + 1);
+      return put.apply(this, args);
+    };
+  });
+  const puts = () => page.evaluate((): unknown => Reflect.get(window, 'puts'));
+  for (const text of ['dua', 'tiga']) {
+    await newCard(page).fill(text);
+    await newCard(page).press('Enter');
+  }
+  await expect(cardCount(page, 3)).toBeVisible();
+  await expect.poll(puts).toBe(1);
+  await expect(saved).toHaveCount(0);
+
+  // The second save starts when the first one is done.
+  await page.clock.runFor(1500);
+  await expect.poll(puts).toBe(2);
+  await expect(saved).toHaveCount(0);
+
+  await page.clock.runFor(1500);
+  await expect(saved).toBeVisible();
+  await reload(page);
+  await expect(ownRows(page)).toContainText('3 kartu');
 });
 
 test('a name and style chosen before the first card are kept with it', async ({ page }) => {

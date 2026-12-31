@@ -45,6 +45,7 @@
   let deck = $state.raw(untrack(() => opened));
   let kept = $state(untrack(() => !fresh)); // it is stored, or about to be
   let saveSettled = $state(false); // a save of this visit has come to an end
+  let saving = $state(0); // saves that have not
 
   let name = $state(untrack(() => opened.name));
   let nameError = $state<NameError | null>(null);
@@ -101,7 +102,9 @@
     for (const id of mediaIds(next)) loose.delete(id);
     if (!kept && next.cards.length === 0) return;
     kept = true;
+    saving += 1;
     void onsave(next).then(() => {
+      saving -= 1;
       saveSettled = true;
     });
   }
@@ -534,7 +537,7 @@
     <div class="action-row">
       <div class="font-mono text-sm text-pretty">
         <!-- The live region stays in the page so that filling it gets announced. -->
-        <p role="status">{saveSettled && !failed ? t('editor.saved') : ''}</p>
+        <p role="status">{saveSettled && saving === 0 && !failed ? t('editor.saved') : ''}</p>
         {#if saveSettled && failed}
           <p role="alert">{t('editor.failed')}</p>
         {/if}
