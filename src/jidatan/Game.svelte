@@ -35,6 +35,7 @@
     promptInstall,
     type InstallOffer,
   } from '../pwa/prompt';
+  import { isReloading, setBusy } from '../pwa/update';
   import { createClipPlayer } from './clip-player';
   import DeckEditor from './DeckEditor.svelte';
   import { after, browserDeckStore, browserDevices, browserGifs, browserMediaStore, browserUrlMaker } from './devices';
@@ -125,6 +126,7 @@
 
   let arrived = $state<string | null>(null); // a link to a deck that came with the address and is not opened yet
   let receiving = $state(false); // taking in a deck from a link or a file
+  let awaitsVersion = $state(false); // its link needs a newer version of the game, which a reload brings
   let starting = $state.raw<object | null>(null); // the latest "mulai", until its round is there or was called off
 
   // Which way led to the message about installing: only the first own deck goes on to the editor.
@@ -144,6 +146,15 @@
     }
     return play.session.phase.name === 'rekap' ? 'rekap' : 'stage';
   });
+
+  let pending = $state(0); // saves on their way to the storage, and a question of the browser that is open
+  // Whether nothing would be lost if the page was loaded again now. A deck that storage did not take is only here.
+  const atRest = $derived(
+    pending === 0 &&
+      !own.failed &&
+      (screen === 'setup' ? starting === null : screen === 'receive' && awaitsVersion),
+  );
+  $effect(() => setBusy(!atRest));
 
   $effect(() => () => runtime.close());
   $effect(() => () => pictures.close());
@@ -192,7 +203,8 @@
 
   $effect(() => {
     const take = (fragment: string) => {
-      if (!fragment.startsWith('#d=')) return;
+      // The page that comes next finds the link in the address, where this one leaves it.
+      if (!fragment.startsWith('#d=') || isReloading()) return;
       arrived = fragment;
       const link = findLinkData(fragment);
       // One of a later version stays in the address: once the game is updated, a reload brings the deck up.
@@ -287,15 +299,28 @@
     if (storedPicks !== null) picked = storedPicks.filter(isPlayable);
   }
 
+  /** Has a new version of the game wait until `work` is done. */
+  function hold<T>(work: Promise<T>): Promise<T> {
+    pending += 1;
+    const done = () => {
+      pending -= 1;
+    };
+    void work.then(done, done);
+    return work;
+  }
+
+  const putDeck = (deck: Deck) => hold(library.put(deck));
+  const removeDeck = (id: string) => hold(library.remove(id));
+
   function keepSettings(): void {
     settingsChanged = true;
-    void saveSettings($state.snapshot(settings));
+    void hold(saveSettings($state.snapshot(settings)));
   }
 
   function savePicks(): void {
     picksChanged = true;
     storedPicks = null;
-    void saveDeckIds($state.snapshot(picked));
+    void hold(saveDeckIds($state.snapshot(picked)));
   }
 
   function pick(ids: string[]): void {
@@ -313,16 +338,16 @@
       return;
     }
     nudgeSeen = true;
-    void saveNudgeSeen();
+    void hold(saveNudgeSeen());
     nudging = 'deck';
   }
 
   function install(): void {
     // The browser's question has to be asked inside the tap itself.
-    if (offer === 'prompt') void promptInstall();
+    if (offer === 'prompt') void hold(promptInstall());
     else if (offer === 'steps') {
       nudgeSeen = true;
-      void saveNudgeSeen();
+      void hold(saveNudgeSeen());
       nudging = 'link';
     }
   }
@@ -358,7 +383,7 @@
     // A deck that never had a card was never kept.
     const held = own.decks.find((deck) => deck.id === id);
     if (held) {
-      void library.remove(id).then((removed) => {
+      void removeDeck(id).then((removed) => {
         if (removed) release(mediaIds(held));
       });
     }
@@ -368,7 +393,7 @@
 
   async function saveDeck(changed: Deck): Promise<boolean> {
     const before = library.state().decks.find((deck) => deck.id === changed.id);
-    const saved = await library.put(changed);
+    const saved = await putDeck(changed);
     // Only what this change took out: a later one may not be stored, and storage then still has its pictures in use.
     if (saved && before) {
       const still = mediaIds(changed);
@@ -379,8 +404,8 @@
 
   /** Keeps a deck that came from somebody else. One that storage does not take is taken out again. */
   async function saveReceived(deck: Deck): Promise<boolean> {
-    if (await library.put(deck)) return true;
-    void library.remove(deck.id);
+    if (await putDeck(deck)) return true;
+    void removeDeck(deck.id);
     return false;
   }
 
@@ -406,7 +431,7 @@
   function changePlayers(next: readonly string[]): void {
     playersChanged = true;
     players = next;
-    void savePlayers(next);
+    void hold(savePlayers(next));
   }
 
   function changeCardsEach(cardsEach: CardsEach): void {
@@ -423,8 +448,8 @@
     const taken = own.decks.filter((deck) => !isLastRound(deck)).map((deck) => deck.name);
     const name = uniqueName(t('round.keptName', { date: dayName(lastRound.createdAt) }), taken);
     const kept = keptRound(lastRound, OWN_PREFIX + randomId(), name, Date.now());
-    if (!(await library.put(kept))) {
-      void library.remove(kept.id);
+    if (!(await putDeck(kept))) {
+      void removeDeck(kept.id);
       return null;
     }
     const next = swapPick(picked, LAST_ROUND_ID, kept.id);
@@ -442,12 +467,12 @@
     keeping = false;
     keepFailed = kept === null;
     // A round written in the meantime is in its place by now, and stays.
-    if (kept !== null && own.decks.includes(round)) void library.remove(LAST_ROUND_ID);
+    if (kept !== null && own.decks.includes(round)) void removeDeck(LAST_ROUND_ID);
     return kept?.id ?? null;
   }
 
   async function keepFromRecap(): Promise<void> {
-    const id = await keepLastRound();
+    const id = await hold(keepLastRound());
     if (id !== null) keptName = own.decks.find((deck) => deck.id === id)?.name ?? null;
   }
 
@@ -471,7 +496,7 @@
     }
     // Not when the session has started by now: there is no writing left to call off.
     if (secretDeck === deck) writtenId = written.id;
-    return library.put(written);
+    return putDeck(written);
   }
 
   /** Calls off a start that waits for the answer about the sensors. */
@@ -489,7 +514,7 @@
   function cancelWriting(): void {
     callOffStart();
     calledOff += 1;
-    if (writtenId !== null) void (replaced === null ? library.remove(writtenId) : library.put(replaced));
+    if (writtenId !== null) void (replaced === null ? removeDeck(writtenId) : putDeck(replaced));
     secretDeck = null;
     writtenId = null;
     replaced = null;
@@ -589,6 +614,9 @@
       arrived = null;
     }}
     onsave={saveReceived}
+    onrest={(rest) => {
+      awaitsVersion = rest;
+    }}
     onrelease={release}
     onclose={leaveReceive}
   />
@@ -611,7 +639,7 @@
     onedit={(deck) => {
       editing = { deck, fresh: false };
     }}
-    onkeep={keepLastRound}
+    onkeep={() => hold(keepLastRound())}
     onsettings={keepSettings}
     onstart={onceSettled(start)}
     onnext={onceSettled(() => {

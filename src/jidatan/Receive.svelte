@@ -4,10 +4,10 @@
   import { randomId } from '../core/deck/random';
   import type { Deck } from '../core/deck/types';
   import { fileCounts, unpackedDeck, type FileDeck } from '../core/share/deck-file';
-  import { findLinkData, linkFragment } from '../core/share/link';
+  import { findFragment, findLinkData, linkFragment } from '../core/share/link';
   import { receivedDeck, sharedCounts, wikiFilesOf, type SharedDeck } from '../core/share/shared';
   import type { ZipEntry } from '../core/share/zip';
-  import { pageAddress } from '../device/address';
+  import { keepFragment, pageAddress } from '../device/address';
   import { canDeflate } from '../device/deflate';
   import { copyText } from '../device/hand-out';
   import { importPhoto, measurePhoto } from '../device/photo';
@@ -15,8 +15,9 @@
   import { isIOS, isOnline } from '../device/platform';
   import { t, type MessageKey } from '../i18n';
   import { isStandalone } from '../pwa/prompt';
+  import { askForVersion } from '../pwa/update';
   import { openDeckFile, storeFilePhotos, type OpenedFile, type PickedFile } from './deck-file';
-  import { browserLinks, browserWikiDownloads } from './devices';
+  import { after, browserLinks, browserWikiDownloads } from './devices';
   import type { Pictures } from './pictures';
   import { settleGate } from './settle';
   import { readLink, type ReadLink } from './share';
@@ -28,11 +29,12 @@
     pictures: Pictures;
     onopened: () => void; // `arrived` is being read here, and a later link may take its place
     onsave: (deck: Deck) => Promise<boolean>;
+    onrest: (atRest: boolean) => void; // whether a reload is what the player waits for, so that it loses nothing
     onrelease: (mediaIds: readonly string[]) => void; // pictures were stored for a deck that is not kept
     onclose: (savedId: string | null) => void;
   }
 
-  const { arrived, taken, pictures, onopened, onsave, onrelease, onclose }: Props = $props();
+  const { arrived, taken, pictures, onopened, onsave, onrest, onrelease, onclose }: Props = $props();
 
   type Refusal = Extract<ReadLink, { ok: false }>['reason'];
   const REFUSALS: Record<Refusal, MessageKey> = {
@@ -88,9 +90,11 @@
   const tapped = settleGate(now); // turns when a tap put other buttons in the place of the tapped one
   const dropped = settleGate(now); // turns when the form came up by itself, because a file was dropped while its pictures were stored
   let gone = false; // this screen was left
+  let stopAsking = () => {}; // for a newer version
   onDestroy(() => {
     gone = true;
     fetching?.abort();
+    forgetVersion();
   });
 
   // The button that led here is gone, and the focus with it.
@@ -134,6 +138,7 @@
 
   async function open(text: string): Promise<void> {
     const turn = ++turns;
+    forgetVersion();
     problem = null;
     tried = 'link';
     if (!canDeflate()) {
@@ -150,11 +155,27 @@
     const link = findLinkData(text);
     if (!read.ok || !link.ok) {
       refuse(REFUSALS[read.ok ? 'broken' : read.reason]);
+      if (!read.ok && read.reason === 'version') waitForVersion(text);
       return;
     }
     asking = false;
     preview = { way: 'link', deck: read.shared, url: pageAddress() + linkFragment(link.data) };
     void focusOn(() => title);
+  }
+
+  /** The page is loaded again once the version that can read the link is there, and opens it from the address. */
+  function waitForVersion(text: string): void {
+    const fragment = findFragment(text);
+    if (fragment !== null) keepFragment(fragment); // a pasted one is not there yet
+    stopAsking = askForVersion(after, () => {
+      problem = 'receive.error.version.none';
+    });
+    onrest(true);
+  }
+
+  function forgetVersion(): void {
+    stopAsking();
+    onrest(false);
   }
 
   function refuse(reason: MessageKey): void {
@@ -168,6 +189,7 @@
   // Has to happen inside the tap itself. Emptied first, or picking the same file again would not be noticed.
   function openPicker(): void {
     if (!fileInput || !tapped.settled()) return;
+    onrest(false); // a reload would throw away what is picked
     fileInput.value = '';
     fileInput.click();
   }
@@ -176,6 +198,7 @@
     const picked = event.currentTarget.files?.[0];
     if (!picked) return;
     const turn = ++turns;
+    forgetVersion();
     problem = null;
     tried = 'file';
     checking = true;
@@ -463,6 +486,7 @@
             spellcheck="false"
             bind:this={linkInput}
             bind:value={typed}
+            oninput={() => onrest(false)}
             onkeydown={(event) => {
               if (event.key !== 'Enter' || event.isComposing) return;
               event.preventDefault();

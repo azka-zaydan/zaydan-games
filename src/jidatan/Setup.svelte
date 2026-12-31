@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import UpdateNotice from '../components/UpdateNotice.svelte';
   import { isPreset } from '../core/deck/edit';
   import { previewCards } from '../core/deck/preview';
   import { createRng, randomSeed } from '../core/deck/random';
@@ -244,7 +243,6 @@
   <SettingsPanel bind:settings onchange={onsettings} />
 
   <div class="action-bar">
-    <UpdateNotice inline />
     <div class="action-row">
       <p role="status" class="font-mono text-sm text-pretty">{status}</p>
       <button

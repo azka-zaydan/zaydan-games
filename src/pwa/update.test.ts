@@ -1,0 +1,253 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+let update: typeof import('./update');
+
+beforeEach(async () => {
+  vi.resetModules();
+  update = await import('./update');
+});
+
+const TAKE_OVER = { type: 'SKIP_WAITING' };
+
+function fakeWorker(state = 'installed') {
+  return Object.assign(new EventTarget(), { state, postMessage: vi.fn() });
+}
+
+type FakeWorker = ReturnType<typeof fakeWorker>;
+
+function fakeRegistration(workers: { waiting?: FakeWorker; installing?: FakeWorker } = {}) {
+  return Object.assign(new EventTarget(), {
+    waiting: workers.waiting ?? null,
+    installing: workers.installing ?? null,
+    update: vi.fn().mockResolvedValue(undefined),
+  });
+}
+
+type FakeRegistration = ReturnType<typeof fakeRegistration>;
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** A page whose worker and visibility the test moves by hand. */
+async function open(reg: unknown, { controlled = true } = {}) {
+  const reload = vi.fn();
+  let control = () => {};
+  let show = () => {};
+  update.watchUpdates(Promise.resolve(reg) as Promise<ServiceWorkerRegistration>, {
+    controlled,
+    onControl: (run) => (control = run),
+    onVisible: (run) => (show = run),
+    reload,
+  });
+  await settle();
+  return { reload, control: () => control(), show: () => show() };
+}
+
+/** A new worker is found and gets as far as waiting. */
+function install(reg: FakeRegistration): FakeWorker {
+  const worker = fakeWorker('installing');
+  reg.installing = worker;
+  reg.dispatchEvent(new Event('updatefound'));
+  expect(worker.postMessage).not.toHaveBeenCalled();
+  worker.state = 'installed';
+  reg.installing = null;
+  reg.waiting = worker;
+  worker.dispatchEvent(new Event('statechange'));
+  return worker;
+}
+
+/** A timer the test runs out by hand. */
+function fakeAfter() {
+  const timer = { ms: 0, run: () => {}, stop: vi.fn() };
+  const after = (ms: number, run: () => void) => {
+    Object.assign(timer, { ms, run });
+    return timer.stop;
+  };
+  return { timer, after };
+}
+
+describe('a new worker', () => {
+  it('takes over when it was waiting as the page loaded, and the page reloads once it has', async () => {
+    const waiting = fakeWorker();
+    const page = await open(fakeRegistration({ waiting }));
+    expect(waiting.postMessage).toHaveBeenCalledWith(TAKE_OVER);
+    expect(page.reload).not.toHaveBeenCalled();
+    expect(update.isReloading()).toBe(false);
+    page.control();
+    expect(page.reload).toHaveBeenCalledTimes(1);
+    expect(update.isReloading()).toBe(true);
+  });
+
+  it('takes over at once when it is found while the page is at rest', async () => {
+    const reg = fakeRegistration();
+    const page = await open(reg);
+    expect(install(reg).postMessage).toHaveBeenCalledWith(TAKE_OVER);
+    page.control();
+    expect(page.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes over when it was already installing as the page loaded', async () => {
+    const installing = fakeWorker('installing');
+    const reg = fakeRegistration({ installing });
+    await open(reg);
+    installing.state = 'installed';
+    reg.waiting = installing;
+    installing.dispatchEvent(new Event('statechange'));
+    expect(installing.postMessage).toHaveBeenCalledWith(TAKE_OVER);
+  });
+
+  it('waits while the page is busy, and takes over the moment it is not', async () => {
+    const reg = fakeRegistration();
+    const page = await open(reg);
+    update.setBusy(true);
+    const worker = install(reg);
+    page.show();
+    expect(worker.postMessage).not.toHaveBeenCalled();
+    update.setBusy(false);
+    expect(worker.postMessage).toHaveBeenCalledWith(TAKE_OVER);
+    page.control();
+    expect(page.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('is waited for by a page that became busy before the registration was known', async () => {
+    update.setBusy(true);
+    const waiting = fakeWorker();
+    await open(fakeRegistration({ waiting }));
+    expect(waiting.postMessage).not.toHaveBeenCalled();
+    update.setBusy(false);
+    expect(waiting.postMessage).toHaveBeenCalledWith(TAKE_OVER);
+  });
+
+  it('takes over when the page comes back to the front with one waiting', async () => {
+    const reg = fakeRegistration();
+    const page = await open(reg);
+    const waiting = fakeWorker(); // arrived while the page was frozen, so it heard nothing of it
+    reg.waiting = waiting;
+    page.show();
+    expect(waiting.postMessage).toHaveBeenCalledWith(TAKE_OVER);
+  });
+});
+
+describe('the reload', () => {
+  it('does not happen when a first visit gets its first worker', async () => {
+    const waiting = fakeWorker();
+    const reg = fakeRegistration({ waiting });
+    const page = await open(reg, { controlled: false });
+    expect(waiting.postMessage).not.toHaveBeenCalled();
+    reg.waiting = null;
+    page.control();
+    update.setBusy(true);
+    update.setBusy(false);
+    page.show();
+    expect(page.reload).not.toHaveBeenCalled();
+  });
+
+  it('does happen for a version that comes later in that visit', async () => {
+    const reg = fakeRegistration();
+    const page = await open(reg, { controlled: false });
+    page.control();
+    expect(install(reg).postMessage).toHaveBeenCalledWith(TAKE_OVER);
+    page.control();
+    expect(page.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('happens once, however often the worker changes', async () => {
+    const page = await open(fakeRegistration({ waiting: fakeWorker() }));
+    page.control();
+    page.control();
+    page.show();
+    update.setBusy(true);
+    update.setBusy(false);
+    expect(page.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the end of what the page is busy with when another tab took the update', async () => {
+    const page = await open(fakeRegistration());
+    update.setBusy(true);
+    page.control();
+    page.show();
+    expect(page.reload).not.toHaveBeenCalled();
+    update.setBusy(false);
+    expect(page.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits when the page became busy after the worker was told to take over', async () => {
+    const page = await open(fakeRegistration({ waiting: fakeWorker() }));
+    update.setBusy(true);
+    page.control();
+    expect(page.reload).not.toHaveBeenCalled();
+    update.setBusy(false);
+    expect(page.reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('looking for an update', () => {
+  it('happens when the page loads and each time it comes back to the front', async () => {
+    const reg = fakeRegistration();
+    const page = await open(reg);
+    expect(reg.update).toHaveBeenCalledTimes(1);
+    page.show();
+    expect(reg.update).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves a first visit alone, whose worker is the newest there is', async () => {
+    const reg = fakeRegistration();
+    await open(reg, { controlled: false });
+    expect(reg.update).not.toHaveBeenCalled();
+  });
+
+  it('survives being offline and a registration that fails', async () => {
+    const reg = fakeRegistration();
+    reg.update.mockRejectedValue(new TypeError('offline'));
+    await open(reg);
+    await open(Promise.reject(new Error('blocked')));
+  });
+});
+
+describe('askForVersion', () => {
+  it('looks for an update at once, and says after 10 seconds that none came', async () => {
+    const reg = fakeRegistration();
+    await open(reg);
+    const { timer, after } = fakeAfter();
+    const none = vi.fn();
+    const stop = update.askForVersion(after, none);
+    expect(reg.update).toHaveBeenCalledTimes(2);
+    expect(timer.ms).toBe(10_000);
+    expect(none).not.toHaveBeenCalled();
+    timer.run();
+    expect(none).toHaveBeenCalledTimes(1);
+    stop();
+    expect(timer.stop).toHaveBeenCalled();
+  });
+
+  it('says nothing when the version is there and about to take over', async () => {
+    const reg = fakeRegistration();
+    await open(reg);
+    const { timer, after } = fakeAfter();
+    const none = vi.fn();
+    update.askForVersion(after, none);
+    install(reg);
+    timer.run();
+    expect(none).not.toHaveBeenCalled();
+  });
+
+  it('says so when the version is there but the page is too busy for it', async () => {
+    const reg = fakeRegistration();
+    await open(reg);
+    const { timer, after } = fakeAfter();
+    const none = vi.fn();
+    update.askForVersion(after, none);
+    update.setBusy(true);
+    install(reg);
+    timer.run();
+    expect(none).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives its answer also where there is no worker', () => {
+    const { timer, after } = fakeAfter();
+    const none = vi.fn();
+    update.askForVersion(after, none);
+    timer.run();
+    expect(none).toHaveBeenCalledTimes(1);
+  });
+});

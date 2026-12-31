@@ -89,7 +89,7 @@ html.in-play {
   }
 }
 
-/* Keeps a focused control clear of the bar at the bottom, also when that holds the update notice. */
+/* Keeps a focused control clear of the bar at the bottom, also when large text gives that a second row. */
 @utility clear-of-bar {
   @apply scroll-mb-40;
 }

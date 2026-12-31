@@ -18,9 +18,14 @@ export type LinkData =
   | { ok: true; data: string }
   | { ok: false; reason: 'none' | 'version' | 'too-long' | 'broken' };
 
+/** The first `#d=` in `text` with the base64url characters behind it, of whatever version; null when there is none. */
+export function findFragment(text: string): string | null {
+  return /#d=[A-Za-z0-9_-]+/.exec(text)?.[0] ?? null;
+}
+
 /** Finds `#d=` followed by base64url characters anywhere in `text` (a whole link, a message with a link in it, a bare fragment). */
 export function findLinkData(text: string): LinkData {
-  const run = /#d=([A-Za-z0-9_-]+)/.exec(text)?.[1];
+  const run = findFragment(text)?.slice('#d='.length);
   if (run === undefined) return { ok: false, reason: 'none' };
   // Versions are digits, so anything else in that place is no link of a later one.
   if (!run.startsWith(LINK_VERSION)) return { ok: false, reason: /^\d/.test(run) ? 'version' : 'broken' };

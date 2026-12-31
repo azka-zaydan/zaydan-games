@@ -626,7 +626,9 @@ test.describe('as a file', () => {
 test.describe('taking a deck in', () => {
   const NAME = 'jajan pasar';
   const BROKEN = 'linknya rusak atau kepotong. minta dikirim ulang, atau minta file-nya.';
-  const NEWER = 'link ini dari versi game yang lebih baru. tutup semua tab game ini, buka lagi linknya.';
+  const NEWER = 'link ini dari versi game yang lebih baru. gamenya lagi ngambil versi itu, tunggu bentar.';
+  const NO_NEWER =
+    'link ini dari versi game yang lebih baru, tapi versi itu belom nyampe ke sini. tutup semua tab game ini, terus buka lagi linknya.';
   const OFFLINE =
     'lagi gak ada sambungan. foto Wikipedia di deck ini cuma bisa diunduh pas online, jadi belom disimpen. nyalain internet dulu, terus simpen lagi.';
   const PLAIN: SharedDeck = { name: NAME, style: 'peragain', cards: CARDS.map((text) => ({ text })) };
@@ -815,6 +817,24 @@ test.describe('taking a deck in', () => {
     await expect(setup(page)).toBeFocused();
     expect(new URL(page.url()).hash).toBe('#d=2abc0');
     await expectNothingStored(page);
+  });
+
+  test('says so when no newer version comes for a link', async ({ page }) => {
+    await openSetup(page);
+    await paste(page, '#d=2abc0');
+    await expect(page.getByRole('alert')).toHaveText(NEWER);
+    await page.clock.runFor(9_000);
+    await expect(page.getByRole('alert')).toHaveText(NEWER);
+    await page.clock.runFor(1_000);
+    await expect(page.getByRole('alert')).toHaveText(NO_NEWER);
+
+    // The line about one link does not come up over that about the next.
+    await button(page, 'buka').click();
+    await expect(page.getByRole('alert')).toHaveText(NEWER);
+    await box(page).fill('halo');
+    await button(page, 'buka').click();
+    await page.clock.runFor(10_000);
+    await expect(page.getByRole('alert')).toHaveText('gak nemu link deck di situ.');
   });
 
   test('what is no link at all is not taken for one of a later version', async ({ page }) => {

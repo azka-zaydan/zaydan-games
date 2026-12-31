@@ -216,7 +216,9 @@ export const id = {
   'receive.file.note': 'filenya berakhiran .zip. jangan dibuka dulu di aplikasi File: langsung pilih dari sini.',
   'receive.checking': 'ngecek',
   'receive.error.none': 'gak nemu link deck di situ.',
-  'receive.error.version': 'link ini dari versi game yang lebih baru. tutup semua tab game ini, buka lagi linknya.',
+  'receive.error.version': 'link ini dari versi game yang lebih baru. gamenya lagi ngambil versi itu, tunggu bentar.',
+  'receive.error.version.none':
+    'link ini dari versi game yang lebih baru, tapi versi itu belom nyampe ke sini. tutup semua tab game ini, terus buka lagi linknya.',
   'receive.error.tooLong': 'linknya kepanjangan, kayaknya bukan link deck.',
   'receive.error.broken': 'linknya rusak atau kepotong. minta dikirim ulang, atau minta file-nya.',
   'receive.error.unsupported': 'browser ini belom bisa buka link deck. minta file-nya aja.',
@@ -356,6 +358,4 @@ export const id = {
   'notFound.title': 'halaman ini gak ada',
   'notFound.back': 'ke daftar game',
 
-  'update.ready': 'versi baru siap.',
-  'update.reload': 'muat ulang',
 } as const;

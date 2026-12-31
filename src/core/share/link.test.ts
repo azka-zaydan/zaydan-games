@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { LINK_DATA_MAX, findLinkData, linkFragment, packLink, unpackLink } from './link';
+import { LINK_DATA_MAX, findFragment, findLinkData, linkFragment, packLink, unpackLink } from './link';
 
 describe('linkFragment', () => {
   it('puts the version in front and ends with a mark that chat apps do not cut off', () => {
     expect(linkFragment('ab_')).toBe('#d=1ab_0');
+  });
+});
+
+describe('findFragment', () => {
+  it('takes the link of any version out of the text around it', () => {
+    expect(findFragment('nih https://x.test/jidatan/#d=2abc0 cobain')).toBe('#d=2abc0');
+    expect(findFragment('#d=1AbC-_0')).toBe('#d=1AbC-_0');
+  });
+  it('finds none where there is none', () => {
+    expect(findFragment('https://x.test/jidatan/#decks')).toBeNull();
+    expect(findFragment('#d=')).toBeNull();
   });
 });
 
