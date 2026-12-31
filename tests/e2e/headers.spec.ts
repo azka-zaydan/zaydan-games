@@ -13,13 +13,15 @@ test('the hub is served with the security headers', async ({ request }) => {
   expect(headers['permissions-policy']).not.toContain('gyroscope');
 });
 
-test('files with a hash in their name are kept for good', async ({ request }) => {
-  const asset = (await (await request.get('/')).text()).match(/\/_astro\/[^"]+/)?.[0];
-  for (const path of [asset ?? '', '/preset-img/jajan-mulu/bakso-c2615043.webp']) {
+test('how long a browser keeps a file, also the answer that there is none', async ({ request }) => {
+  const asset = (await (await request.get('/')).text()).match(/\/_astro\/[^"]+/)?.[0] ?? '';
+  const kept = async (path: string) => {
     const res = await request.get(path);
-    expect(res.status()).toBe(200);
-    expect(res.headers()['cache-control'], path).toBe('public, max-age=31536000, immutable');
-  }
+    return [res.status(), res.headers()['cache-control']];
+  };
+  expect(await kept(asset)).toEqual([200, 'public, max-age=3600']);
+  expect(await kept('/_astro/gone.js')).toEqual([404, 'public, max-age=3600']);
+  expect(await kept('/preset-img/jajan-mulu/bakso-c2615043.webp')).toEqual([200, 'public, max-age=31536000, immutable']);
 });
 
 const KLIPY = ['https://static.klipy.com', 'https://static1.klipy.com', 'https://static2.klipy.com'];

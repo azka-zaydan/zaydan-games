@@ -5,8 +5,10 @@
   X-Frame-Options: DENY
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 
+# This also goes for a 404. In the middle of a deploy a place that still has the old version answers one for a new file,
+# and a browser must not keep that for long. After the first visit the service worker has these files anyway.
 /_astro/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: public, max-age=3600
 
 /preset-img/*
   Cache-Control: public, max-age=31536000, immutable
